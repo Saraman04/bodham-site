@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Synaptic Market: Pricing Integrated Consciousness</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#0ff;font-family:sans-serif;overflow:hidden}
+#ui{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);text-align:center;}
+#priceSlider{width:300px;}
+#phiDisplay{position:absolute;top:20px;left:50%;transform:translateX(-50%);font-size:2rem;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="phiDisplay">Φ = 0.00</div>
+<div id="ui">
+<label for="priceSlider">Price / Reward</label><br>
+<input type="range" id="priceSlider" min="0" max="100" value="0">
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const resize = () => {canvas.width = window.innerWidth; canvas.height = window.innerHeight;};
+  window.addEventListener('resize', resize);
+  resize();
+
+  const N = 12;
+  const nodes = [];
+  for(let i=0;i<N;i++){
+    const angle = Math.random()*Math.PI*2;
+    const radius = Math.min(canvas.width,canvas.height)*0.35;
+    nodes.push({
+      baseX: canvas.width/2 + Math.cos(angle)*radius,
+      baseY: canvas.height/2 + Math.sin(angle)*radius,
+      basePhase: Math.random()*Math.PI*2
+    });
+  }
+
+  const phiDisplay = document.getElementById('phiDisplay');
+  const slider = document.getElementById('priceSlider');
+
+  // Audio – simple sine tone whose amplitude follows price
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.value=220;
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  gain.gain.value=0;
+
+  let targetPhi = 0;
+  let shownPhi = 0;
+
+  function drawCat(x,y,scale,alpha){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(scale,scale);
+    ctx.globalAlpha = alpha;
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = '#0ff';
+    ctx.fillStyle = '#0ff';
+    // head
+    ctx.beginPath();
+    ctx.arc(0,0,20,0,Math.PI*2);
+    ctx.fill();
+    // left ear
+    ctx.beginPath();
+    ctx.moveTo(-12,-20);
+    ctx.lineTo(-4,-30);
+    ctx.lineTo(4,-20);
+    ctx.closePath();
+    ctx.fill();
+    // right ear
+    ctx.beginPath();
+    ctx.moveTo(12,-20);
+    ctx.lineTo(4,-30);
+    ctx.lineTo(-4,-20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function animate(time){
+    const price = slider.valueAsNumber; // 0‑100
+    const sync = price/100; // 0‑1
+    const pulseAmp = 5 + 5*sync; // amplitude grows with price
+    const lineAlpha = 0.1 + 0.7*sync;
+    const lineWidth = 0.5 + 2*sync;
+    const globalPhase = time*0.0005;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // audio response
+    gain.gain.setTargetAtTime(sync*0.2, audioCtx.currentTime, 0.01);
+    osc.frequency.setTargetAtTime(220+sync*80, audioCtx.currentTime, 0.02);
+
+    // draw connections – each node to the next (circular)
+    ctx.strokeStyle = `rgba(0,255,255,${lineAlpha})`;
+    ctx.lineWidth = lineWidth;
+    for(let i=0;i<N;i++){
+      const a = nodes[i];
+      const b = nodes[(i+1)%N];
+      ctx.beginPath();
+      ctx.moveTo(a.baseX, a.baseY);
+      ctx.lineTo(b.baseX, b.baseY);
+      ctx.stroke();
+    }
+
+    // draw nodes (cat silhouettes) with synchronized pulsing
+    for(const n of nodes){
+      const phase = (1-sync)*n.basePhase + sync*globalPhase;
+      const radius = pulseAmp * Math.sin(phase*2);
+      const scale = 1 + radius/40;
+      const alpha = 0.5 + 0.5*sync;
+      drawCat(n.baseX, n.baseY, scale, alpha);
+    }
+
+    // simple Φ computation and smooth display
+    targetPhi = 10 + price*0.3; // arbitrary linear mapping
+    shownPhi += (targetPhi - shownPhi)*0.05;
+    phiDisplay.textContent = `Φ = ${shownPhi.toFixed(2)}`;
+
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

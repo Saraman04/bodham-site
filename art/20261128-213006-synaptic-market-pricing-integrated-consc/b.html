@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Synaptic Market: Pricing Integrated Consciousness</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0a0a0a;
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+            background-color: #0a0a0a;
+        }
+        .controls {
+            margin-top: 20px;
+            width: 80%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .slider-container {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .slider {
+            width: 100%;
+            height: 2px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #333;
+            outline: none;
+            border-radius: 1px;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #64ffda;
+            cursor: pointer;
+            border-radius: 50%;
+            border: 2px solid #0a0a0a;
+        }
+        .slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #64ffda;
+            cursor: pointer;
+            border-radius: 50%;
+            border: 2px solid #0a0a0a;
+        }
+        .phi-value {
+            font-size: 2rem;
+            margin-bottom: 20px;
+            min-height: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .title {
+            font-size: 1.2rem;
+            text-align: center;
+            margin-bottom: 10px;
+            max-width: 80%;
+        }
+    </style>
+</head>
+<body>
+    <div class="phi-value">Φ: <span id="phi">0.00</span></div>
+    <div class="title">Synaptic Market: Pricing Integrated Consciousness</div>
+    <canvas id="canvas"></canvas>
+    <div class="controls">
+        <div class="slider-container">
+            <span>Price / Reward</span>
+            <input type="range" min="0" max="100" value="50" class="slider" id="priceSlider">
+        </div>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const phiValue = document.getElementById('phi');
+        const slider = document.getElementById('priceSlider');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth * 0.9;
+            canvas.height = window.innerHeight * 0.7;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Cat node class
+        class CatNode {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.size = 20 + Math.random() * 30;
+                this.baseSize = this.size;
+                this.phase = Math.random() * Math.PI * 2;
+                this.connections = [];
+                this.targetConnections = 2 + Math.floor(Math.random() * 4);
+                this.pulseSpeed = 0.02 + Math.random() * 0.03;
+                this.color = `hsl(${200 + Math.random() * 60}, 80%, 70%`;
+            }
+            
+            update(modulation) {
+                this.phase += this.pulseSpeed * modulation;
+                this.size = this.baseSize + Math.sin(this.phase) * 5 * modulation;
+            }
+            
+            draw(ctx, modulation) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Draw cat silhouette
+                ctx.beginPath();
+                // Ears
+                ctx.moveTo(-this.size * 0.6, -this.size * 0.8);
+                ctx.lineTo(-this.size * 0.3, -this.size * 0.4);
+                ctx.lineTo(0, -this.size * 0.6);
+                ctx.lineTo(this.size * 0.3, -this.size * 0.4);
+                ctx.lineTo(this.size * 0.6, -this.size * 0.8);
+                // Head
+                ctx.arc(0, 0, this.size * 0.5, -Math.PI * 0.3, -Math.PI * 0.7);
+                // Body
+                ctx.quadraticCurveTo(this.size * 0.8, this.size * 0.2, this.size * 0.5, this.size * 0.8);
+                ctx.quadraticCurveTo(0, this.size * 0.5, -this.size * 0.5, this.size * 0.8);
+                ctx.quadraticCurveTo(-this.size * 0.8, this.size * 0.2, -this.size * 0.6, -this.size * 0.6);
+                
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = 0.7 + Math.sin(this.phase) * 0.3 * modulation;
+                ctx.fill();
+                
+                // Eyes
+                ctx.beginPath();
+                ctx.arc(-this.size * 0.2, -this.size * 0.1, this.size * 0.1, 0, Math.PI * 2);
+                ctx.arc(this.size * 0.2, -this.size * 0.1, this.size * 0.1, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.globalAlpha = 1;
+                ctx.fill();
+                
+                // Pupils
+                ctx.beginPath();
+                ctx.arc(-this.size * 0.2, -this.size * 0.1, this.size * 0.05, 0, Math.PI * 2);
+                ctx.arc(this.size * 0.2, -this.size * 0.1, this.size * 0.05, 0, Math.PI * 2);
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Create nodes
+        const nodes = [];
+        const nodeCount = 15;
+        for (let i = 0; i < nodeCount; i++) {
+            nodes.push(new CatNode(
+                Math.random() * canvas.width * 0.8 + canvas.width * 0.1,
+                Math.random() * canvas.height * 0.8 + canvas.height * 0.1
+            ));
+        }
+        
+        // Create connections
+        for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            const potentialConnections = nodes.filter(n => n !== node && n.connections.length < n.targetConnections);
+            
+            while (node.connections.length < node.targetConnections && potentialConnections.length > 0) {
+                const randomIndex = Math.floor(Math.random() * potentialConnections.length);
+                const target = potentialConnections[randomIndex];
+                
+                if (!node.connections.includes(target) && target.connections.length < target.targetConnections) {
+                    node.connections.push(target);
+                    target.connections.push(node);
+                }
+                potentialConnections.splice(randomIndex, 1);
+            }
+        }
+        
+        // Animation loop
+        let modulation = 0.5;
+        let phi = 0;
+        let targetPhi = 0;
+        let audioContext, oscillator, gainNode;
+        
+        // Initialize audio
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            gainNode = audioContext.createGain();
+            gainNode.gain.value = 0;
+            gainNode.connect(audioContext.destination);
+            
+            oscillator = audioContext.createOscillator();
+            oscillator.type = 'sine';
+            oscillator.frequency.value = 220;
+            oscillator.connect(gainNode);
+            oscillator.start();
+        }
+        
+        // Update audio based on modulation
+        function updateAudio() {
+            if (!audioContext) initAudio();
+            
+            const frequency = 220 + modulation * 200;
+            const volume = modulation * 0.1;
+            
+            oscillator.frequency.value = frequency;
+            gainNode.gain.value = volume;
+        }
+        
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Update modulation based on slider
+            modulation = slider.value / 100;
+            targetPhi = modulation * 10;
+            phi = phi * 0.9 + targetPhi * 0.1;
+            phiValue.textContent = phi.toFixed(2);
+            
+            // Update and draw nodes
+            nodes.forEach(node => node.update(modulation));
+            
+            // Draw connections
+            ctx.lineWidth = 1 + modulation * 2;
+            nodes.forEach(node => {
+                node.connections.forEach(connection => {
+                    const distance = Math.sqrt(
+                        Math.pow(node.x - connection.x, 2) + 
+                        Math.pow(node.y - connection.y, 2)
+                    );
+                    const alpha = 0.2 + modulation * 0.6;
+                    const pulse = 0.5 + Math.sin(Date.now() * 0.001 + (node.phase + connection.phase) * 0.5) * 0.5 * modulation;
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(node.x, node.y);
+                    ctx.lineTo(connection.x, connection.y);
+                    ctx.strokeStyle = `rgba(100, 255, 218, ${alpha * pulse})`;
+                    ctx.stroke();
+                });
+            });
+            
+            // Draw nodes
+            nodes.forEach(node => node.draw(ctx, modulation));
+            
+            // Update audio
+            updateAudio();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start animation
+        animate();
+        
+        // Handle slider change
+        slider.addEventListener('input', () => {
+            modulation = slider.value / 100;
+        });
+    </script>
+</body>
+</html>
