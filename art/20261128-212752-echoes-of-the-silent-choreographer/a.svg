@@ -1,0 +1,73 @@
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"600\" viewBox=\"0 0 800 600\" style=\"background:#0a0a1a;cursor:crosshair\">
+  <defs>
+    <radialGradient id=\"nodeGlow\" cx=\"50%\" cy=\"50%\" r=\"50%\">
+      <stop offset=\"0%\" stop-color=\"#ffb400\" stop-opacity=\"0.8\"/>
+      <stop offset=\"100%\" stop-color=\"#ffb400\" stop-opacity=\"0\"/>
+    </radialGradient>
+    <filter id=\"blur\">
+      <feGaussianBlur stdDeviation=\"4\"/>
+    </filter>
+  </defs>
+  <g id=\"nodes\"></g>
+  <polyline id=\"trail\" fill=\"none\" stroke=\"#ffb400\" stroke-width=\"2\" stroke-linecap=\"round\"/>
+  <script type=\"application/ecmascript\"><![CDATA[
+    const svg = document.documentElement;
+    const nodeGroup = document.getElementById('nodes');
+    const trail = document.getElementById('trail');
+    const width = 800, height = 600;
+    const nodeCount = 300;
+    const nodes = [];
+    const maxDist = 80;
+    const points = [];
+    const maxPoints = 30;
+    // create nodes
+    for (let i = 0; i < nodeCount; i++) {
+      const cx = Math.random() * width;
+      const cy = Math.random() * height;
+      const circle = document.createElementNS(svg.namespaceURI, 'circle');
+      circle.setAttribute('cx', cx);
+      circle.setAttribute('cy', cy);
+      circle.setAttribute('r', 4);
+      circle.setAttribute('fill', '#444');
+      circle.setAttribute('data-base', '#444');
+      nodeGroup.appendChild(circle);
+      nodes.push({ x: cx, y: cy, el: circle });
+    }
+    function flash(node) {
+      node.el.setAttribute('fill', '#ffb400');
+      setTimeout(() => {
+        node.el.setAttribute('fill', node.el.getAttribute('data-base'));
+      }, 120);
+    }
+    svg.addEventListener('mousemove', e => {
+      const rect = svg.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      points.push({ x: mx, y: my });
+      if (points.length > maxPoints) points.shift();
+      // update trail
+      const d = points.map(p => p.x + ',' + p.y).join(' ');
+      trail.setAttribute('points', d);
+      // node interaction
+      nodes.forEach(node => {
+        const dx = node.x - mx;
+        const dy = node.y - my;
+        const dist = Math.hypot(dx, dy);
+        if (dist < maxDist) {
+          flash(node);
+        }
+      });
+    });
+    // animate color shift over time
+    let hue = 220;
+    function animate() {
+      hue += 0.05;
+      if (hue > 260) hue = 220;
+      const color = `hsl(${hue},70%,70%)`;
+      trail.setAttribute('stroke', color);
+      requestAnimationFrame(animate);
+    }
+    animate();
+  ]]></script>
+</svg>
