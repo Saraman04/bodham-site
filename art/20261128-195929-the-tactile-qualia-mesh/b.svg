@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1200" width="2000" height="1200">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <linearGradient id="threadGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b9d" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#a55eea" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#45aaf2" stop-opacity="0.8"/>
+    </linearGradient>
+    <pattern id="backgroundPattern" patternUnits="userSpaceOnUse" width="20" height="20">
+      <rect width="20" height="20" fill="#0a0a0a"/>
+      <circle cx="10" cy="10" r="0.5" fill="#1a1a1a"/>
+    </pattern>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="url(#backgroundPattern)"/>
+  
+  <!-- Threads (Qualia Fibers) -->
+  <g id="threads">
+    <!-- Central dense weave -->
+    <path d="M200,300 Q400,200 600,300 T1000,350 T1400,300" stroke="url(#threadGradient)" stroke-width="1.5" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/>
+    <path d="M150,400 Q350,500 550,400 T950,450 T1350,400" stroke="url(#threadGradient)" stroke-width="2" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.7"/>
+    <path d="M300,200 Q500,100 700,200 T1100,250 T1500,200" stroke="url(#threadGradient)" stroke-width="1" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.9"/>
+    <path d="M100,500 Q300,600 500,500 T900,550 T1300,500" stroke="url(#threadGradient)" stroke-width="1.8" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.6"/>
+    <path d="M400,100 Q600,0 800,100 T1200,150 T1600,100" stroke="url(#threadGradient)" stroke-width="1.2" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/>
+    <path d="M50,600 Q250,700 450,600 T850,650 T1250,600" stroke="url(#threadGradient)" stroke-width="2.2" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.5"/>
+    
+    <!-- Looser peripheral threads -->
+    <path d="M100,800 Q300,700 500,800 T900,850 T1300,800" stroke="url(#threadGradient)" stroke-width="1" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.7"/>
+    <path d="M200,900 Q400,1000 600,900 T1000,950 T1400,900" stroke="url(#threadGradient)" stroke-width="0.8" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.6"/>
+    <path d="M300,1000 Q500,1100 700,1000 T1100,1050 T1500,1000" stroke="url(#threadGradient)" stroke-width="0.6" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.5"/>
+    <path d="M50,100 Q250,0 450,100 T850,150 T1250,100" stroke="url(#threadGradient)" stroke-width="0.9" fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.8"/>
+    
+    <!-- Cross-thread connections -->
+    <path d="M200,300 L400,400" stroke="url(#threadGradient)" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.4"/>
+    <path d="M800,200 L1000,400" stroke="url(#threadGradient)" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.4"/>
+    <path d="M600,500 L800,600" stroke="url(#threadGradient)" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.4"/>
+    <path d="M1200,300 L1400,500" stroke="url(#threadGradient)" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.4"/>
+    <path d="M300,700 L500,800" stroke="url(#threadGradient)" stroke-width="0.5" fill="none" stroke-linecap="round" opacity="0.4"/>
+  </g>
+  
+  <!-- Interactive ripple effect (JavaScript required) -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      const threads = document.querySelectorAll('#threads path');
+      document.addEventListener('mousemove', (e) => {
+        const svg = document.querySelector('svg');
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const {x, y} = pt.matrixTransform(svg.getScreenCTM().inverse());
+        
+        threads.forEach(thread => {
+          const pathLength = thread.getTotalLength();
+          let closestDist = Infinity;
+          let closestPoint = null;
+          
+          // Find closest point on path
+          for (let i = 0; i <= pathLength; i += 5) {
+            const point = thread.getPointAtLength(i);
+            const dist = Math.hypot(point.x - x, point.y - y);
+            if (dist < closestDist) {
+              closestDist = dist;
+              closestPoint = point;
+            }
+          }
+          
+          if (closestDist < 100) {
+            const intensity = 1 - Math.min(closestDist / 100, 1);
+            thread.style.strokeWidth = parseFloat(thread.getAttribute('stroke-width')) + (0.5 * intensity);
+            thread.style.opacity = 0.6 + (0.4 * intensity);
+            
+            // Animate ripple
+            const animate = thread.animate([
+              { strokeWidth: thread.style.strokeWidth, opacity: thread.style.opacity },
+              { strokeWidth: thread.getAttribute('stroke-width'), opacity: thread.getAttribute('opacity') }
+            ], {
+              duration: 800,
+              fill: 'forwards'
+            });
+          }
+        });
+      });
+    ]]>
+  </script>
+</svg>
