@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1200" width="2000" height="1200">
+  <defs>
+    <!-- Gradient for hexagonal nodes, approximating Φ brightness -->
+    <radialGradient id="phiGradient" cx="50%" cy="50%" r="70%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#6a4c93" stop-opacity="0.1"/>
+    </radialGradient>
+    
+    <!-- Subtle vellum-like grain texture -->
+    <filter id="vellumGrain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" result="noise"/>
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.05 0" result="grain"/>
+      <feComposite in="SourceGraphic" in2="grain" operator="over"/>
+    </filter>
+    
+    <!-- Pulsing edge animation -->
+    <style type="text/css"><![CDATA[
+      @keyframes pulse {
+        0%, 100% { opacity: 0.3; }
+        50% { opacity: 0.8; }
+      }
+      .edge {
+        animation: pulse 3s ease-in-out infinite;
+        stroke-linecap: round;
+      }
+    ]]></style>
+  </defs>
+  
+  <!-- Dark cosmic background -->
+  <rect width="100%" height="100%" fill="#0a0a1a" filter="url(#vellumGrain)"/>
+  
+  <!-- Hexagonal lattice generation (approximate grid) -->
+  <g id="hexLattice">
+    <!-- Hexagon grid parameters -->
+    <script type="application/ecmascript"><![CDATA[
+      const svgNS = "http://www.w3.org/2000/svg";
+      const hexRadius = 25;
+      const hexHeight = hexRadius * Math.sqrt(3);
+      const hexWidth = hexRadius * 2;
+      const rows = 30;
+      const cols = 40;
+      const margin = 50;
+      
+      // Greedy Φ approximation (simulating integrated information)
+      function approxPhi(x, y) {
+        const dx = x - cols/2;
+        const dy = y - rows/2;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const randomness = Math.sin(x*123 + y*456) * 0.5 + 0.5; // Pseudo-random
+        const phi = Math.exp(-dist/15) * (0.3 + 0.7*randomness);
+        return phi;
+      }
+      
+      // Create hexagons and edges
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const x = margin + col * hexWidth * 0.75;
+          const y = margin + row * hexHeight + (col % 2) * hexHeight * 0.5;
+          
+          // Skip edges to create organic boundaries
+          if (x > 1950 || y > 1150) continue;
+          
+          // Hexagon node with Φ brightness
+          const phi = approxPhi(col, row);
+          const hex = document.createElementNS(svgNS, "path");
+          hex.setAttribute("d", `M${x} ${y - hexRadius}
+                                 L${x + hexRadius * 0.866} ${y - hexRadius * 0.5}
+                                 L${x + hexRadius * 0.866} ${y + hexRadius * 0.5}
+                                 L${x} ${y + hexRadius}
+                                 L${x - hexRadius * 0.866} ${y + hexRadius * 0.5}
+                                 L${x - hexRadius * 0.866} ${y - hexRadius * 0.5} Z`);
+          hex.setAttribute("fill", `url(#phiGradient)`);
+          hex.setAttribute("fill-opacity", phi * 0.8 + 0.1);
+          hex.setAttribute("stroke", `#a091c9`);
+          hex.setAttribute("stroke-width", `0.3`);
+          hex.setAttribute("filter", "url(#vellumGrain)");
+          document.getElementById("hexLattice").appendChild(hex);
+          
+          // Connecting edges (approximate network integration)
+          if (col < cols - 1) {
+            const edge = document.createElementNS(svgNS, "line");
+            edge.setAttribute("x1", x + hexRadius * 0.866);
+            edge.setAttribute("y1", y - hexRadius * 0.5);
+            edge.setAttribute("x2", x + hexWidth * 0.75 + hexRadius * 0.866);
+            edge.setAttribute("y2", y - hexRadius * 0.5 + (col % 2) * hexHeight);
+            edge.setAttribute("stroke", `#f8f8ff`);
+            edge.setAttribute("stroke-width", `0.5 * phi + 0.2`);
+            edge.setAttribute("class", "edge");
+            document.getElementById("hexLattice").appendChild(edge);
+          }
+          if (row < rows - 1) {
+            const edge = document.createElementNS(svgNS, "line");
+            edge.setAttribute("x1", x);
+            edge.setAttribute("y1", y + hexRadius);
+            edge.setAttribute("x2", x);
+            edge.setAttribute("y2", y + hexHeight + hexRadius);
+            edge.setAttribute("stroke", `#f8f8ff`);
+            edge.setAttribute("stroke-width", `0.5 * phi + 0.2`);
+            edge.setAttribute("class", "edge");
+            document.getElementById("hexLattice").appendChild(edge);
+          }
+        }
+      }
+      
+      // Emergent shapes: cat and ant motifs -->
+      function createCat() {
+        const cat = document.createElementNS(svgNS, "path");
+        cat.setAttribute("d", "M1200 600
+                          Q1250 550 1300 600
+                          Q1350 650 1400 600
+                          Q1450 550 1500 600
+                          L1500 650
+                          Q1450 700 1400 650
+                          Q1350 600 1300 650
+                          Q1250 700 1200 650 Z
+                          M1280 580 L1320 580
+                          M1360 580 L1400 580
+                          M1300 620 Q1320 650 1340 620");
+        cat.setAttribute("fill", "none");
+        cat.setAttribute("stroke", "rgba(248, 248, 255, 0.6)");
+        cat.setAttribute("stroke-width", "2");
+        cat.setAttribute("stroke-linecap", "round");
+        document.getElementById("hexLattice").appendChild(cat);
+      }
+      
+      function createAntTrail() {
+        const trail = document.createElementNS(svgNS, "path");
+        trail.setAttribute("d", "M300 800
+                             Q350 850 400 800
+                             Q450 750 500 800
+                             Q550 850 600 800
+                             Q650 750 700 800
+                             Q750 850 800 800");
+        trail.setAttribute("fill", "none");
+        trail.setAttribute("stroke", "rgba(160, 145, 201, 0.5)");
+        trail.setAttribute("stroke-width", "3");
+        trail.setAttribute("stroke-dasharray", "5, 3");
+        document.getElementById("hexLattice").appendChild(trail);
+      }
+      
+      createCat();
+      createAntTrail();
+    ]]></script>
+  </g>
+  
+  <!-- Subtle rhythmic vibration effect -->
+  <animateTransform 
+    attributeName="transform"
+    type="scale"
+    values="1; 1.01; 1"
+    dur="8s"
+    repeatCount="indefinite"
+    additive="sum"/>
+  
+  <!-- Title overlay -->
+  <text x="1000" y="1150" font-family="Georgia, serif" font-size="24" fill="#f8f8ff" text-anchor="middle" opacity="0.8">
+    The Approximation Tapestry of Conscious Networks
+  </text>
+</svg>
