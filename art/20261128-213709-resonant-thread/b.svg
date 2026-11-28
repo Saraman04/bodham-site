@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 600" width="1000" height="600">
+  <defs>
+    <!-- Glow effect for the points -->
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <!-- Gradient for synchrony background -->
+    <linearGradient id="syncGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a3a5a"/>
+      <stop offset="50%" stop-color="#4a6b8a"/>
+      <stop offset="100%" stop-color="#f9d71c"/>
+    </linearGradient>
+    <!-- Shape templates -->
+    <g id="cat">
+      <path d="M0,0 L10,0 L12,5 L20,5 L20,15 L15,20 L10,15 L5,20 L0,15 Z" fill="white" stroke="none"/>
+      <circle cx="5" cy="8" r="2" fill="white"/>
+      <circle cx="15" cy="8" r="2" fill="white"/>
+      <path d="M7,12 L13,12 L10,16 Z" fill="white"/>
+    </g>
+    <g id="ant">
+      <ellipse cx="10" cy="10" rx="8" ry="3" fill="white" stroke="none"/>
+      <ellipse cx="18" cy="10" rx="6" ry="3" fill="white" stroke="none"/>
+      <ellipse cx="24" cy="10" rx="4" ry="2" fill="white" stroke="none"/>
+      <line x1="8" y1="10" x2="2" y2="5" stroke="white" stroke-width="1"/>
+      <line x1="8" y1="10" x2="2" y2="15" stroke="white" stroke-width="1"/>
+      <line x1="26" y1="10" x2="32" y2="5" stroke="white" stroke-width="1"/>
+      <line x1="26" y1="10" x2="32" y2="15" stroke="white" stroke-width="1"/>
+    </g>
+    <g id="hand">
+      <path d="M0,15 L5,10 L10,12 L12,5 L15,6 L18,0 L20,2 L18,8 L15,12 L10,15 Z" fill="white" stroke="none"/>
+    </g>
+    <g id="abstract">
+      <circle cx="10" cy="10" r="3" fill="white" stroke="none"/>
+      <path d="M7,7 L13,13 M7,13 L13,7" stroke="white" stroke-width="1"/>
+    </g>
+    <!-- Filament (thread between points) -->
+    <path id="filament" d="M0,0 Q10,20 20,0" stroke="white" stroke-width="0.5" fill="none" opacity="0.8"/>
+  </defs>
+  
+  <!-- Background -->
+  <rect id="bg" x="0" y="0" width="1000" height="600" fill="url(#syncGradient)" opacity="0.7"/>
+  
+  <!-- Lattice of points -->
+  <g id="points">
+    <!-- Generate points programmatically (simplified for SVG) -->
+    <script type="application/ecmascript"><![CDATA[
+      const shapes = ['cat', 'ant', 'hand', 'abstract'];
+      const points = [];
+      const rows = 12;
+      const cols = 20;
+      const spacingX = 50;
+      const spacingY = 50;
+      let syncLevel = 0;
+      let mouseX = 500;
+      let mouseY = 300;
+      
+      // Create points
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const x = 50 + j * spacingX;
+          const y = 50 + i * spacingY;
+          const shape = shapes[Math.floor(Math.random() * shapes.length)];
+          const point = {
+            x, y,
+            shape,
+            phase: Math.random() * Math.PI * 2,
+            targetPhase: Math.random() * Math.PI * 2,
+            glow: 0,
+            neighbors: []
+          };
+          points.push(point);
+          
+          // Draw point
+          const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          use.setAttribute('xlink:href', `#${shape}`);
+          use.setAttribute('x', x - 10);
+          use.setAttribute('y', y - 10);
+          use.setAttribute('opacity', '0.3');
+          use.setAttribute('filter', 'url(#glow)');
+          document.getElementById('points').appendChild(use);
+          point.element = use;
+        }
+      }
+      
+      // Connect neighbors (for filament drawing)
+      for (let i = 0; i < points.length; i++) {
+        const neighbors = [];
+        if (i > cols) neighbors.push(i - cols); // top
+        if (i < points.length - cols) neighbors.push(i + cols); // bottom
+        if (i % cols !== 0) neighbors.push(i - 1); // left
+        if (i % cols !== cols - 1) neighbors.push(i + 1); // right
+        points[i].neighbors = neighbors;
+      }
+      
+      // Update function (animation loop)
+      function update() {
+        syncLevel = 0;
+        // Calculate distance from mouse to each point
+        points.forEach((point, i) => {
+          const dx = mouseX - point.x;
+          const dy = mouseY - point.y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          // Target phase is influenced by mouse distance
+          point.targetPhase = Math.atan2(dy, dx);
+          // Phase convergence toward target
+          point.phase += (point.targetPhase - point.phase) * 0.02;
+          // Glow intensity based on phase similarity to neighbors
+          let phaseDiffSum = 0;
+          point.neighbors.forEach(neighborIdx => {
+            const neighbor = points[neighborIdx];
+            phaseDiffSum += Math.cos(point.phase - neighbor.phase);
+          });
+          point.glow = 0.2 + 0.3 * (phaseDiffSum / point.neighbors.length);
+          syncLevel += point.glow;
+          // Update visual
+          point.element.setAttribute('opacity', point.glow);
+        });
+        
+        // Update background based on sync level
+        syncLevel = syncLevel / points.length;
+        const bg = document.getElementById('bg');
+        const hue = 210 + syncLevel * 60; // 210 (blue) to 270 (yellow)
+        bg.setAttribute('fill', `hsl(${hue}, 80%, 50%)`);
+        
+        // Draw filaments between synchronized neighbors
+        const filaments = document.getElementById('filaments');
+        filaments.innerHTML = '';
+        points.forEach(point => {
+          point.neighbors.forEach(neighborIdx => {
+            const neighbor = points[neighborIdx];
+            const phaseDiff = Math.abs(point.phase - neighbor.phase);
+            if (phaseDiff < 0.5) { // Only draw if roughly in sync
+              const midX = (point.x + neighbor.x) / 2;
+              const midY = (point.y + neighbor.y) / 2;
+              const angle = Math.atan2(neighbor.y - point.y, neighbor.x - point.x);
+              const filament = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+              const controlX = midX + Math.sin(angle) * 20;
+              const controlY = midY - Math.cos(angle) * 20;
+              filament.setAttribute('d', `M${point.x},${point.y} Q${controlX},${controlY} ${neighbor.x},${neighbor.y}`);
+              filament.setAttribute('stroke', 'white');
+              filament.setAttribute('stroke-width', '0.3');
+              filament.setAttribute('opacity', '0.5');
+              filaments.appendChild(filament);
+            }
+          });
+        });
+        
+        requestAnimationFrame(update);
+      }
+      
+      // Mouse move event
+      document.addEventListener('mousemove', (e) => {
+        const svg = document.querySelector('svg');
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const { x, y } = pt.matrixTransform(svg.getScreenCTM().inverse());
+        mouseX = x;
+        mouseY = y;
+      });
+      
+      update();
+    ]]></script>
+  </g>
+  
+  <!-- Filaments group (drawn dynamically) -->
+  <g id="filaments"></g>
+  
+  <!-- Title -->
+  <text x="500" y="580" font-family="Arial" font-size="16" fill="white" text-anchor="middle">Resonant Thread</text>
+</svg>

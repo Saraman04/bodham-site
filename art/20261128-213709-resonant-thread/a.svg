@@ -1,0 +1,125 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%' viewBox='0 0 800 600' style='background:#111;cursor:crosshair'>
+  <defs>
+    <filter id='glow'>
+      <feGaussianBlur stdDeviation='4' result='coloredBlur'/>
+      <feMerge>
+        <feMergeNode in='coloredBlur'/>
+        <feMergeNode in='SourceGraphic'/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect id='bg' x='0' y='0' width='800' height='600' fill='hsl(210,60%,15%)'/>
+  <!-- lattice points -->
+  <g id='points'>
+    <!-- 12 × 9 grid -->
+    <!-- each point gets a class to hint its “embodiment” -->
+    <!-- using simple Unicode glyphs for brevity -->
+    <text class='point cat' x='66'  y='66'  font-size='24' text-anchor='middle' fill='#88f' opacity='0.3' filter='url(#glow)'>🐱</text>
+    <text class='point ant' x='166' y='66'  font-size='24' text-anchor='middle' fill='#8f8' opacity='0.3' filter='url(#glow)'>🐜</text>
+    <text class='point hand' x='266' y='66' font-size='24' text-anchor='middle' fill='#f88' opacity='0.3' filter='url(#glow)'>✋</text>
+    <text class='point abs' x='366' y='66'  font-size='24' text-anchor='middle' fill='#ff8' opacity='0.3' filter='url(#glow)'>◯</text>
+    <text class='point cat' x='466' y='66'  font-size='24' text-anchor='middle' fill='#88f' opacity='0.3' filter='url(#glow)'>🐱</text>
+    <text class='point ant' x='566' y='66'  font-size='24' text-anchor='middle' fill='#8f8' opacity='0.3' filter='url(#glow)'>🐜</text>
+    <text class='point hand' x='666' y='66' font-size='24' text-anchor='middle' fill='#f88' opacity='0.3' filter='url(#glow)'>✋</text>
+    <text class='point abs' x='766' y='66'  font-size='24' text-anchor='middle' fill='#ff8' opacity='0.3' filter='url(#glow)'>◯</text>
+    
+    <text class='point ant' x='66'  y='166' font-size='24' text-anchor='middle' fill='#8f8' opacity='0.3' filter='url(#glow)'>🐜</text>
+    <text class='point hand' x='166' y='166' font-size='24' text-anchor='middle' fill='#f88' opacity='0.3' filter='url(#glow)'>✋</text>
+    <text class='point abs' x='266' y='166' font-size='24' text-anchor='middle' fill='#ff8' opacity='0.3' filter='url(#glow)'>◯</text>
+    <text class='point cat' x='366' y='166' font-size='24' text-anchor='middle' fill='#88f' opacity='0.3' filter='url(#glow)'>🐱</text>
+    <text class='point ant' x='466' y='166' font-size='24' text-anchor='middle' fill='#8f8' opacity='0.3' filter='url(#glow)'>🐜</text>
+    <text class='point hand' x='566' y='166' font-size='24' text-anchor='middle' fill='#f88' opacity='0.3' filter='url(#glow)'>✋</text>
+    <text class='point abs' x='666' y='166' font-size='24' text-anchor='middle' fill='#ff8' opacity='0.3' filter='url(#glow)'>◯</text>
+    <text class='point cat' x='766' y='166' font-size='24' text-anchor='middle' fill='#88f' opacity='0.3' filter='url(#glow)'>🐱</text>
+    
+    <!-- repeat rows (total 9 rows) -->
+    <g transform='translate(0,100)'>
+      <use href='#row1'/>
+    </g>
+    <g transform='translate(0,200)'>
+      <use href='#row1'/>
+    </g>
+    <g transform='translate(0,300)'>
+      <use href='#row1'/>
+    </g>
+    <g transform='translate(0,400)'>
+      <use href='#row1'/>
+    </g>
+    <g transform='translate(0,500)'>
+      <use href='#row1'/>
+    </g>
+  </g>
+
+  <!-- container for dynamically drawn filaments -->
+  <g id='filaments' stroke='#fff' stroke-width='1' opacity='0.6'/>
+
+  <script type='application/ecmascript'><![CDATA[
+    const svg = document.documentElement;
+    const points = Array.from(svg.querySelectorAll('.point'));
+    const filaments = svg.getElementById('filaments');
+    const bg = svg.getElementById('bg');
+    const period = 1200; // ms for one pulse cycle
+    const speed = 0.25; // px per ms for wave propagation
+    const syncThreshold = 0.85; // phase value considered "in‑phase"
+    const maxDistForLine = 120; // px
+
+    function phaseFrom(time, dist) {
+      // wave travelling outward; negative values wrap
+      const t = (time - dist / speed) % period;
+      return Math.sin((t / period) * 2 * Math.PI);
+    }
+
+    function update(event) {
+      const now = performance.now();
+      const cursor = {x: event.clientX, y: event.clientY};
+      let syncCount = 0;
+
+      // update each point
+      points.forEach(pt => {
+        const cx = parseFloat(pt.getAttribute('x'));
+        const cy = parseFloat(pt.getAttribute('y'));
+        const d = Math.hypot(cx - cursor.x, cy - cursor.y);
+        const ph = (phaseFrom(now, d) + 1) / 2; // 0‑1
+        const opacity = 0.2 + 0.6 * ph; // 0.2‑0.8
+        pt.setAttribute('opacity', opacity);
+        if (ph > syncThreshold) syncCount++;
+        pt.dataset.phase = ph;
+      });
+
+      // draw filaments between points that are both in‑phase and close enough
+      while (filaments.firstChild) filaments.removeChild(filaments.firstChild);
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const phA = parseFloat(a.dataset.phase);
+        if (phA <= syncThreshold) continue;
+        const ax = parseFloat(a.getAttribute('x'));
+        const ay = parseFloat(a.getAttribute('y'));
+        for (let j = i + 1; j < points.length; j++) {
+          const b = points[j];
+          const phB = parseFloat(b.dataset.phase);
+          if (phB <= syncThreshold) continue;
+          const bx = parseFloat(b.getAttribute('x'));
+          const by = parseFloat(b.getAttribute('y'));
+          const dist = Math.hypot(ax - bx, ay - by);
+          if (dist < maxDistForLine) {
+            const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+            line.setAttribute('x1',ax); line.setAttribute('y1',ay);
+            line.setAttribute('x2',bx); line.setAttribute('y2',by);
+            const alpha = (phA + phB) / 2 * 0.6; // fade with synchrony
+            line.setAttribute('stroke-opacity',alpha);
+            filaments.appendChild(line);
+          }
+        }
+      }
+
+      // background hue based on global synchrony ratio
+      const ratio = syncCount / points.length; // 0‑1
+      const hue = 210 - 150 * ratio; // 210 (blue) → 60 (warm yellow)
+      bg.setAttribute('fill', `hsl(${hue},60%,15%)`);
+    }
+
+    svg.addEventListener('mousemove', update);
+    // initial call with centre cursor
+    update({clientX:400, clientY:300});
+  ]]></script>
+</svg>
