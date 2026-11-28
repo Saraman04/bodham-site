@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pulse of the Embodied Hive</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #0a0a1a;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', monospace;
+            color: rgba(255, 255, 255, 0.3);
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            text-align: center;
+            width: 100%;
+            font-size: 14px;
+        }
+        #permission-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            transition: all 0.3s;
+        }
+        #permission-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="permission-prompt">
+        <button id="permission-btn">Allow Webcam to Join the Hive</button>
+    </div>
+    <canvas id="hiveCanvas"></canvas>
+    <div id="info">Pulse of the Embodied Hive | Each movement weaves the lattice</div>
+    
+    <script>
+        const canvas = document.getElementById('hiveCanvas');
+        const ctx = canvas.getContext('2d');
+        const permissionPrompt = document.getElementById('permission-prompt');
+        const permissionBtn = document.getElementById('permission-btn');
+        
+        // Set canvas to full window size
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // Hexagon grid parameters
+        const hexSize = 20;
+        const hexHeight = hexSize * Math.sqrt(3);
+        const hexWidth = hexSize * 2;
+        const cols = Math.ceil(canvas.width / hexWidth) + 1;
+        const rows = Math.ceil(canvas.height / (hexHeight * 0.75)) + 1;
+        
+        // Hexagon class
+        class Hexagon {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.size = hexSize;
+                this.pulse = 0;
+                this.maxPulse = 0;
+                this.pulseSpeed = 0.02 + Math.random() * 0.03;
+                this.phi = Math.random(); // Initial integrated information value
+                this.color = getPhiColor(this.phi);
+                this.connections = [];
+                this.trail = [];
+                this.maxTrail = 20;
+            }
+            
+            update() {
+                // Decay pulse
+                this.pulse = Math.max(0, this.pulse - this.pulseSpeed * 0.5);
+                
+                // Update trail
+                if (this.trail.length > 0) {
+                    this.trail = this.trail.map(t => ({ x: t.x, y: t.y, alpha: t.alpha - 0.01 })).filter(t => t.alpha > 0);
+                }
+                
+                // Update phi based on pulse (simulated integration)
+                if (this.pulse > 0.1) {
+                    this.phi = Math.min(1, this.phi + 0.005 * this.pulse);
+                } else {
+                    this.phi = Math.max(0, this.phi - 0.002);
+                }
+                this.color = getPhiColor(this.phi);
+            }
+            
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Draw trail
+                if (this.trail.length > 0) {
+                    ctx.beginPath();
+                    this.trail.forEach((t, i) => {
+                        const size = this.size * (0.3 + i * 0.03);
+                        ctx.moveTo(size * Math.cos(0), size * Math.sin(0));
+                        for (let j = 1; j <= 6; j++) {
+                            ctx.lineTo(
+                                size * Math.cos(j * Math.PI / 3),
+                                size * Math.sin(j * Math.PI / 3)
+                            );
+                        }
+                        ctx.globalAlpha = t.alpha;
+                        ctx.strokeStyle = `rgba(${hexToRgb(this.color).r}, ${hexToRgb(this.color).g}, ${hexToRgb(this.color).b}, ${t.alpha})`;
+                        ctx.stroke();
+                        ctx.globalAlpha = 1;
+                    });
+                }
+                
+                // Draw hexagon
+                ctx.beginPath();
+                for (let i = 0; i <= 6; i++) {
+                    ctx.lineTo(
+                        this.size * Math.cos(i * Math.PI / 3),
+                        this.size * Math.sin(i * Math.PI / 3)
+                    );
+                }
+                
+                // Fill with pulse effect
+                const fillAlpha = 0.1 + this.pulse * 0.9;
+                ctx.fillStyle = `rgba(${hexToRgb(this.color).r}, ${hexToRgb(this.color).g}, ${hexToRgb(this.color).b}, ${fillAlpha})`;
+                ctx.fill();
+                
+                // Stroke
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Create hexagon grid
+        const hexagons = [];
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                const x = col * hexWidth * 0.75;
+                const y = row * hexHeight + (col % 2) * hexHeight / 2;
+                if (x > -hexWidth && x < canvas.width + hexWidth && y > -hexHeight && y < canvas.height + hexHeight) {
+                    hexagons.push(new Hexagon(x, y));
+                }
+            }
+        }
+        
+        // Connect nearby hexagons
+        hexagons.forEach(hex => {
+            hexagons.forEach(other => {
+                if (hex !== other) {
+                    const dx = hex.x - other.x;
+                    const dy = hex.y - other.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    if (distance < hexWidth * 1.5) {
+                        hex.connections.push(other);
+                    }
+                }
+            });
+        });
+        
+        // Webcam setup
+        let video, motionData = [];
+        permissionBtn.addEventListener('click', async () => {
+            try {
+                video = await setupWebcam();
+                permissionPrompt.style.display = 'none';
+                startProcessing();
+            } catch (e) {
+                console.error('Webcam error:', e);
+                permissionPrompt.innerHTML = '<p>Webcam access denied. Movement simulation active.</p>';
+            }
+        });
+        
+        async function setupWebcam() {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 640, height: 480, facingMode: 'user' },
+                audio: false
+            });
+            const video = document.createElement('video');
+            video.srcObject = stream;
+            video.play();
+            video.style.display = 'none';
+            document.body.appendChild(video);
+            return video;
+        }
+        
+        function startProcessing() {
+            const processFrame = () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = video.videoWidth;
+                    tempCanvas.height = video.videoHeight;
+                    const tempCtx = tempCanvas.getContext('2d');
+                    tempCtx.drawImage(video, 0, 0);
+                    
+                    const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+                    const motion = analyzeMotion(imageData);
+                    motionData.push(motion);
+                    if (motionData.length > 5) motionData.shift();
+                    
+                    updateHexagons(motion);
+                }
+                requestAnimationFrame(processFrame);
+            };
+            processFrame();
+        }
+        
+        function analyzeMotion(imageData) {
+            let totalMotion = 0;
+            const data = imageData.data;
+            
+            // Simple motion detection (difference from previous frame)
+            if (motionData.length > 0) {
+                const prevData = motionData[motionData.length - 1];
+                for (let i = 0; i < data.length; i += 4) {
+                    const diff = Math.abs(data[i] - prevData[i]) + 
+                                Math.abs(data[i+1] - prevData[i+1]) + 
+                                Math.abs(data[i+2] - prevData[i+2]);
+                    totalMotion += diff;
+                }
+                totalMotion = totalMotion / (data.length / 4) / 3;
+            }
+            
+            return totalMotion;
+        }
+        
+        function updateHexagons(motion) {
+            // Find closest hexagon to center for motion application
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            let closestHex = hexagons[0];
+            let minDist = Infinity;
+            
+            hexagons.forEach(hex => {
+                const dist = Math.sqrt(Math.pow(hex.x - centerX, 2) + Math.pow(hex.y - centerY, 2));
+                if (dist < minDist) {
+                    minDist = dist;
+                    closestHex = hex;
+                }
+            });
+            
+            // Apply motion to closest hexagon and propagate
+            closestHex.pulse = Math.min(1, motion * 0.05);
+            closestHex.maxPulse = Math.max(closestHex.maxPulse, closestHex.pulse);
+            
+            // Propagate pulse to connected hexagons
+            closestHex.connections.forEach(connected => {
+                connected.pulse = Math.min(1, closestHex.pulse * 0.7);
+                connected.maxPulse = Math.max(connected.maxPulse, connected.pulse);
+            });
+            
+            // Update all hexagons
+            hexagons.forEach(hex => {
+                hex.update();
+                
+                // Add trail when pulsing
+                if (hex.pulse > 0.2) {
+                    hex.trail.push({
+                        x: hex.x,
+                        y: hex.y,
+                        alpha: 0.8
+                    });
+                    if (hex.trail.length > hex.maxTrail) {
+                        hex.trail.shift();
+                    }
+                }
+            });
+        }
+        
+        // Fallback simulation if webcam not available
+        function simulateMotion() {
+            if (!video) {
+                // Simulate some motion
+                const motion = Math.sin(Date.now() * 0.001) * 0.5 + 0.5;
+                updateHexagons(motion);
+            }
+        }
+        
+        // Color based on phi (integrated information)
+        function getPhiColor(phi) {
+            // Amber (low phi) to violet (high phi)
+            const r1 = 255, g1 = 191, b1 = 0;     // #ffbf00 (amber)
+            const r2 = 138, g2 = 43, b2 = 226;   // #8a2be2 (violet)
+            
+            const r = Math.floor(r1 + (r2 - r1) * phi);
+            const g = Math.floor(g1 + (g2 - g1) * phi);
+            const b = Math.floor(b1 + (b2 - b1) * phi);
+            
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+        
+        function hexToRgb(hex) {
+            // Remove # if present
+            hex = hex.replace('#', '');
+            
+            // Parse r, g, b values
+            let r, g, b;
+            if (hex.length === 3) {
+                r = parseInt(hex[0] + hex[0], 16);
+                g = parseInt(hex[1] + hex[1], 16);
+                b = parseInt(hex[2] + hex[2], 16);
+            } else if (hex.length === 6) {
+                r = parseInt(hex.substring(0, 2), 16);
+                g = parseInt(hex.substring(2, 4), 16);
+                b = parseInt(hex.substring(4, 6), 16);
+            } else {
+                // Assume it's already an rgb string
+                const match = hex.match(/rgb\((\d+), (\d+), (\d+)\)/);
+                if (match) {
+                    return { r: parseInt(match[1]), g: parseInt(match[2]), b: parseInt(match[3]) };
+                } else {
+                    return { r: 255, g: 255, b: 255 };
+                }
+            }
+            
+            return { r, g, b };
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections
+            hexagons.forEach(hex => {
+                hex.connections.forEach(connected => {
+                    const avgPhi = (hex.phi + connected.phi) / 2;
+                    const color = getPhiColor(avgPhi);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(hex.x, hex.y);
+                    ctx.lineTo(connected.x, connected.y);
+                    ctx.strokeStyle = `rgba(${hexToRgb(color).r}, ${hexToRgb(color).g}, ${hexToRgb(color).b}, 0.1)`;
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+                });
+            });
+            
+            // Draw hexagons
+            hexagons.forEach(hex => hex.draw());
+            
+            // Simulate motion if webcam not available
+            if (!video) simulateMotion();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>

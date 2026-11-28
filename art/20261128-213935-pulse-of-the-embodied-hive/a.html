@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pulse of the Embodied Hive</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#111;}
+  #c{display:block;width:100%;height:100%;}
+  #start{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:1em 2em;font-size:1.2rem;background:#ffbf00;color:#111;border:none;border-radius:8px;cursor:pointer;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="start">Enter the Hive</button>
+<video id="video" autoplay playsinline style="display:none;"></video>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const video = document.getElementById('video');
+  const startBtn = document.getElementById('start');
+  let width, height;
+  let hexSize = 40; // distance from centre to any corner
+  let nodes = [];
+  let edges = [];
+  let pulses = [];
+  let prevFrame = null;
+  let motionHistory = [];
+  const motionWindow = 2000; // ms for integration average
+  let audioCtx, gainNode, osc;
+
+  function resize(){
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    buildHexGrid();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function buildHexGrid(){
+    nodes = [];
+    edges = [];
+    const r = hexSize; // radius of hexagon
+    const h = Math.sqrt(3) * r;
+    const cols = Math.ceil(width / (1.5 * r)) + 1;
+    const rows = Math.ceil(height / h) + 1;
+    for(let col=0; col<cols; col++){
+      for(let row=0; row<rows; row++){
+        const x = col * 1.5 * r + r;
+        const y = row * h + (col % 2 ? h/2 : 0) + r;
+        if(x>width+ r || y>height+ r) continue;
+        nodes.push({x,y,neighbors:[]});
+      }
+    }
+    // build neighbor links (six directions)
+    const dirs = [
+      [1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]
+    ];
+    const colCount = Math.ceil(width/(1.5*r));
+    for(let i=0;i<nodes.length;i++){
+      const col = Math.floor(nodes[i].x / (1.5*r));
+      const row = Math.floor((nodes[i].y - (col%2? h/2:0)) / h);
+      for(const [dc,dr] of dirs){
+        const nc = col+dc;
+        const nr = row+dr - ( (col%2 && (dc===1||dc===-1)) ? 1 : 0 );
+        const nx = nc * 1.5 * r + r;
+        const ny = nr * h + (nc%2 ? h/2 : 0) + r;
+        const neighbor = nodes.findIndex(n=>Math.abs(n.x-nx)<1 && Math.abs(n.y-ny)<1);
+        if(neighbor!==-1) nodes[i].neighbors.push(neighbor);
+      }
+    }
+    // edges for drawing (unique pairs)
+    const edgeSet = new Set();
+    nodes.forEach((n,idx)=>{
+      n.neighbors.forEach(nb=>{
+        const key = idx<nb? `${idx}-${nb}`: `${nb}-${idx}`;
+        if(!edgeSet.has(key)){
+          edgeSet.add(key);
+          edges.push([idx,nb]);
+        }
+      });
+    });
+  }
+
+  function start(){
+    startBtn.remove();
+    navigator.mediaDevices.getUserMedia({video:{width:320,height:240}})
+      .then(stream=>{video.srcObject = stream; video.play();})
+      .catch(err=>{alert('Webcam needed: '+err);});
+    // audio init after user gesture
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0;
+    osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 80; // low drone
+    osc.connect(gainNode).connect(audioCtx.destination);
+    osc.start();
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener('click', start);
+
+  function loop(ts){
+    ctx.clearRect(0,0,width,height);
+    // draw lattice
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    edges.forEach(e=>{
+      const a = nodes[e[0]], b = nodes[e[1]];
+      ctx.beginPath();
+      ctx.moveTo(a.x,a.y);
+      ctx.lineTo(b.x,b.y);
+      ctx.stroke();
+    });
+    // nodes
+    ctx.fillStyle = '#555';
+    nodes.forEach(n=>{ctx.beginPath();ctx.arc(n.x,n.y,3,0,Math.PI*2);ctx.fill();});
+
+    // capture motion
+    const motion = computeMotion();
+    motionHistory.push({t:performance.now(), v:motion});
+    // prune old
+    const now = performance.now();
+    motionHistory = motionHistory.filter(p=>now-p.t<motionWindow);
+    const avgMotion = motionHistory.reduce((s,p)=>s+p.v,0)/motionHistory.length||0;
+
+    // spawn pulse when motion spikes
+    if(motion>0.02){
+      const nodeIdx = Math.floor(Math.random()*nodes.length);
+      const node = nodes[nodeIdx];
+      if(node.neighbors.length===0) return;
+      const targetIdx = node.neighbors[Math.floor(Math.random()*node.neighbors.length)];
+      const strength = Math.min(1, motion*5);
+      pulses.push({nodeIdx, targetIdx, progress:0, strength, color:strengthToColor(strength)});
+    }
+
+    // update & draw pulses
+    const pulseSpeed = 0.002; // progress per ms
+    pulses = pulses.filter(p=>p.progress<1);
+    pulses.forEach(p=>{
+      p.progress += pulseSpeed*16; // approx per frame
+      const a = nodes[p.nodeIdx], b = nodes[p.targetIdx];
+      const x = a.x + (b.x-a.x)*p.progress;
+      const y = a.y + (b.y-a.y)*p.progress;
+      const rad = 6 + 4*p.strength;
+      const grad = ctx.createRadialGradient(x,y,0,x,y,rad);
+      grad.addColorStop(0, p.color);
+      grad.addColorStop(1,'transparent');
+      ctx.fillStyle = grad;
+      ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fill();
+    });
+
+    // audio amplitude follows avgMotion (mapped to 0‑0.3)
+    if(gainNode){
+      const targetGain = Math.min(0.3, avgMotion*5);
+      gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime+0.1);
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  function computeMotion(){
+    const w = video.videoWidth, h = video.videoHeight;
+    if(!w||!h) return 0;
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    const octx = off.getContext('2d');
+    octx.drawImage(video,0,0,w,h);
+    const cur = octx.getImageData(0,0,w,h);
+    let diff = 0;
+    if(prevFrame){
+      const data1 = prevFrame.data, data2 = cur.data;
+      for(let i=0;i<data1.length;i+=4){
+        const d = Math.abs(data1[i]-data2[i]) + Math.abs(data1[i+1]-data2[i+1]) + Math.abs(data1[i+2]-data2[i+2]);
+        diff += d;
+      }
+      diff = diff / (w*h*3*255); // normalised 0‑1
+    }
+    prevFrame = cur;
+    return diff;
+  }
+
+  function strengthToColor(str){
+    // amber #FFBF00 to violet #8A2BE2
+    const amber = [255,191,0];
+    const violet = [138,43,226];
+    const r = Math.round(amber[0] + (violet[0]-amber[0])*str);
+    const g = Math.round(amber[1] + (violet[1]-amber[1])*str);
+    const b = Math.round(amber[2] + (violet[2]-amber[2])*str);
+    return `rgb(${r},${g},${b})`;
+  }
+})();
+</script>
+</body>
+</html>
