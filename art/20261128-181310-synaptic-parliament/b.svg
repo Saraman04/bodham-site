@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <radialGradient id="neuronGrad" cx="50%" cy="50%" r="50%" fx="30%" fy="30%">
+      <stop offset="0%" stop-color="rgba(255, 255, 255, 0.8)"/>
+      <stop offset="100%" stop-color="rgba(100, 150, 255, 0.1)"/>
+    </radialGradient>
+    <linearGradient id="filamentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="rgba(150, 200, 255, 0.0)"/>
+      <stop offset="50%" stop-color="rgba(150, 200, 255, 0.3)"/>
+      <stop offset="100%" stop-color="rgba(150, 200, 255, 0.0)"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="#0a0e23"/>
+
+  <!-- Neurons (circles) and filaments (lines) will be added dynamically via script -->
+  <g id="neurons"></g>
+  <g id="filaments"></g>
+
+  <script type="application/ecmascript">
+    <![CDATA[
+      const svgNS = "http://www.w3.org/2000/svg";
+      const neuronsGroup = document.getElementById("neurons");
+      const filamentsGroup = document.getElementById("filaments");
+      const neuronCount = 120;
+      const neurons = [];
+      const maxIntegrationTime = 3000;
+      const minIntegrationTime = 500;
+      
+      // Initialize neurons
+      for (let i = 0; i < neuronCount; i++) {
+        const x = 50 + Math.random() * 700;
+        const y = 50 + Math.random() * 500;
+        const integrationTime = minIntegrationTime + Math.random() * (maxIntegrationTime - minIntegrationTime);
+        const radius = 3 + Math.random() * 7;
+        const influence = 0;
+        const neighbors = [];
+        
+        neurons.push({ x, y, radius, integrationTime, influence, neighbors, activated: false, activationTime: 0 });
+        
+        // Find neighbors (within a certain distance)
+        for (let j = 0; j < i; j++) {
+          const dx = x - neurons[j].x;
+          const dy = y - neurons[j].y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          if (distance < 80) {
+            neurons[i].neighbors.push(j);
+            neurons[j].neighbors.push(i);
+          }
+        }
+      }
+      
+      // Create neuron elements (initially hidden)
+      neurons.forEach((neuron, i) => {
+        const circle = document.createElementNS(svgNS, "circle");
+        circle.setAttribute("cx", neuron.x);
+        circle.setAttribute("cy", neuron.y);
+        circle.setAttribute("r", neuron.radius);
+        circle.setAttribute("fill", "url(#neuronGrad)");
+        circle.setAttribute("opacity", "0");
+        circle.setAttribute("filter", "url(#glow)");
+        neuronsGroup.appendChild(circle);
+        neuron.element = circle;
+      });
+      
+      // Animation loop
+      function update(timestamp) {
+        neurons.forEach((neuron, i) => {
+          if (!neuron.activated && Math.random() < 0.005) {
+            neuron.activated = true;
+            neuron.activationTime = timestamp;
+            neuron.element.setAttribute("opacity", "0.3");
+          }
+          
+          if (neuron.activated) {
+            const elapsed = timestamp - neuron.activationTime;
+            const progress = Math.min(elapsed / neuron.integrationTime, 1);
+            
+            // Update influence and visual properties
+            neuron.influence = progress;
+            neuron.element.setAttribute("opacity", 0.3 + 0.7 * progress);
+            neuron.element.setAttribute("r", neuron.radius + 2 * progress);
+            
+            // Draw filaments to neighbors
+            if (progress > 0.5 && neuron.neighbors.length > 0) {
+              neuron.neighbors.forEach(neighborIdx => {
+                const neighbor = neurons[neighborIdx];
+                if (neighbor.activated) {
+                  const line = document.createElementNS(svgNS, "line");
+                  line.setAttribute("x1", neuron.x);
+                  line.setAttribute("y1", neuron.y);
+                  line.setAttribute("x2", neighbor.x);
+                  line.setAttribute("y2", neighbor.y);
+                  line.setAttribute("stroke", "url(#filamentGrad)");
+                  line.setAttribute("stroke-width", 0.5 + 1.5 * Math.min(neuron.influence, neighbor.influence));
+                  line.setAttribute("opacity", 0.2 + 0.6 * Math.min(neuron.influence, neighbor.influence));
+                  line.setAttribute("stroke-linecap", "round");
+                  filamentsGroup.appendChild(line);
+                }
+              });
+            }
+            
+            // Deactivate if integration time is complete
+            if (progress >= 1) {
+              neuron.activated = false;
+              neuron.element.setAttribute("opacity", "0");
+            }
+          }
+        });
+        
+        // Clear old filaments
+        while (filamentsGroup.children.length > 0) {
+          filamentsGroup.removeChild(filamentsGroup.children[0]);
+        }
+        
+        requestAnimationFrame(update);
+      }
+      
+      requestAnimationFrame(update);
+    ]]>
+  </script>
+</svg>

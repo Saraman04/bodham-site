@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <defs>
+    <linearGradient id="hiveGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff9a9e" />
+      <stop offset="50%" stop-color="#fad0c4" />
+      <stop offset="100%" stop-color="#a8e6cf" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <style type="text/css"><![CDATA[
+      @keyframes pulse {
+        0% { opacity: 0.6; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.1); }
+        100% { opacity: 0.6; transform: scale(1); }
+      }
+      .hexagon { fill: url(#hiveGradient); stroke: rgba(255,255,255,0.3); stroke-width: 1; }
+      .mirror-node { fill: #fff; opacity: 0.8; filter: url(#glow); animation: pulse 4s infinite; }
+      .hexagon:hover { opacity: 0.9; }
+    ]]></style>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="#1a1a2e" />
+
+  <!-- Hexagonal grid -->
+  <g transform="translate(400, 400)">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const HEX_SIZE = 40;
+        const GRID_RADIUS = 8;
+        const nodes = [];
+        const hexagons = [];
+        const nodeMap = new Map();
+        
+        // Create hexagon grid
+        for (let q = -GRID_RADIUS; q <= GRID_RADIUS; q++) {
+          for (let r = Math.max(-GRID_RADIUS, -q-GRID_RADIUS); r <= Math.min(GRID_RADIUS, -q+GRID_RADIUS); r++) {
+            const s = -q - r;
+            const x = HEX_SIZE * 1.5 * q;
+            const y = HEX_SIZE * Math.sqrt(3) * (r + q / 2);
+            
+            // Create hexagon
+            const hex = document.createElementNS(SVG_NS, "polygon");
+            const points = [];
+            for (let i = 0; i < 6; i++) {
+              const angle = (Math.PI / 3) * i;
+              points.push(
+                HEX_SIZE * Math.cos(angle) + x,
+                HEX_SIZE * Math.sin(angle) + y
+              );
+            }
+            hex.setAttribute("class", "hexagon");
+            hex.setAttribute("points", points.join(","));
+            hexagons.push(hex);
+            document.querySelector("g").appendChild(hex);
+            
+            // Create mirror nodes
+            for (let i = 0; i < 6; i++) {
+              const nodeX = points[i * 2];
+              const nodeY = points[i * 2 + 1];
+              const nodeKey = `${Math.round(nodeX)},${Math.round(nodeY)}`;
+              
+              if (!nodeMap.has(nodeKey)) {
+                const node = document.createElementNS(SVG_NS, "circle");
+                node.setAttribute("class", "mirror-node");
+                node.setAttribute("cx", nodeX);
+                node.setAttribute("cy", nodeY);
+                node.setAttribute("r", 3);
+                node.setAttribute("data-delay", Math.random() * 2);
+                nodes.push(node);
+                nodeMap.set(nodeKey, node);
+                document.querySelector("g").appendChild(node);
+              }
+            }
+          }
+        }
+        
+        // Resonance animation
+        function animateNodes() {
+          nodes.forEach((node, i) => {
+            const delay = parseFloat(node.getAttribute("data-delay"));
+            const t = (Date.now() * 0.001 + delay) % 4;
+            
+            // Create ripple effect
+            if (t < 0.5) {
+              node.style.animationDelay = `${-t}s`;
+              node.style.opacity = 0.6 + 0.4 * Math.sin(t * Math.PI * 4);
+            }
+            
+            // Propagate to neighbors
+            if (Math.random() < 0.02) {
+              setTimeout(() => {
+                const neighbors = nodes.slice(Math.max(0, i - 3), Math.min(nodes.length, i + 4));
+                neighbors.forEach(neighbor => {
+                  if (neighbor !== node) {
+                    neighbor.style.animation = "none";
+                    setTimeout(() => neighbor.style.animation = "", 10);
+                  }
+                });
+              }, 100 + Math.random() * 300);
+            }
+          });
+          
+          requestAnimationFrame(animateNodes);
+        }
+        animateNodes();
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Subtle gradient overlay for depth -->
+  <rect width="100%" height="100%" fill="url(#hiveGradient)" opacity="0.1" />
+</svg>

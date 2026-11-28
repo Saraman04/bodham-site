@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="100%" height="100%" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg" onload="init(evt)" style="background:#111;cursor:crosshair;">
+  <rect width="800" height="600" fill="#111"/>
+  <script type="application/ecmascript"><![CDATA[
+    function init(evt){
+      const svgns = "http://www.w3.org/2000/svg";
+      const width = 800, height = 600;
+      const count = 800; // number of petals
+      const petals = [];
+
+      // create petals
+      for(let i=0;i<count;i++){
+        const g = document.createElementNS(svgns,'g');
+        const x = Math.random()*width;
+        const y = Math.random()*height;
+        const angle = Math.random()*360;
+        g.setAttribute('transform', `translate(${x},${y}) rotate(${angle})`);
+        g.dataset.x = x;
+        g.dataset.y = y;
+        const e = document.createElementNS(svgns,'ellipse');
+        e.setAttribute('rx',6);
+        e.setAttribute('ry',12);
+        const hue = Math.random()*360; // warm‑to‑cool start
+        e.dataset.hue = hue;
+        e.setAttribute('fill', `hsla(${hue},80%,60%,0.5)`);
+        g.appendChild(e);
+        document.documentElement.appendChild(g);
+        petals.push({g, e, x, y, hue});
+      }
+
+      // mouse tracking
+      const mouse = {x:-1000, y:-1000};
+      document.documentElement.addEventListener('mousemove', e=>{
+        const rect = document.documentElement.getBoundingClientRect();
+        mouse.x = e.clientX - rect.left;
+        mouse.y = e.clientY - rect.top;
+      });
+
+      // animation loop
+      function animate(){
+        const now = performance.now();
+        petals.forEach(p=>{
+          const dx = p.x - mouse.x;
+          const dy = p.y - mouse.y;
+          const d = Math.hypot(dx, dy);
+          // pulse from cursor, decays with distance
+          const pulse = Math.exp(-d/80) * Math.sin(now/200);
+
+          // simple neighbour averaging (radius ~30px)
+          let sum = 0, cnt = 0;
+          petals.forEach(q=>{
+            if(q===p) return;
+            const dd = Math.hypot(p.x - q.x, p.y - q.y);
+            if(dd < 30){
+              sum += q.hue;
+              cnt++;
+            }
+          });
+          const avg = cnt ? sum / cnt : p.hue;
+
+          // update hue: keep a memory of itself, nudge toward neighbours, add pulse influence
+          p.hue = p.hue * 0.9 + avg * 0.1 + pulse * 30;
+          p.hue = (p.hue + 360) % 360; // wrap
+          p.e.setAttribute('fill', `hsla(${p.hue},80%,60%,0.5)`);
+        });
+        requestAnimationFrame(animate);
+      }
+      animate();
+    }
+  ]]></script>
+</svg>
