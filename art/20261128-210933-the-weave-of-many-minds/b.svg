@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="800" viewBox="0 0 800 800">
+  <defs>
+    <!-- Gradient for petals (ochre to indigo) -->
+    <linearGradient id="petalGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CC7722" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#4B0082" stop-opacity="0.8"/>
+    </linearGradient>
+    
+    <!-- Glow effect for threads -->
+    <filter id="threadGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    
+    <!-- Ant trail filter -->
+    <filter id="antTrail" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1" result="blur"/>
+      <feSpecularLighting result="specOut" in="blur" specularConstant="1" specularExponent="20" lighting-color="#FFFFFF">
+        <fePointLight x="100" y="100" z="200"/>
+      </feSpecularLighting>
+      <feComposite in="SourceGraphic" in2="specOut" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+    </filter>
+    
+    <!-- Cultural motif patterns -->
+    <pattern id="mandala" patternUnits="userSpaceOnUse" width="40" height="40">
+      <path d="M20 0 L22 8 L30 8 L24 14 L26 22 L20 18 L14 22 L16 14 L10 8 L18 8 Z" fill="#FFD700" opacity="0.6"/>
+      <circle cx="20" cy="20" r="3" fill="#FFFFFF" opacity="0.8"/>
+    </pattern>
+    
+    <pattern id="calligraphy" patternUnits="userSpaceOnUse" width="60" height="30">
+      <path d="M5 15 Q10 5 20 15 T35 15 Q40 25 55 15" stroke="#E5E5E5" stroke-width="1" fill="none" opacity="0.7"/>
+    </pattern>
+    
+    <pattern id="tribal" patternUnits="userSpaceOnUse" width="50" height="50">
+      <path d="M0 25 L50 0 L50 50 Z" fill="none" stroke="#FF6B6B" stroke-width="1" opacity="0.5"/>
+      <path d="M0 50 L25 0 L50 50" fill="none" stroke="#4ECDC4" stroke-width="1" opacity="0.5"/>
+    </pattern>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="#0F0F23"/>
+  
+  <!-- Hexagonal lattice -->
+  <g id="lattice">
+    <!-- Generate hexagonal grid -->
+    <script type="application/ecmascript">
+      <![CDATA[
+        const svgNS = "http://www.w3.org/2000/svg";
+        const hexRadius = 30;
+        const hexHeight = hexRadius * Math.sqrt(3);
+        const hexWidth = hexRadius * 2;
+        const cols = Math.ceil(800 / hexWidth) + 2;
+        const rows = Math.ceil(800 / (hexHeight * 0.75)) + 2;
+        
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < cols; col++) {
+            const x = col * hexWidth * 0.75;
+            const y = row * hexHeight + (col % 2) * hexHeight / 2;
+            
+            if (x > -hexWidth && x < 800 + hexWidth && y > -hexHeight && y < 800 + hexHeight) {
+              // Create hexagon petal
+              const hex = document.createElementNS(svgNS, "path");
+              let d = "M";
+              for (let i = 0; i <= 6; i++) {
+                const angle = (Math.PI / 3) * i;
+                const px = x + hexRadius * Math.cos(angle);
+                const py = y + hexRadius * Math.sin(angle);
+                d += (i === 0 ? "" : " L") + px + "," + py;
+              }
+              d += " Z";
+              hex.setAttribute("d", d);
+              hex.setAttribute("fill", "url(#petalGradient)");
+              hex.setAttribute("stroke", "#FFFFFF");
+              hex.setAttribute("stroke-width", "0.5");
+              hex.setAttribute("opacity", "0.7");
+              hex.setAttribute("transform", "rotate(" + (Math.random() * 10 - 5) + ", " + x + ", " + y + ")");
+              document.getElementById("lattice").appendChild(hex);
+              
+              // Add cultural motifs at intersections
+              if (Math.random() > 0.7) {
+                const motif = document.createElementNS(svgNS, "circle");
+                motif.setAttribute("cx", x);
+                motif.setAttribute("cy", y);
+                motif.setAttribute("r", hexRadius * 0.2);
+                
+                const motifType = Math.floor(Math.random() * 3);
+                if (motifType === 0) motif.setAttribute("fill", "url(#mandala)");
+                else if (motifType === 1) motif.setAttribute("fill", "url(#calligraphy)");
+                else motif.setAttribute("fill", "url(#tribal)");
+                
+                motif.setAttribute("opacity", "0.6");
+                document.getElementById("lattice").appendChild(motif);
+              }
+            }
+          }
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Luminous threads -->
+  <g id="threads" filter="url(#threadGlow)">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const svgNS = "http://www.w3.org/2000/svg";
+        const hexRadius = 30;
+        const threadCount = 150;
+        
+        for (let i = 0; i < threadCount; i++) {
+          const x1 = Math.random() * 800;
+          const y1 = Math.random() * 800;
+          const x2 = x1 + (Math.random() * 200 - 100);
+          const y2 = y1 + (Math.random() * 200 - 100);
+          const hue = Math.floor(Math.random() * 360);
+          
+          const thread = document.createElementNS(svgNS, "path");
+          thread.setAttribute("d", `M${x1},${y1} Q${(x1 + x2) / 2},${(y1 + y2) / 2 - 30} ${x2},${y2}`);
+          thread.setAttribute("stroke", `hsl(${hue}, 80%, 70%)`);
+          thread.setAttribute("stroke-width", "0.5");
+          thread.setAttribute("fill", "none");
+          thread.setAttribute("opacity", "0.8");
+          
+          // Animate thread pulsing
+          const animate = document.createElementNS(svgNS, "animate");
+          animate.setAttribute("attributeName", "opacity");
+          animate.setAttribute("values", "0.4;0.8;0.4");
+          animate.setAttribute("dur", `${5 + Math.random() * 10}s`);
+          animate.setAttribute("repeatCount", "indefinite");
+          thread.appendChild(animate);
+          
+          document.getElementById("threads").appendChild(thread);
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Animated ant-like specks -->
+  <g id="ants">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const svgNS = "http://www.w3.org/2000/svg";
+        const antCount = 80;
+        
+        for (let i = 0; i < antCount; i++) {
+          const ant = document.createElementNS(svgNS, "circle");
+          ant.setAttribute("r", "1");
+          ant.setAttribute("fill", "#FFFFFF");
+          
+          const path = document.createElementNS(svgNS, "path");
+          path.setAttribute("id", `antPath${i}`);
+          path.setAttribute("d", generateRandomPath());
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", "none");
+          document.getElementById("ants").appendChild(path);
+          
+          ant.setAttribute("filter", "url(#antTrail)");
+          
+          const animateMotion = document.createElementNS(svgNS, "animateMotion");
+          animateMotion.setAttribute("dur", `${20 + Math.random() * 40}s`);
+          animateMotion.setAttribute("repeatCount", "indefinite");
+          animateMotion.setAttribute("rotate", "auto");
+          
+          const mpath = document.createElementNS(svgNS, "mpath");
+          mpath.setAttribute("xlink:href", `#antPath${i}`);
+          animateMotion.appendChild(mpath);
+          ant.appendChild(animateMotion);
+          
+          document.getElementById("ants").appendChild(ant);
+        }
+        
+        function generateRandomPath() {
+          let d = "M";
+          const points = 8;
+          for (let i = 0; i < points; i++) {
+            const x = Math.random() * 800;
+            const y = Math.random() * 800;
+            d += (i === 0 ? "" : " L") + x + "," + y;
+          }
+          return d;
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Veins of accumulated information -->
+  <g id="veins" opacity="0.6">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const svgNS = "http://www.w3.org/2000/svg";
+        const veinCount = 10;
+        
+        for (let i = 0; i < veinCount; i++) {
+          const vein = document.createElementNS(svgNS, "path");
+          vein.setAttribute("d", generateVeinPath());
+          vein.setAttribute("stroke", `hsl(${Math.random() * 60 + 180}, 80%, 60%)`);
+          vein.setAttribute("stroke-width", "2");
+          vein.setAttribute("fill", "none");
+          vein.setAttribute("stroke-linecap", "round");
+          vein.setAttribute("stroke-opacity", "0.5");
+          
+          document.getElementById("veins").appendChild(vein);
+        }
+        
+        function generateVeinPath() {
+          let d = "M";
+          const points = 5;
+          for (let i = 0; i < points; i++) {
+            const x = Math.random() * 800;
+            const y = Math.random() * 800;
+            const cp1x = x + (Math.random() * 100 - 50);
+            const cp1y = y + (Math.random() * 100 - 50);
+            const cp2x = x + (Math.random() * 100 - 50);
+            const cp2y = y + (Math.random() * 100 - 50);
+            
+            if (i === 0) d += `${x},${y}`;
+            else d += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${x},${y}`;
+          }
+          return d;
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Title -->
+  <text x="400" y="780" font-family="Arial" font-size="16" fill="#FFFFFF" text-anchor="middle">The Weave of Many Minds</text>
+</svg>
