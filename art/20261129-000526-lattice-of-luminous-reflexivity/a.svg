@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" style="background:#0a0a0a; cursor:default;">
+  <style>
+    .node {
+      fill: rgba(255,180,100,0.15);
+      stroke: none;
+      r: 6px;
+      transition: fill 0.3s ease, r 0.3s ease;
+    }
+    .node.active {
+      fill: rgba(255,250,180,0.9);
+      r: 12px;
+    }
+    .link {
+      stroke: rgba(255,255,255,0.07);
+      stroke-width: 1.5;
+    }
+  </style>
+  <g id="lattice"></g>
+  <script type="application/ecmascript"><![CDATA[
+    const svg = document.querySelector('svg');
+    const lattice = document.getElementById('lattice');
+    const radius = 30; // distance between centers
+    const cols = 15;
+    const rows = 15;
+    const nodes = [];
+    const offsetX = 400; // centre of canvas
+    const offsetY = 400;
+    // generate hexagonal grid (axial coordinates)
+    for (let q = -Math.floor(cols/2); q <= Math.floor(cols/2); q++) {
+      const r1 = Math.max(-Math.floor(rows/2), -q - Math.floor(rows/2));
+      const r2 = Math.min(Math.floor(rows/2), -q + Math.floor(rows/2));
+      for (let r = r1; r <= r2; r++) {
+        const x = (Math.sqrt(3) * (q + r/2)) * radius + offsetX;
+        const y = (3/2 * r) * radius + offsetY;
+        const node = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        node.setAttribute('cx', x);
+        node.setAttribute('cy', y);
+        node.setAttribute('class', 'node');
+        // colour tint: alternate amber/teal based on parity
+        const tint = ( (q+r) % 2 === 0 ) ? 'rgba(255,180,100,0.15)' : 'rgba(100,200,255,0.15)';
+        node.setAttribute('fill', tint);
+        lattice.appendChild(node);
+        nodes.push({el: node, q, r, x, y, neighbors: []});
+      }
+    }
+    // create links and neighbor lists
+    const maxDist = radius * 1.1;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i+1; j < nodes.length; j++) {
+        const dx = nodes[i].x - nodes[j].x;
+        const dy = nodes[i].y - nodes[j].y;
+        const d = Math.hypot(dx, dy);
+        if (d < maxDist) {
+          // link line
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('x1', nodes[i].x);
+          line.setAttribute('y1', nodes[i].y);
+          line.setAttribute('x2', nodes[j].x);
+          line.setAttribute('y2', nodes[j].y);
+          line.setAttribute('class', 'link');
+          lattice.insertBefore(line, lattice.firstChild); // behind circles
+          // neighbour relationship
+          nodes[i].neighbors.push(nodes[j]);
+          nodes[j].neighbors.push(nodes[i]);
+        }
+      }
+    }
+    // ripple logic
+    function ripple(startNode, depth = 0, visited = new Set()) {
+      if (depth > 4) return; // limit spread
+      visited.add(startNode);
+      startNode.el.classList.add('active');
+      setTimeout(() => startNode.el.classList.remove('active'), 800);
+      startNode.neighbors.forEach(nei => {
+        if (!visited.has(nei)) {
+          setTimeout(() => ripple(nei, depth+1, visited), 200);
+        }
+      });
+    }
+    // attach mouseover listeners
+    nodes.forEach(node => {
+      node.el.addEventListener('mouseenter', () => ripple(node));
+    });
+    // subtle colour shift animation (sunrise‑cave effect)
+    let hueShift = 0;
+    function animatePalette(){
+      hueShift = (hueShift + 0.1) % 360;
+      nodes.forEach(n => {
+        const base = (n.q + n.r) % 2 === 0 ? 30 : 190; // amber vs teal hue centre
+        const hue = (base + hueShift) % 360;
+        const sat = 70;
+        const light = (n.q + n.r) % 2 === 0 ? 60 : 55;
+        n.el.setAttribute('fill', `hsl(${hue},${sat}%,${light}%)`);
+      });
+      requestAnimationFrame(animatePalette);
+    }
+    animatePalette();
+  ]]></script>
+</svg>
