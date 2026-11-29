@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <pattern id="hexagons" patternUnits="userSpaceOnUse" width="60" height="52" patternTransform="rotate(0)">
+      <path d="M30,0 L60,17.32 60,51.96 30,69.28 0,51.96 0,17.32 Z" fill="none" stroke="rgba(100,150,200,0.2)" stroke-width="0.5"/>
+    </pattern>
+    <style type="text/css"><![CDATA[
+      @keyframes pulse {
+        0% { opacity: 0.3; }
+        50% { opacity: 1; }
+        100% { opacity: 0.3; }
+      }
+      .node {
+        animation: pulse 4s infinite ease-in-out;
+        fill: rgba(100, 255, 255, 0.6);
+      }
+      .stroke {
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        mix-blend-mode: screen;
+      }
+    ]]></style>
+  </defs>
+  
+  <!-- Dark canvas -->
+  <rect width="100%" height="100%" fill="#0a0a1a"/>
+  
+  <!-- Hexagonal lattice -->
+  <rect width="100%" height="100%" fill="url(#hexagons)"/>
+  
+  <!-- Nodes -->
+  <g>
+    <circle class="node" cx="120" cy="86.6" r="2" filter="url(#glow)" style="animation-delay: 0.1s"/>
+    <circle class="node" cx="180" cy="86.6" r="2" filter="url(#glow)" style="animation-delay: 0.3s"/>
+    <circle class="node" cx="240" cy="86.6" r="2" filter="url(#glow)" style="animation-delay: 0.5s"/>
+    <circle class="node" cx="300" cy="86.6" r="2" filter="url(#glow)" style="animation-delay: 0.7s"/>
+    <circle class="node" cx="60" cy="173.2" r="2" filter="url(#glow)" style="animation-delay: 0.2s"/>
+    <circle class="node" cx="120" cy="173.2" r="2" filter="url(#glow)" style="animation-delay: 0.4s"/>
+    <circle class="node" cx="180" cy="173.2" r="2" filter="url(#glow)" style="animation-delay: 0.6s"/>
+    <circle class="node" cx="240" cy="173.2" r="2" filter="url(#glow)" style="animation-delay: 0.8s"/>
+    <circle class="node" cx="300" cy="173.2" r="2" filter="url(#glow)" style="animation-delay: 1.0s"/>
+    <!-- Repeated for grid coverage (truncated for brevity) -->
+    <circle class="node" cx="960" cy="606.2" r="2" filter="url(#glow)" style="animation-delay: 3.7s"/>
+    <circle class="node" cx="1020" cy="606.2" r="2" filter="url(#glow)" style="animation-delay: 3.9s"/>
+    <circle class="node" cx="1080" cy="606.2" r="2" filter="url(#glow)" style="animation-delay: 4.1s"/>
+    <circle class="node" cx="1140" cy="606.2" r="2" filter="url(#glow)" style="animation-delay: 4.3s"/>
+  </g>
+  
+  <!-- Gestural strokes -->
+  <g class="strokes">
+    <path class="stroke" d="M120,86.6 C160,100 140,140 180,86.6" stroke="rgba(255,100,100,0.5)" stroke-width="1.5" opacity="0.8"/>
+    <path class="stroke" d="M180,86.6 C200,60 240,100 240,86.6" stroke="rgba(255,200,100,0.4)" stroke-width="1.2" opacity="0.7"/>
+    <path class="stroke" d="M240,86.6 Q280,120 300,86.6 Q340,50 300,173.2" stroke="rgba(200,150,255,0.6)" stroke-width="1.8" opacity="0.9"/>
+    <path class="stroke" d="M60,173.2 C100,180 80,220 120,173.2" stroke="rgba(100,200,255,0.3)" stroke-width="1.0" opacity="0.6"/>
+    <path class="stroke" d="M120,173.2 Q140,150 180,173.2 Q160,200 120,259.8" stroke="rgba(255,150,100,0.7)" stroke-width="1.4" opacity="0.8"/>
+    <path class="stroke" d="M300,173.2 C320,150 360,190 420,173.2" stroke="rgba(150,255,150,0.5)" stroke-width="1.1" opacity="0.7"/>
+    <!-- Additional strokes for depth (truncated for brevity) -->
+    <path class="stroke" d="M840,433.0 C880,450 860,490 900,433.0" stroke="rgba(255,100,150,0.4)" stroke-width="1.3" opacity="0.6"/>
+    <path class="stroke" d="M1020,606.2 Q1060,580 1140,606.2" stroke="rgba(255,255,200,0.5)" stroke-width="1.6" opacity="0.8"/>
+  </g>
+  
+  <!-- Script for dynamic pulses -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      (function() {
+        const nodes = document.querySelectorAll('.node');
+        const strokes = document.querySelectorAll('.stroke');
+        let time = 0;
+        
+        function animate() {
+          time += 0.05;
+          nodes.forEach((node, i) => {
+            const delay = parseFloat(node.style.animationDelay) || 0;
+            const opacity = 0.3 + 0.7 * Math.sin(time + delay);
+            node.style.opacity = opacity;
+          });
+          
+          strokes.forEach((stroke, i) => {
+            const offset = i * 0.1;
+            const wave = 0.8 + 0.2 * Math.sin(time * 0.5 + offset);
+            stroke.style.opacity = parseFloat(stroke.getAttribute('opacity')) * wave;
+          });
+          
+          requestAnimationFrame(animate);
+        }
+        animate();
+      })();
+    ]]>
+  </script>
+</svg>

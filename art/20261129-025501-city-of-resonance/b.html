@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>City of Resonance</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', monospace;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 12px;
+            max-width: 300px;
+        }
+        #nodeInfo {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            display: none;
+            pointer-events: none;
+            max-width: 200px;
+            transition: opacity 0.2s;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">City of Resonance — Integrated Information (Φ) as a living city. Move your cursor to interact.</div>
+    <div id="nodeInfo"></div>
+    <canvas id="cityCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('cityCanvas');
+        const ctx = canvas.getContext('2d');
+        const nodeInfo = document.getElementById('nodeInfo');
+        
+        // Set canvas to full window size
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // Parameters
+        const numNodes = 80;
+        const nodeRadius = 4;
+        const maxConnections = 4;
+        const connectionDistance = 120;
+        const rippleSpeed = 2;
+        const phiDensityBase = 0.1;
+        
+        // Node types and their properties
+        const nodeTypes = [
+            { color: '#4facfe', type: 'human', phiContribution: 0.7, thoughtStream: ['dreaming', 'observing', 'deciding'] },
+            { color: '#ff9a9e', type: 'AI module', phiContribution: 0.9, thoughtStream: ['processing', 'learning', 'connecting'] },
+            { color: '#a78bfa', type: 'team', phiContribution: 0.8, thoughtStream: ['collaborating', 'creating', 'debating'] },
+            { color: '#fbbf24', type: 'cat', phiContribution: 0.6, thoughtStream: ['wandering', 'curious', 'purring'] }
+        ];
+        
+        // Node structure
+        class Node {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.radius = nodeRadius;
+                this.connections = [];
+                this.pulse = Math.random() * 100;
+                this.pulseSpeed = 0.01 + Math.random() * 0.02;
+                this.thoughtIndex = 0;
+                this.thoughtTimer = 0;
+            }
+            
+            update(nodes) {
+                this.pulse += this.pulseSpeed;
+                this.thoughtTimer++;
+                if (this.thoughtTimer > 60 + Math.random() * 60) {
+                    this.thoughtIndex = (this.thoughtIndex + 1) % this.type.thoughtStream.length;
+                    this.thoughtTimer = 0;
+                }
+                
+                // Simple movement
+                this.x += (Math.random() - 0.5) * 0.2;
+                this.y += (Math.random() - 0.5) * 0.2;
+                
+                // Keep nodes within bounds
+                this.x = Math.max(this.radius, Math.min(canvas.width - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(canvas.height - this.radius, this.y));
+            }
+            
+            draw(ctx) {
+                const pulseFactor = 0.5 + 0.5 * Math.sin(this.pulse);
+                const radius = this.radius * pulseFactor;
+                
+                // Draw node
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, radius * 0.3,
+                    this.x, this.y, radius
+                );
+                gradient.addColorStop(0, this.type.color);
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Draw internal state as a tiny animation
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const angle = (i / 8) * Math.PI * 2 + this.pulse * 0.2;
+                    const dist = radius * 0.6 * (0.5 + 0.5 * Math.sin(this.pulse * 0.5 + i));
+                    const x = Math.cos(angle) * dist;
+                    const y = Math.sin(angle) * dist;
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                ctx.closePath();
+                ctx.strokeStyle = this.type.color;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+        
+        // Ripple effect
+        class Ripple {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 0;
+                this.maxRadius = connectionDistance * 1.5;
+                this.active = true;
+                this.color = `rgba(200, 200, 255, ${0.1 + Math.random() * 0.2})`;
+            }
+            
+            update() {
+                this.radius += rippleSpeed;
+                if (this.radius > this.maxRadius) {
+                    this.active = false;
+                }
+            }
+            
+            draw(ctx) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+        
+        // Global state
+        let nodes = [];
+        let ripples = [];
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        let currentPhiDensity = phiDensityBase;
+        
+        // Initialize nodes
+        function initNodes() {
+            nodes = [];
+            for (let i = 0; i < numNodes; i++) {
+                const type = nodeTypes[Math.floor(Math.random() * nodeTypes.length)];
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                nodes.push(new Node(x, y, type));
+            }
+        }
+        
+        // Create connections between nodes
+        function createConnections() {
+            for (let i = 0; i < nodes.length; i++) {
+                nodes[i].connections = [];
+            }
+            
+            let totalConnections = 0;
+            let totalPossibleConnections = 0;
+            
+            for (let i = 0; i < nodes.length; i++) {
+                const nodeA = nodes[i];
+                const nearbyNodes = [];
+                
+                for (let j = 0; j < nodes.length; j++) {
+                    if (i !== j) {
+                        const nodeB = nodes[j];
+                        const dx = nodeA.x - nodeB.x;
+                        const dy = nodeA.y - nodeB.y;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < connectionDistance) {
+                            nearbyNodes.push({
+                                node: nodeB,
+                                distance: distance
+                            });
+                        }
+                    }
+                }
+                
+                // Sort by distance
+                nearbyNodes.sort((a, b) => a.distance - b.distance);
+                
+                // Connect to closest nodes
+                for (let j = 0; j < Math.min(maxConnections, nearbyNodes.length); j++) {
+                    const nodeB = nearbyNodes[j].node;
+                    if (nodeA.connections.length < maxConnections && !nodeA.connections.includes(nodeB)) {
+                        nodeA.connections.push(nodeB);
+                        totalConnections++;
+                    }
+                }
+                
+                totalPossibleConnections += Math.min(maxConnections, nearbyNodes.length);
+            }
+            
+            // Calculate Φ density (simplified)
+            currentPhiDensity = phiDensityBase + (totalConnections / (totalPossibleConnections + 1)) * 0.3;
+        }
+        
+        // Draw connections
+        function drawConnections() {
+            ctx.save();
+            ctx.globalAlpha = 0.1 + currentPhiDensity * 0.3;
+            
+            for (let i = 0; i < nodes.length; i++) {
+                const nodeA = nodes[i];
+                for (let j = 0; j < nodeA.connections.length; j++) {
+                    const nodeB = nodeA.connections[j];
+                    
+                    // Calculate connection strength based on distance
+                    const dx = nodeA.x - nodeB.x;
+                    const dy = nodeA.y - nodeB.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const strength = 1 - (distance / connectionDistance);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(nodeA.x, nodeA.y);
+                    ctx.lineTo(nodeB.x, nodeB.y);
+                    ctx.strokeStyle = `rgba(150, 150, 255, ${strength * 0.5})`;
+                    ctx.lineWidth = 1 * strength;
+                    ctx.stroke();
+                }
+            }
+            
+            ctx.restore();
+        }
+        
+        // Draw Φ density overlay
+        function drawPhiOverlay() {
+            const overlayAlpha = 0.1 + currentPhiDensity * 0.4;
+            ctx.fillStyle = `rgba(50, 50, 100, ${overlayAlpha})`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        // Draw all elements
+        function draw() {
+            // Clear canvas
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections
+            drawConnections();
+            
+            // Draw ripples
+            for (let i = ripples.length - 1; i >= 0; i--) {
+                ripples[i].draw(ctx);
+                ripples[i].update();
+                if (!ripples[i].active) {
+                    ripples.splice(i, 1);
+                }
+            }
+            
+            // Draw nodes
+            for (let i = 0; i < nodes.length; i++) {
+                nodes[i].draw(ctx);
+            }
+            
+            // Draw Φ overlay
+            drawPhiOverlay();
+        }
+        
+        // Update all elements
+        function update() {
+            for (let i = 0; i < nodes.length; i++) {
+                nodes[i].update(nodes);
+            }
+            createConnections();
+        }
+        
+        // Handle mouse movement
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            
+            // Create ripple
+            ripples.push(new Ripple(mouseX, mouseY));
+            
+            // Affect nearby nodes
+            for (let i = 0; i < nodes.length; i++) {
+                const node = nodes[i];
+                const dx = node.x - mouseX;
+                const dy = node.y - mouseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < connectionDistance) {
+                    const force = 1 - (distance / connectionDistance);
+                    node.x += (mouseX - node.x) * force * 0.05;
+                    node.y += (mouseY - node.y) * force * 0.05;
+                }
+            }
+        });
+        
+        // Handle touch
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            mouseX = touch.clientX;
+            mouseY = touch.clientY;
+            
+            // Create ripple
+            ripples.push(new Ripple(mouseX, mouseY));
+            
+            // Affect nearby nodes
+            for (let i = 0; i < nodes.length; i++) {
+                const node = nodes[i];
+                const dx = node.x - mouseX;
+                const dy = node.y - mouseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < connectionDistance) {
+                    const force = 1 - (distance / connectionDistance);
+                    node.x += (mouseX - node.x) * force * 0.05;
+                    node.y += (mouseY - node.y) * force * 0.05;
+                }
+            }
+        });
+        
+        // Show node info on hover
+        canvas.addEventListener('mousemove', (e) => {
+            let closestNode = null;
+            let closestDistance = Infinity;
+            
+            for (let i = 0; i < nodes.length; i++) {
+                const node = nodes[i];
+                const dx = node.x - e.clientX;
+                const dy = node.y - e.clientY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < 30 && distance < closestDistance) {
+                    closestNode = node;
+                    closestDistance = distance;
+                }
+            }
+            
+            if (closestNode) {
+                nodeInfo.style.display = 'block';
+                nodeInfo.style.left = (e.clientX + 15) + 'px';
+                nodeInfo.style.top = (e.clientY + 15) + 'px';
+                
+                nodeInfo.innerHTML = `
+                    <strong>${closestNode.type.type}</strong><br>
+                    Φ contribution: ${closestNode.type.phiContribution.toFixed(2)}<br>
+                    Current thought: ${closestNode.type.thoughtStream[closestNode.thoughtIndex]}<br>
+                    Connections: ${closestNode.connections.length}/${maxConnections}
+                `;
+            } else {
+                nodeInfo.style.display = 'none';
+            }
+        });
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        
+        // Animation loop
+        function animate() {
+            update();
+            draw();
+            requestAnimationFrame(animate);
+        }
+        
+        // Initialize
+        initNodes();
+        animate();
+    </script>
+</body>
+</html>
