@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Trust Bloom</title>
+<style>
+html,body{margin:0;height:100%;background:#0a0a1a;overflow:hidden;display:flex;justify-content:center;align-items:center;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const lock={x:canvas.width/2,y:canvas.height/2,w:80,h:100};
+let particles=[];
+let globalMotion=0;
+let lastTime=performance.now();
+let handTimer=0;
+let showHand=false;
+
+function drawLock(){
+  const {x,y,w,h}=lock;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.strokeStyle='rgba(255,255,255,0.2)';
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.rect(-w/2,-h/2+20,w,h-20);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0,-h/2+20,w/2-10,Math.PI,0,true);
+  ctx.stroke();
+  ctx.restore();
+}
+
+const handPath=new Path2D("M0,0 C-10,-30 -30,-30 -40,-10 C-50,10 -30,20 -20,10 C-10,0 0,10 0,0 Z");
+function drawHand(){
+  const {x,y}=lock;
+  ctx.save();
+  ctx.translate(x+30,y+30);
+  ctx.scale(2,2);
+  ctx.fillStyle='rgba(255,255,255,0.07)';
+  ctx.fill(handPath);
+  ctx.restore();
+}
+
+class Particle{
+  constructor(angle,magnitude){
+    this.x=lock.x;
+    this.y=lock.y;
+    this.vx=Math.cos(angle)*magnitude*0.5;
+    this.vy=Math.sin(angle)*magnitude*0.5;
+    this.life=0;
+    this.maxLife=2000+Math.random()*2000;
+    this.width=1+Math.random()*2;
+    this.hue=180+Math.random()*40;
+  }
+  update(dt){
+    this.life+=dt;
+    this.x+=this.vx*dt*0.001;
+    this.y+=this.vy*dt*0.001;
+    this.vx+=(Math.random()-0.5)*0.001;
+    this.vy+=(Math.random()-0.5)*0.001;
+  }
+  draw(){
+    const t=this.life/this.maxLife;
+    ctx.strokeStyle=`hsla(${this.hue},80%,70%,${1-t})`.;
+    ctx.lineWidth=this.width*(1-t);
+    ctx.beginPath();
+    ctx.moveTo(this.x,this.y);
+    ctx.lineTo(this.x-this.vx*5,this.y-this.vy*5);
+    ctx.stroke();
+  }
+  isDead(){return this.life>=this.maxLife;}
+}
+
+function addMotion(vx,vy){
+  const mag=Math.hypot(vx,vy);
+  if(mag===0) return;
+  const angle=Math.atan2(vy,vx);
+  const count=Math.min(5,Math.max(1,Math.round(mag*2)));
+  for(let i=0;i<count;i++){
+    particles.push(new Particle(angle,mag));
+  }
+  globalMotion+=mag;
+}
+
+window.addEventListener('mousemove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=e.clientX-rect.left;
+  const my=e.clientY-rect.top;
+  const dx=mx-lock.x;
+  const dy=my-lock.y;
+  addMotion(dx,dy);
+});
+
+window.addEventListener('deviceorientation',e=>{
+  if(e.gamma===null) return;
+  const vx=e.gamma;
+  const vy=e.beta;
+  addMotion(vx,vy);
+});
+
+function simulateGroup(dt){
+  const angle=Math.random()*Math.PI*2;
+  const mag=0.2+Math.random()*0.5;
+  addMotion(Math.cos(angle)*mag,Math.sin(angle)*mag);
+}
+
+function loop(timestamp){
+  const dt=timestamp-lastTime;
+  lastTime=timestamp;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const intensity=Math.min(0.3,globalMotion*0.0005);
+  ctx.fillStyle=`rgba(20,30,50,${intensity})`.;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawLock();
+  particles.forEach(p=>p.update(dt));
+  particles=particles.filter(p=>!p.isDead());
+  particles.forEach(p=>p.draw());
+  handTimer+=dt;
+  if(handTimer>10000){
+    showHand=true;
+    handTimer=0;
+    setTimeout(()=>{showHand=false},2000);
+  }
+  if(showHand) drawHand();
+  simulateGroup(dt);
+  globalMotion*=0.99;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

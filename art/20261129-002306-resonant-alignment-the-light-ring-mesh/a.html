@@ -1,1 +1,98 @@
-<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<title>Resonant Alignment: The Light Ring Φ Mesh</title>\n<style>\nbody,html{margin:0;height:100%;background:#111;overflow:hidden;cursor:none;}\ncanvas{display:block;}\n</style>\n</head>\n<body>\n<canvas id=\"c\"></canvas>\n<script>\nconst canvas=document.getElementById('c');\nconst ctx=canvas.getContext('2d');\nlet w=canvas.width=innerWidth, h=canvas.height=innerHeight;\nwindow.addEventListener('resize',()=>{w=canvas.width=innerWidth;h=canvas.height=innerHeight;});\nconst ringCount=80;\nconst rings=[];\nfor(let i=0;i<ringCount;i++){\n  const z = Math.random()*400-200;\n  rings.push({\n    x: (Math.random()-0.5)*w,\n    y: (Math.random()-0.5)*h,\n    z,\n    radius: 30+Math.random()*20,\n    phase: Math.random()*Math.PI*2,\n    speed: 0.001+Math.random()*0.003\n  });\n}\nlet mouse={x:w/2,y:h/2,active:false};\ncanvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.active=true;});\ncanvas.addEventListener('mouseleave',()=>{mouse.active=false;});\nfunction project(r){\n  const scale=200/(200+r.z);\n  return{\n    x:w/2+r.x*scale,\n    y:h/2+r.y*scale,\n    scale,\n    depth:r.z\n  };\n}\nfunction syncMetric(){\n  const avg=rings.reduce((s,r)=>s+r.phase,0)/rings.length;\n  const varr=rings.reduce((s,r)=>s+Math.pow(r.phase-avg,2),0)/rings.length;\n  return Math.max(0,1-Math.sqrt(varr)/Math.PI);\n}\nlet audioCtx;\nlet gainNode, osc;\nfunction initAudio(){\n  audioCtx=new (window.AudioContext||window.webkitAudioContext)();\n  osc=audioCtx.createOscillator();\n  gainNode=audioCtx.createGain();\n  osc.type='sine';\n  osc.connect(gainNode).connect(audioCtx.destination);\n  osc.start();\n}\ncanvas.addEventListener('click',()=>{ if(!audioCtx){initAudio();}});\nfunction draw(){\n  ctx.clearRect(0,0,w,h);\n  const metric=syncMetric();\n  if(audioCtx){\n    const base=200;\n    const freq=base+metric*200;\n    osc.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.05);\n    gainNode.gain.setTargetAtTime(0.05+metric*0.15, audioCtx.currentTime, 0.05);\n  }\n  const sorted=rings.slice().sort((a,b)=>b.z-a.z);\n  for(const r of sorted){\n    r.phase+=r.speed;\n    if(mouse.active){\n      const dx=r.x-(mouse.x-w/2);\n      const dy=r.y-(mouse.y-h/2);\n      const d2=dx*dx+dy*dy;\n      const influence=2000/(d2+2000);\n      r.x+=dx*0.001*influence;\n      r.y+=dy*0.001*influence;\n      const avgPhase=rings.reduce((s,rr)=>s+rr.phase,0)/rings.length;\n      r.phase+= (avgPhase-r.phase)*0.0005*influence;\n    }\n    const p=project(r);\n    const hue=metric*60+ (r.z+200)/400*120;\n    const sat=30+metric*70;\n    const lum=20+metric*40;\n    const grad=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.radius*p.scale);\n    grad.addColorStop(0,`hsla(${hue},${sat}%,${lum}%,0.8)`);\n    grad.addColorStop(1,`hsla(${hue},${sat}%,${lum}%,0)`);\n    ctx.beginPath();\n    ctx.arc(p.x,p.y,r.radius*p.scale,0,Math.PI*2);\n    ctx.fillStyle=grad;\n    ctx.fill();\n  }\n  requestAnimationFrame(draw);\n}\ndraw();\n</script>\n</body>\n</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Resonant Alignment: The Light Ring Φ Mesh</title>
+<style>
+body,html{margin:0;height:100%;background:#111;overflow:hidden;cursor:none;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let w=canvas.width=innerWidth, h=canvas.height=innerHeight;
+window.addEventListener('resize',()=>{w=canvas.width=innerWidth;h=canvas.height=innerHeight;});
+const ringCount=80;
+const rings=[];
+for(let i=0;i<ringCount;i++){
+  const z = Math.random()*400-200;
+  rings.push({
+    x: (Math.random()-0.5)*w,
+    y: (Math.random()-0.5)*h,
+    z,
+    radius: 30+Math.random()*20,
+    phase: Math.random()*Math.PI*2,
+    speed: 0.001+Math.random()*0.003
+  });
+}
+let mouse={x:w/2,y:h/2,active:false};
+canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.active=true;});
+canvas.addEventListener('mouseleave',()=>{mouse.active=false;});
+function project(r){
+  const scale=200/(200+r.z);
+  return{
+    x:w/2+r.x*scale,
+    y:h/2+r.y*scale,
+    scale,
+    depth:r.z
+  };
+}
+function syncMetric(){
+  const avg=rings.reduce((s,r)=>s+r.phase,0)/rings.length;
+  const varr=rings.reduce((s,r)=>s+Math.pow(r.phase-avg,2),0)/rings.length;
+  return Math.max(0,1-Math.sqrt(varr)/Math.PI);
+}
+let audioCtx;
+let gainNode, osc;
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  osc=audioCtx.createOscillator();
+  gainNode=audioCtx.createGain();
+  osc.type='sine';
+  osc.connect(gainNode).connect(audioCtx.destination);
+  osc.start();
+}
+canvas.addEventListener('click',()=>{ if(!audioCtx){initAudio();}});
+function draw(){
+  ctx.clearRect(0,0,w,h);
+  const metric=syncMetric();
+  if(audioCtx){
+    const base=200;
+    const freq=base+metric*200;
+    osc.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.05);
+    gainNode.gain.setTargetAtTime(0.05+metric*0.15, audioCtx.currentTime, 0.05);
+  }
+  const sorted=rings.slice().sort((a,b)=>b.z-a.z);
+  for(const r of sorted){
+    r.phase+=r.speed;
+    if(mouse.active){
+      const dx=r.x-(mouse.x-w/2);
+      const dy=r.y-(mouse.y-h/2);
+      const d2=dx*dx+dy*dy;
+      const influence=2000/(d2+2000);
+      r.x+=dx*0.001*influence;
+      r.y+=dy*0.001*influence;
+      const avgPhase=rings.reduce((s,rr)=>s+rr.phase,0)/rings.length;
+      r.phase+= (avgPhase-r.phase)*0.0005*influence;
+    }
+    const p=project(r);
+    const hue=metric*60+ (r.z+200)/400*120;
+    const sat=30+metric*70;
+    const lum=20+metric*40;
+    const grad=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.radius*p.scale);
+    grad.addColorStop(0,`hsla(${hue},${sat}%,${lum}%,0.8)`);
+    grad.addColorStop(1,`hsla(${hue},${sat}%,${lum}%,0)`);
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,r.radius*p.scale,0,Math.PI*2);
+    ctx.fillStyle=grad;
+    ctx.fill();
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Trust Bloom</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f8f8f9;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #333;
+        }
+        canvas {
+            display: block;
+            background-color: #f8f8f9;
+        }
+        .instruction {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.7;
+            text-align: center;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="trustBloomCanvas"></canvas>
+    <div class="instruction">Move your mouse or tilt your phone to contribute to the bloom of trust</div>
+    
+    <script>
+        const canvas = document.getElementById('trustBloomCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Lock icon properties
+        const lockCenter = {
+            x: canvas.width / 2,
+            y: canvas.height / 2
+        };
+        const lockRadius = 30;
+        const lockGlow = {
+            current: 0,
+            target: 0,
+            speed: 0.05
+        };
+        
+        // Thread properties
+        let threads = [];
+        const maxThreads = 200;
+        const threadLifetime = 120;
+        const threadColors = [
+            'rgba(100, 140, 255, 0.7)',
+            'rgba(140, 200, 255, 0.7)',
+            'rgba(200, 220, 255, 0.7)'
+        ];
+        
+        // Hand outline properties
+        let hands = [];
+        const handInterval = 10000; // ms
+        let lastHandTime = 0;
+        
+        // Group motion simulation
+        let groupMotion = {
+            x: 0,
+            y: 0,
+            velocity: { x: 0, y: 0 }
+        };
+        
+        // Device motion handling
+        if (window.DeviceMotionEvent) {
+            window.addEventListener('devicemotion', function(event) {
+                groupMotion.velocity.x = event.accelerationIncludingGravity.x * 0.1;
+                groupMotion.velocity.y = -event.accelerationIncludingGravity.y * 0.1;
+            });
+        }
+        
+        // Mouse movement handling
+        document.addEventListener('mousemove', function(event) {
+            groupMotion.velocity.x = (event.clientX - canvas.width / 2) * 0.001;
+            groupMotion.velocity.y = (event.clientY - canvas.height / 2) * 0.001;
+        });
+        
+        // Touch movement handling
+        document.addEventListener('touchmove', function(event) {
+            event.preventDefault();
+            const touch = event.touches[0];
+            groupMotion.velocity.x = (touch.clientX - canvas.width / 2) * 0.001;
+            groupMotion.velocity.y = (touch.clientY - canvas.height / 2) * 0.001;
+        });
+        
+        // Create a new thread
+        function createThread() {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 2 + Math.random() * 3;
+            const life = threadLifetime;
+            const color = threadColors[Math.floor(Math.random() * threadColors.length)];
+            
+            threads.push({
+                points: [{
+                    x: lockCenter.x,
+                    y: lockCenter.y,
+                    age: 0
+                }],
+                angle: angle,
+                speed: speed,
+                life: life,
+                color: color,
+                width: 1 + Math.random() * 2
+            });
+        }
+        
+        // Create a hand outline
+        function createHand() {
+            hands.push({
+                x: lockCenter.x + (Math.random() - 0.5) * 300,
+                y: lockCenter.y + (Math.random() - 0.5) * 300,
+                opacity: 0,
+                life: 0
+            });
+        }
+        
+        // Update simulation
+        function update() {
+            // Update group motion
+            groupMotion.x += groupMotion.velocity.x;
+            groupMotion.y += groupMotion.velocity.y;
+            groupMotion.velocity.x *= 0.9;
+            groupMotion.velocity.y *= 0.9;
+            
+            // Update lock glow
+            lockGlow.current += (lockGlow.target - lockGlow.current) * lockGlow.speed;
+            
+            // Create new threads based on motion energy
+            const motionEnergy = Math.sqrt(groupMotion.velocity.x * groupMotion.velocity.x + groupMotion.velocity.y * groupMotion.velocity.y);
+            if (threads.length < maxThreads && Math.random() < motionEnergy * 0.1) {
+                createThread();
+            }
+            
+            // Update threads
+            for (let i = threads.length - 1; i >= 0; i--) {
+                const thread = threads[i];
+                
+                // Add new point
+                const lastPoint = thread.points[thread.points.length - 1];
+                const newX = lastPoint.x + Math.cos(thread.angle) * thread.speed;
+                const newY = lastPoint.y + Math.sin(thread.angle) * thread.speed;
+                
+                thread.points.push({
+                    x: newX,
+                    y: newY,
+                    age: lastPoint.age + 1
+                });
+                
+                // Remove old points
+                while (thread.points.length > 1 && thread.points[0].age > thread.life) {
+                    thread.points.shift();
+                }
+                
+                // Remove dead threads
+                if (thread.points.length <= 1) {
+                    threads.splice(i, 1);
+                }
+            }
+            
+            // Update hands
+            const now = Date.now();
+            if (now - lastHandTime > handInterval) {
+                createHand();
+                lastHandTime = now;
+            }
+            
+            for (let i = hands.length - 1; i >= 0; i--) {
+                hands[i].life++;
+                hands[i].opacity = Math.min(0.2, hands[i].life / 50);
+                
+                if (hands[i].life > 100) {
+                    hands.splice(i, 1);
+                }
+            }
+        }
+        
+        // Draw the scene
+        function draw() {
+            // Clear canvas with slight fade
+            ctx.fillStyle = 'rgba(248, 248, 249, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw lock icon
+            ctx.beginPath();
+            ctx.arc(lockCenter.x, lockCenter.y, lockRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#e0e0e0';
+            ctx.fill();
+            
+            // Draw lock body
+            ctx.beginPath();
+            ctx.rect(lockCenter.x - 15, lockCenter.y - 10, 30, 20);
+            ctx.fillStyle = '#e0e0e0';
+            ctx.fill();
+            
+            // Draw lock shackle
+            ctx.beginPath();
+            ctx.arc(lockCenter.x, lockCenter.y - 20, 10, 0, Math.PI);
+            ctx.fillStyle = '#e0e0e0';
+            ctx.fill();
+            
+            // Draw glow
+            const gradient = ctx.createRadialGradient(
+                lockCenter.x, lockCenter.y, 0,
+                lockCenter.x, lockCenter.y, lockRadius * 3
+            );
+            gradient.addColorStop(0, `rgba(100, 140, 255, ${lockGlow.current})`);
+            gradient.addColorStop(1, 'rgba(100, 140, 255, 0)');
+            ctx.beginPath();
+            ctx.arc(lockCenter.x, lockCenter.y, lockRadius * 3, 0, Math.PI * 2);
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            // Draw threads
+            threads.forEach(thread => {
+                ctx.beginPath();
+                ctx.moveTo(thread.points[0].x, thread.points[0].y);
+                
+                for (let i = 1; i < thread.points.length; i++) {
+                    const xc = (thread.points[i].x + thread.points[i - 1].x) / 2;
+                    const yc = (thread.points[i].y + thread.points[i - 1].y) / 2;
+                    ctx.quadraticCurveTo(thread.points[i - 1].x, thread.points[i - 1].y, xc, yc);
+                }
+                
+                ctx.strokeStyle = thread.color;
+                ctx.lineWidth = thread.width;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            });
+            
+            // Draw hands
+            hands.forEach(hand => {
+                ctx.save();
+                ctx.globalAlpha = hand.opacity;
+                ctx.beginPath();
+                // Simple hand outline
+                ctx.moveTo(hand.x, hand.y);
+                ctx.bezierCurveTo(hand.x + 30, hand.y - 50, hand.x + 60, hand.y - 30, hand.x + 70, hand.y + 20);
+                ctx.bezierCurveTo(hand.x + 60, hand.y + 40, hand.x + 20, hand.y + 30, hand.x, hand.y + 10);
+                ctx.bezierCurveTo(hand.x - 20, hand.y + 30, hand.x - 60, hand.y + 40, hand.x - 70, hand.y + 20);
+                ctx.bezierCurveTo(hand.x - 60, hand.y - 30, hand.x - 30, hand.y - 50, hand.x, hand.y);
+                ctx.fillStyle = 'rgba(100, 140, 255, 0.1)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(100, 140, 255, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
+            });
+        }
+        
+        // Animation loop
+        function animate() {
+            update();
+            draw();
+            requestAnimationFrame(animate);
+        }
+        animate();
+        
+        // Adjust lock glow based on thread activity
+        setInterval(() => {
+            lockGlow.target = Math.min(0.3, threads.length / 100);
+        }, 100);
+    </script>
+</body>
+</html>

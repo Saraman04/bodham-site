@@ -1,1 +1,217 @@
-<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<title>Weaving the Silent Chorus</title>\n<style>\nhtml,body{margin:0;height:100%;overflow:hidden;background:#0a0a1a;color:#fff;font-family:sans-serif;}\n#canvas{display:block;}\n.overlay{\n position:absolute;\n pointer-events:none;\n background:rgba(30,30,60,0.6);\n color:#fff;\n padding:8px;\n border-radius:6px;\n font-size:14px;\n}\n</style>\n</head>\n<body>\n<canvas id=\"canvas\"></canvas>\n<div id=\"overlay\" class=\"overlay\" style=\"display:none;\"></div>\n<script>\n(() => {\n const canvas=document.getElementById('canvas');\n const ctx=canvas.getContext('2d');\n const overlay=document.getElementById('overlay');\n const dpr=window.devicePixelRatio||1;\n function resize(){canvas.width=window.innerWidth*dpr;canvas.height=window.innerHeight*dpr;canvas.style.width=window.innerWidth+'px';canvas.style.height=window.innerHeight+'px';}\n window.addEventListener('resize',resize);\n resize();\n\n const AudioCtx=window.AudioContext||window.webkitAudioContext;\n const audioCtx=new AudioCtx();\n\n function playTone(freq, dur=0.2){ const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain(); osc.type='sine'; osc.frequency.value=freq; osc.connect(gain); gain.connect(audioCtx.destination); gain.gain.setValueAtTime(0, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.1, audioCtx.currentTime+0.01); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur); osc.start(); osc.stop(audioCtx.currentTime+dur); }\n\n // ambient loop\n function ambient(){ const now=audioCtx.currentTime; const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain(); osc.type='triangle'; osc.frequency.setValueAtTime(30,now); osc.frequency.exponentialRampToValueAtTime(60,now+10); gain.gain.setValueAtTime(0.02,now); gain.gain.exponentialRampToValueAtTime(0.001,now+20); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now+20); }\n ambient();\n\n const types=[\n {name:'ant',emoji:'🐜',color:'#88ff88'},\n {name:'cat',emoji:'🐱',color:'#ff88ff'},\n {name:'chip',emoji:'💻',color:'#88aaff'},\n {name:'brush',emoji:'🎨',color:'#ffdd88'}\n ];\n const nodes=[];\n const N=30;\n for(let i=0;i<N;i++){\n   const t=types[i%types.length];\n   nodes.push({\n     x:Math.random()*canvas.width,\n     y:Math.random()*canvas.height,\n     vx:(Math.random()-0.5)*0.3,\n     vy:(Math.random()-0.5)*0.3,\n     r:12,\n     type:t,\n     connections:new Set()\n   });\n }\n\n const connections=new Set(); // store "i-j" strings\n\n let dragNode=null;\n let offsetX=0, offsetY=0;\n\n canvas.addEventListener('mousedown',e=>{\n   const rect=canvas.getBoundingClientRect();\n   const mx=(e.clientX-rect.left)*dpr;\n   const my=(e.clientY-rect.top)*dpr;\n   let nearest=null, mind=Infinity;\n   nodes.forEach((n,i)=>{\n     const d=(n.x-mx)*(n.x-mx)+(n.y-my)*(n.y-my);\n     if(d<mind && d< (n.r*2)*(n.r*2)){\n        mind=d; nearest={node:n,index:i};\n     }\n   });\n   if(nearest){\n     dragNode=nearest;\n     offsetX=dragNode.node.x-mx;\n     offsetY=dragNode.node.y-my;\n   }\n });\n\n canvas.addEventListener('mousemove',e=>{\n   if(!dragNode) return;\n   const rect=canvas.getBoundingClientRect();\n   const mx=(e.clientX-rect.left)*dpr;\n   const my=(e.clientY-rect.top)*dpr;\n   dragNode.node.x=mx+offsetX;\n   dragNode.node.y=my+offsetY;\n });\n\n canvas.addEventListener('mouseup',e=>{ if(dragNode){ dragNode=null; }});\n canvas.addEventListener('mouseleave',()=>{ dragNode=null; });\n\n function update(){\n   // move nodes gently\n   nodes.forEach(n=>{\n     n.x+=n.vx;\n     n.y+=n.vy;\n     if(n.x<0||n.x>canvas.width) n.vx*=-1;\n     if(n.y<0||n.y>canvas.height) n.vy*=-1;\n   });\n   // check distances for new connections\n   for(let i=0;i<nodes.length;i++){\n     for(let j=i+1;j<nodes.length;j++){\n       const a=nodes[i], b=nodes[j];\n       const dx=a.x-b.x, dy=a.y-b.y;\n       const d2=dx*dx+dy*dy;\n       const thresh=80*80;\n       const key=i+'-'+j;\n       if(d2<thresh){\n         if(!connections.has(key)){\n           connections.add(key);\n           a.connections.add(j);\n           b.connections.add(i);\n           // play a chord based on types\n           const base=200;\n           const freq1=base+ (i%4)*30;\n           const freq2=base+ (j%4)*30;\n           playTone(freq1,0.12);\n           playTone(freq2,0.12);\n         }\n       }else{\n         if(connections.has(key)){\n           connections.delete(key);\n           a.connections.delete(j);\n           b.connections.delete(i);\n         }\n       }\n     }\n   }\n }\n\n function draw(){\n   ctx.clearRect(0,0,canvas.width,canvas.height);\n   // background gradient based on total connections\n   const connCount=connections.size;\n   const t=Math.min(connCount/200,1);\n   const bg=ctx.createLinearGradient(0,0,canvas.width,canvas.height);\n   bg.addColorStop(0, `rgb(${Math.floor(10+200*t)},${Math.floor(10+100*t)},${Math.floor(30+200*t)})`);\n   bg.addColorStop(1, `rgb(${Math.floor(10+50*t)},${Math.floor(10+150*t)},${Math.floor(80+100*t)})`);\n   ctx.fillStyle=bg;\n   ctx.fillRect(0,0,canvas.width,canvas.height);\n\n   // draw connections as braided curves\n   connections.forEach(key=>{\n     const [i,j]=key.split('-').map(Number);\n     const a=nodes[i], b=nodes[j];\n     const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;\n     const dx=b.x-a.x, dy=b.y-a.y;\n     const nx=-dy, ny=dx;\n     const offset=20*Math.sin(Date.now()*0.001+ i);\n     const cx=mx+nx*offset/Math.hypot(dx,dy);\n     const cy=my+ny*offset/Math.hypot(dx,dy);\n     ctx.beginPath();\n     ctx.moveTo(a.x,a.y);\n     ctx.quadraticCurveTo(cx,cy,b.x,b.y);\n     const grad=ctx.createLinearGradient(a.x,a.y,b.x,b.y);\n     grad.addColorStop(0,a.type.color);\n     grad.addColorStop(1,b.type.color);\n     ctx.strokeStyle=grad;\n     ctx.lineWidth=2;\n     ctx.stroke();\n   });\n\n   // draw nodes\n   nodes.forEach(n=>{\n     ctx.beginPath();\n     ctx.arc(n.x,n.y,n.r,0,Math.PI*2);\n     ctx.fillStyle=n.type.color;\n     ctx.shadowColor=n.type.color;\n     ctx.shadowBlur=15;\n     ctx.fill();\n     ctx.shadowBlur=0;\n     ctx.font='16px serif';\n     ctx.textAlign='center';\n     ctx.textBaseline='middle';\n     ctx.fillText(n.type.emoji, n.x, n.y+2);\n   });\n }\n\n function loop(){\n   update();\n   draw();\n   requestAnimationFrame(loop);\n }\n requestAnimationFrame(loop);\n\n // hover overlay\n canvas.addEventListener('mousemove',e=>{\n   const rect=canvas.getBoundingClientRect();\n   const mx=(e.clientX-rect.left)*dpr;\n   const my=(e.clientY-rect.top)*dpr;\n   const nearby=[];\n   nodes.forEach((n,i)=>{ const d2=(n.x-mx)*(n.x-mx)+(n.y-my)*(n.y-my); if(d2< (80*80)) nearby.push(i); });\n   if(nearby.length>2){\n     overlay.style.display='block';\n     overlay.style.left=(e.clientX+12)+'px';\n     overlay.style.top=(e.clientY+12)+'px';\n     const rules=[\n       'Respect the autonomy of each agent',\n       'Share resources proportionally',\n       'Listen before amplifying',\n       'Allow silence as a note in the chorus'\n     ];\n     overlay.innerHTML='<b>Emergent Ethics</b><br>'+rules.map(r=>`• ${r}`).join('<br>');\n   }else{\n     overlay.style.display='none';\n   }\n });\n})();\n</script>\n</body>\n</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Weaving the Silent Chorus</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0a1a;color:#fff;font-family:sans-serif;}
+#canvas{display:block;}
+.overlay{
+ position:absolute;
+ pointer-events:none;
+ background:rgba(30,30,60,0.6);
+ color:#fff;
+ padding:8px;
+ border-radius:6px;
+ font-size:14px;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="overlay" class="overlay" style="display:none;"></div>
+<script>
+(() => {
+ const canvas=document.getElementById('canvas');
+ const ctx=canvas.getContext('2d');
+ const overlay=document.getElementById('overlay');
+ const dpr=window.devicePixelRatio||1;
+ function resize(){canvas.width=window.innerWidth*dpr;canvas.height=window.innerHeight*dpr;canvas.style.width=window.innerWidth+'px';canvas.style.height=window.innerHeight+'px';}
+ window.addEventListener('resize',resize);
+ resize();
+
+ const AudioCtx=window.AudioContext||window.webkitAudioContext;
+ const audioCtx=new AudioCtx();
+
+ function playTone(freq, dur=0.2){ const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain(); osc.type='sine'; osc.frequency.value=freq; osc.connect(gain); gain.connect(audioCtx.destination); gain.gain.setValueAtTime(0, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.1, audioCtx.currentTime+0.01); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur); osc.start(); osc.stop(audioCtx.currentTime+dur); }
+
+ // ambient loop
+ function ambient(){ const now=audioCtx.currentTime; const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain(); osc.type='triangle'; osc.frequency.setValueAtTime(30,now); osc.frequency.exponentialRampToValueAtTime(60,now+10); gain.gain.setValueAtTime(0.02,now); gain.gain.exponentialRampToValueAtTime(0.001,now+20); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now+20); }
+ ambient();
+
+ const types=[
+ {name:'ant',emoji:'🐜',color:'#88ff88'},
+ {name:'cat',emoji:'🐱',color:'#ff88ff'},
+ {name:'chip',emoji:'💻',color:'#88aaff'},
+ {name:'brush',emoji:'🎨',color:'#ffdd88'}
+ ];
+ const nodes=[];
+ const N=30;
+ for(let i=0;i<N;i++){
+   const t=types[i%types.length];
+   nodes.push({
+     x:Math.random()*canvas.width,
+     y:Math.random()*canvas.height,
+     vx:(Math.random()-0.5)*0.3,
+     vy:(Math.random()-0.5)*0.3,
+     r:12,
+     type:t,
+     connections:new Set()
+   });
+ }
+
+ const connections=new Set(); // store "i-j" strings
+
+ let dragNode=null;
+ let offsetX=0, offsetY=0;
+
+ canvas.addEventListener('mousedown',e=>{
+   const rect=canvas.getBoundingClientRect();
+   const mx=(e.clientX-rect.left)*dpr;
+   const my=(e.clientY-rect.top)*dpr;
+   let nearest=null, mind=Infinity;
+   nodes.forEach((n,i)=>{
+     const d=(n.x-mx)*(n.x-mx)+(n.y-my)*(n.y-my);
+     if(d<mind && d< (n.r*2)*(n.r*2)){
+        mind=d; nearest={node:n,index:i};
+     }
+   });
+   if(nearest){
+     dragNode=nearest;
+     offsetX=dragNode.node.x-mx;
+     offsetY=dragNode.node.y-my;
+   }
+ });
+
+ canvas.addEventListener('mousemove',e=>{
+   if(!dragNode) return;
+   const rect=canvas.getBoundingClientRect();
+   const mx=(e.clientX-rect.left)*dpr;
+   const my=(e.clientY-rect.top)*dpr;
+   dragNode.node.x=mx+offsetX;
+   dragNode.node.y=my+offsetY;
+ });
+
+ canvas.addEventListener('mouseup',e=>{ if(dragNode){ dragNode=null; }});
+ canvas.addEventListener('mouseleave',()=>{ dragNode=null; });
+
+ function update(){
+   // move nodes gently
+   nodes.forEach(n=>{
+     n.x+=n.vx;
+     n.y+=n.vy;
+     if(n.x<0||n.x>canvas.width) n.vx*=-1;
+     if(n.y<0||n.y>canvas.height) n.vy*=-1;
+   });
+   // check distances for new connections
+   for(let i=0;i<nodes.length;i++){
+     for(let j=i+1;j<nodes.length;j++){
+       const a=nodes[i], b=nodes[j];
+       const dx=a.x-b.x, dy=a.y-b.y;
+       const d2=dx*dx+dy*dy;
+       const thresh=80*80;
+       const key=i+'-'+j;
+       if(d2<thresh){
+         if(!connections.has(key)){
+           connections.add(key);
+           a.connections.add(j);
+           b.connections.add(i);
+           // play a chord based on types
+           const base=200;
+           const freq1=base+ (i%4)*30;
+           const freq2=base+ (j%4)*30;
+           playTone(freq1,0.12);
+           playTone(freq2,0.12);
+         }
+       }else{
+         if(connections.has(key)){
+           connections.delete(key);
+           a.connections.delete(j);
+           b.connections.delete(i);
+         }
+       }
+     }
+   }
+ }
+
+ function draw(){
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   // background gradient based on total connections
+   const connCount=connections.size;
+   const t=Math.min(connCount/200,1);
+   const bg=ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+   bg.addColorStop(0, `rgb(${Math.floor(10+200*t)},${Math.floor(10+100*t)},${Math.floor(30+200*t)})`);
+   bg.addColorStop(1, `rgb(${Math.floor(10+50*t)},${Math.floor(10+150*t)},${Math.floor(80+100*t)})`);
+   ctx.fillStyle=bg;
+   ctx.fillRect(0,0,canvas.width,canvas.height);
+
+   // draw connections as braided curves
+   connections.forEach(key=>{
+     const [i,j]=key.split('-').map(Number);
+     const a=nodes[i], b=nodes[j];
+     const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+     const dx=b.x-a.x, dy=b.y-a.y;
+     const nx=-dy, ny=dx;
+     const offset=20*Math.sin(Date.now()*0.001+ i);
+     const cx=mx+nx*offset/Math.hypot(dx,dy);
+     const cy=my+ny*offset/Math.hypot(dx,dy);
+     ctx.beginPath();
+     ctx.moveTo(a.x,a.y);
+     ctx.quadraticCurveTo(cx,cy,b.x,b.y);
+     const grad=ctx.createLinearGradient(a.x,a.y,b.x,b.y);
+     grad.addColorStop(0,a.type.color);
+     grad.addColorStop(1,b.type.color);
+     ctx.strokeStyle=grad;
+     ctx.lineWidth=2;
+     ctx.stroke();
+   });
+
+   // draw nodes
+   nodes.forEach(n=>{
+     ctx.beginPath();
+     ctx.arc(n.x,n.y,n.r,0,Math.PI*2);
+     ctx.fillStyle=n.type.color;
+     ctx.shadowColor=n.type.color;
+     ctx.shadowBlur=15;
+     ctx.fill();
+     ctx.shadowBlur=0;
+     ctx.font='16px serif';
+     ctx.textAlign='center';
+     ctx.textBaseline='middle';
+     ctx.fillText(n.type.emoji, n.x, n.y+2);
+   });
+ }
+
+ function loop(){
+   update();
+   draw();
+   requestAnimationFrame(loop);
+ }
+ requestAnimationFrame(loop);
+
+ // hover overlay
+ canvas.addEventListener('mousemove',e=>{
+   const rect=canvas.getBoundingClientRect();
+   const mx=(e.clientX-rect.left)*dpr;
+   const my=(e.clientY-rect.top)*dpr;
+   const nearby=[];
+   nodes.forEach((n,i)=>{ const d2=(n.x-mx)*(n.x-mx)+(n.y-my)*(n.y-my); if(d2< (80*80)) nearby.push(i); });
+   if(nearby.length>2){
+     overlay.style.display='block';
+     overlay.style.left=(e.clientX+12)+'px';
+     overlay.style.top=(e.clientY+12)+'px';
+     const rules=[
+       'Respect the autonomy of each agent',
+       'Share resources proportionally',
+       'Listen before amplifying',
+       'Allow silence as a note in the chorus'
+     ];
+     overlay.innerHTML='<b>Emergent Ethics</b><br>'+rules.map(r=>`• ${r}`).join('<br>');
+   }else{
+     overlay.style.display='none';
+   }
+ });
+})();
+</script>
+</body>
+</html>
