@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" style="background:#111; cursor:crosshair;">
+  <defs>
+    <radialGradient id="clearGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#fff" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <g id="hexGrid" filter="url(#glow)"></g>
+
+  <rect id="clearOverlay" x="0" y="0" width="800" height="600" fill="url(#clearGrad)" opacity="0" pointer-events="none"/>
+
+  <script type="application/ecmascript"><![CDATA[
+    const svgNS = "http://www.w3.org/2000/svg";
+    const grid = document.getElementById('hexGrid');
+    const side = 20; // length of hexagon side
+    const w = 800, h = 600;
+    const hexHeight = Math.sqrt(3) * side;
+    const cols = Math.floor(w / (1.5 * side));
+    const rows = Math.floor(h / hexHeight) + 2;
+    const cells = [];
+    const activeSet = new Set();
+    const THRESHOLD = 250; // when to clear the glass
+
+    // helper to create a hexagon path string
+    function hexPath(cx, cy) {
+      let d = '';
+      for (let i = 0; i < 6; i++) {
+        const angle = Math.PI / 3 * i - Math.PI / 6;
+        const x = cx + side * Math.cos(angle);
+        const y = cy + side * Math.sin(angle);
+        d += (i===0 ? 'M' : 'L') + x + ',' + y;
+      }
+      return d + 'Z';
+    }
+
+    // generate cells
+    let id = 0;
+    for (let r = 0; r < rows; r++) {
+      const y = r * hexHeight * 0.5;
+      const offset = (r % 2) * 0.75 * side;
+      const colsInRow = cols - (r % 2);
+      for (let c = 0; c < colsInRow; c++) {
+        const x = c * 1.5 * side + offset + side;
+        const cell = document.createElementNS(svgNS, 'path');
+        cell.setAttribute('d', hexPath(x, y));
+        cell.setAttribute('fill', '#2a7');
+        cell.setAttribute('stroke', '#555');
+        cell.setAttribute('stroke-width', '0.5');
+        cell.setAttribute('opacity', '0.15');
+        cell.dataset.id = id;
+        cell.dataset.q = c; // axial q
+        cell.dataset.r = r; // axial r
+        grid.appendChild(cell);
+        cells.push(cell);
+        id++;
+      }
+    }
+
+    // neighbour offsets in axial coordinates (q,r)
+    const neighbourOffsets = [
+      [+1, 0], [0, +1], [-1, +1],
+      [-1, 0], [0, -1], [+1, -1]
+    ];
+
+    function getCell(q, r) {
+      return cells.find(c => +c.dataset.q === q && +c.dataset.r === r);
+    }
+
+    function activate(cell, intensity=1) {
+      const key = cell.dataset.id;
+      if (activeSet.has(key)) return;
+      activeSet.add(key);
+      cell.setAttribute('opacity', (0.6 + 0.3 * Math.random()).toString());
+      cell.setAttribute('fill', '#ffeb3b');
+      // schedule fade out
+      setTimeout(() => {
+        cell.setAttribute('opacity', '0.15');
+        cell.setAttribute('fill', '#2a7');
+        activeSet.delete(key);
+      }, 1200);
+    }
+
+    function ripple(startCell, depth=0) {
+      if (depth > 4) return; // limit spread
+      activate(startCell);
+      const q = +startCell.dataset.q;
+      const r = +startCell.dataset.r;
+      neighbourOffsets.forEach(([dq, dr]) => {
+        const nb = getCell(q + dq, r + dr);
+        if (nb) {
+          setTimeout(() => ripple(nb, depth + 1), 100 * (depth + 1));
+        }
+      });
+    }
+
+    function totalActive() {
+      return activeSet.size;
+    }
+
+    function clearGlass() {
+      document.getElementById('clearOverlay').setAttribute('opacity', '0.6');
+      // make all cells faint
+      cells.forEach(c => {
+        c.setAttribute('opacity', '0.05');
+        c.setAttribute('fill', '#fff');
+      });
+    }
+
+    function restoreGlass() {
+      document.getElementById('clearOverlay').setAttribute('opacity', '0');
+      cells.forEach(c => {
+        c.setAttribute('opacity', '0.15');
+        c.setAttribute('fill', '#2a7');
+      });
+    }
+
+    // hover handling
+    let lastHoverTime = 0;
+    svg.addEventListener('pointermove', (e) => {
+      const now = Date.now();
+      if (now - lastHoverTime < 80) return; // throttle
+      lastHoverTime = now;
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+      // find nearest cell by distance to its centre (approx using bounding box)
+      let nearest = null;
+      let minDist = Infinity;
+      cells.forEach(c => {
+        const box = c.getBBox();
+        const cx = box.x + box.width/2;
+        const cy = box.y + box.height/2;
+        const d = (cx - loc.x)*(cx - loc.x) + (cy - loc.y)*(cy - loc.y);
+        if (d < minDist) { minDist = d; nearest = c; }
+      });
+      if (nearest) ripple(nearest);
+      // check threshold for clearing
+      if (totalActive() > THRESHOLD) {
+        clearGlass();
+      } else {
+        restoreGlass();
+      }
+    });
+  ]]></script>
+</svg>
