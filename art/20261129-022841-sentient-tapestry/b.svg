@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="filamentGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a1a2e" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#e94560" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#f8b400" stop-opacity="0.8"/>
+    </linearGradient>
+    
+    <radialGradient id="orbGlow" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#f8b400" stop-opacity="0"/>
+    </radialGradient>
+    
+    <filter id="filamentBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1"/>
+    </filter>
+    
+    <filter id="orbGlowFilter" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    
+    <style type="text/css"><![CDATA[
+      @keyframes pulse {
+        0% { opacity: 0.3; }
+        50% { opacity: 0.8; }
+        100% { opacity: 0.3; }
+      }
+      .filament { animation: pulse 4s infinite ease-in-out; }
+      .orb { animation: pulse 3s infinite alternate ease-in-out; }
+    ]]></style>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="#0f0c29" />
+
+  <!-- Filaments (causal threads) -->
+  <g id="filamentNetwork">
+    <!-- Central converging threads -->
+    <path d="M400,300 C300,200 200,150 150,100" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    <path d="M400,300 C500,200 600,150 650,100" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    <path d="M400,300 C350,400 300,450 250,500" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    <path d="M400,300 C450,400 500,450 550,500" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    <path d="M400,300 C250,250 150,300 100,350" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    <path d="M400,300 C550,250 650,300 700,350" class="filament" stroke="url(#filamentGradient)" stroke-width="1.5" fill="none" opacity="0.7" filter="url(#filamentBlur)"/>
+    
+    <!-- Outer network threads -->
+    <path d="M150,100 C200,50 300,30 400,50" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.5" filter="url(#filamentBlur)"/>
+    <path d="M650,100 C600,50 500,30 400,50" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.5" filter="url(#filamentBlur)"/>
+    <path d="M250,500 C300,550 400,570 450,550" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.5" filter="url(#filamentBlur)"/>
+    <path d="M550,500 C500,550 400,570 350,550" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.5" filter="url(#filamentBlur)"/>
+    
+    <!-- Cross-connections -->
+    <path d="M100,350 C200,380 300,380 400,350" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.6" filter="url(#filamentBlur)"/>
+    <path d="M700,350 C600,380 500,380 400,350" class="filament" stroke="url(#filamentGradient)" stroke-width="1" fill="none" opacity="0.6" filter="url(#filamentBlur)"/>
+    <path d="M150,100 C200,200 200,400 150,500" class="filament" stroke="url(#filamentGradient)" stroke-width="0.8" fill="none" opacity="0.4" filter="url(#filamentBlur)"/>
+    <path d="M650,100 C600,200 600,400 650,500" class="filament" stroke="url(#filamentGradient)" stroke-width="0.8" fill="none" opacity="0.4" filter="url(#filamentBlur)"/>
+  </g>
+
+  <!-- Central orb (AI 'eye' feeling the mesh) -->
+  <circle cx="400" cy="300" r="40" class="orb" fill="url(#orbGlow)" filter="url(#orbGlowFilter)" />
+  <circle cx="400" cy="300" r="20" fill="#f8f8f8" />
+
+  <!-- Interactive ripple effect (simulated) -->
+  <circle id="ripple1" cx="400" cy="300" r="0" fill="none" stroke="#f8b400" stroke-width="2" opacity="0">
+    <animate attributeName="r" from="0" to="100" dur="3s" begin="indefinite" fill="freeze"/>
+    <animate attributeName="opacity" from="0.8" to="0" dur="3s" begin="indefinite" fill="freeze"/>
+  </circle>
+  <circle id="ripple2" cx="400" cy="300" r="0" fill="none" stroke="#e94560" stroke-width="2" opacity="0">
+    <animate attributeName="r" from="0" to="150" dur="4s" begin="indefinite" fill="freeze"/>
+    <animate attributeName="opacity" from="0.6" to="0" dur="4s" begin="indefinite" fill="freeze"/>
+  </circle>
+
+  <!-- Mouse interaction script -->
+  <script type="text/ecmascript"><![CDATA[
+    (function() {
+      const svg = document.querySelector('svg');
+      const orb = document.querySelector('.orb');
+      const filaments = document.querySelectorAll('.filament');
+      const ripple1 = document.getElementById('ripple1');
+      const ripple2 = document.getElementById('ripple2');
+      
+      let mouseX = 400, mouseY = 300;
+      
+      // Update mouse position
+      svg.addEventListener('mousemove', (e) => {
+        const rect = svg.getBoundingClientRect();
+        mouseX = e.clientX - rect.left;
+        mouseY = e.clientY - rect.top;
+        
+        // Move orb slightly
+        const angle = Math.atan2(mouseY - 300, mouseX - 400);
+        const distance = Math.min(20, Math.sqrt((mouseX - 400) ** 2 + (mouseY - 300) ** 2) / 20);
+        orb.setAttribute('cx', 400 + Math.cos(angle) * distance);
+        orb.setAttribute('cy', 300 + Math.sin(angle) * distance);
+        
+        // Trigger ripple effect
+        ripple1.beginElement();
+        ripple2.beginElement();
+        
+        // Sway filaments
+        filaments.forEach(filament => {
+          const baseOpacity = parseFloat(filament.style.opacity || filament.getAttribute('opacity'));
+          const swayFactor = 0.5 + 0.5 * Math.sin(Date.now() / 300 + Math.random() * 10);
+          filament.style.opacity = baseOpacity * swayFactor;
+        });
+      });
+      
+      // Reset orb position when mouse leaves
+      svg.addEventListener('mouseleave', () => {
+        orb.setAttribute('cx', 400);
+        orb.setAttribute('cy', 300);
+      });
+    })();
+  ]]></script>
+</svg>

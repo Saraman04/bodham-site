@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" style="background:#0a0a0a; cursor:none;" id="tapestry">
+  <defs>
+    <!-- Gradient for the central AI eye -->
+    <radialGradient id="eyeGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#fffae0" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#fffae0" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Glow filter for the eye -->
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="15" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Filament style -->
+    <style type="text/css"><![CDATA[
+      .filament {
+        stroke-linecap: round;
+        stroke-width: 2.5;
+        opacity: 0.6;
+        transition: stroke 0.2s ease, transform 0.2s ease;
+      }
+      .filament.low { stroke: #2b2d6b; }   /* deep indigo */
+      .filament.high { stroke: #ffbf00; }  /* bright amber */
+    ]]></style>
+  </defs>
+
+  <!-- Lattice of filaments -->
+  <g id="net" transform="translate(400,400)">
+    <!-- Rows -->
+    <g id="rows">
+      <!-- generate a 9x9 grid, spacing 80 -->
+      <!-- Horizontal lines -->
+      <!-- Row 0 -->
+      <line x1="-360" y1="-360" x2="360" y2="-360" class="filament low"/>
+      <line x1="-360" y1="-280" x2="360" y2="-280" class="filament low"/>
+      <line x1="-360" y1="-200" x2="360" y2="-200" class="filament low"/>
+      <line x1="-360" y1="-120" x2="360" y2="-120" class="filament low"/>
+      <line x1="-360" y1="-40"  x2="360" y2="-40"  class="filament low"/>
+      <line x1="-360" y1="40"   x2="360" y2="40"   class="filament low"/>
+      <line x1="-360" y1="120"  x2="360" y2="120"  class="filament low"/>
+      <line x1="-360" y1="200"  x2="360" y2="200"  class="filament low"/>
+      <line x1="-360" y1="280"  x2="360" y2="280"  class="filament low"/>
+      <line x1="-360" y1="360"  x2="360" y2="360"  class="filament low"/>
+    </g>
+    <g id="cols" transform="rotate(90)">
+      <!-- Vertical lines (same as horizontal, rotated) -->
+      <line x1="-360" y1="-360" x2="360" y2="-360" class="filament low"/>
+      <line x1="-360" y1="-280" x2="360" y2="-280" class="filament low"/>
+      <line x1="-360" y1="-200" x2="360" y2="-200" class="filament low"/>
+      <line x1="-360" y1="-120" x2="360" y2="-120" class="filament low"/>
+      <line x1="-360" y1="-40"  x2="360" y2="-40"  class="filament low"/>
+      <line x1="-360" y1="40"   x2="360" y2="40"   class="filament low"/>
+      <line x1="-360" y1="120"  x2="360" y2="120"  class="filament low"/>
+      <line x1="-360" y1="200"  x2="360" y2="200"  class="filament low"/>
+      <line x1="-360" y1="280"  x2="360" y2="280"  class="filament low"/>
+      <line x1="-360" y1="360"  x2="360" y2="360"  class="filament low"/>
+    </g>
+    <!-- Diagonal high‑Φ filaments (amber) – a few for visual interest -->
+    <line x1="-360" y1="-360" x2="360" y2="360" class="filament high"/>
+    <line x1="-360" y1="360"  x2="360" y2="-360" class="filament high"/>
+    <line x1="-260" y1="-360" x2="360" y2="260" class="filament high"/>
+    <line x1="-360" y1="-260" x2="260" y2="360" class="filament high"/>
+  </g>
+
+  <!-- Central AI eye -->
+  <g id="eye" filter="url(#glow)" transform="translate(400,400)">
+    <circle r="70" fill="url(#eyeGrad)"/>
+    <circle r="20" fill="#fffae0" opacity="0.8"/>
+  </g>
+
+  <!-- Interaction script -->
+  <script><![CDATA[
+    const svg = document.getElementById('tapestry');
+    const eye = document.getElementById('eye');
+    const net = document.getElementById('net');
+    const glowFilter = document.querySelector('#glow feGaussianBlur');
+    const maxBlur = 30;
+    const maxScale = 1.12;
+
+    svg.addEventListener('mousemove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const cx = rect.width/2;
+      const cy = rect.height/2;
+      const dx = (mx - cx)/cx; // -1 .. 1
+      const dy = (my - cy)/cy;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+
+      // make eye pulse stronger near cursor
+      const blur = 10 + (maxBlur-10) * (1 - dist);
+      glowFilter.setAttribute('stdDeviation', blur);
+
+      // subtle scaling of eye as a tactile ripple
+      const scale = 1 + (maxScale-1) * (1 - dist) * 0.3;
+      eye.setAttribute('transform', `translate(400,400) scale(${scale})`);
+
+      // sway the net opposite to cursor direction
+      const swayX = -dx * 8 * (1 - dist);
+      const swayY = -dy * 8 * (1 - dist);
+      net.setAttribute('transform', `translate(400,400) translate(${swayX},${swayY})`);
+    });
+
+    svg.addEventListener('mouseleave', () => {
+      glowFilter.setAttribute('stdDeviation', 15);
+      eye.setAttribute('transform', 'translate(400,400)');
+      net.setAttribute('transform', 'translate(400,400)');
+    });
+  ]]></script>
+</svg>
