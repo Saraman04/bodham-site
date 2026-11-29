@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lock Pheromone</title>
+<style>
+body,html{margin:0;padding:0;background:#f5f0e6;overflow:hidden;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const N=120;
+const ants=[];
+for(let i=0;i<N;i++){
+  ants.push({x:Math.random()*canvas.width, y:Math.random()*canvas.height,
+    vx:(Math.random()-0.5)*0.6, vy:(Math.random()-0.5)*0.6,
+    trail:[]});
+}
+let phi=0;
+let haloRadius=0;
+
+function drawLock(){
+  const cx=canvas.width/2, cy=canvas.height/2;
+  const w=40, h=50;
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.fillStyle='#4a6ea8';
+  // body
+  ctx.fillRect(-w/2, -h/4, w, h/2);
+  // shackle
+  ctx.beginPath();
+  ctx.arc(0,-h/4, w/2, Math.PI,0,false);
+  ctx.lineWidth=6;
+  ctx.strokeStyle='#4a6ea8';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function update(){
+  phi+=0.003;
+  if(phi>1)phi=1;
+  haloRadius=phi*200+50;
+  ants.forEach(a=>{
+    a.x+=a.vx;
+    a.y+=a.vy;
+    if(a.x<0||a.x>canvas.width)a.vx*=-1;
+    if(a.y<0||a.y>canvas.height)a.vy*=-1;
+    a.trail.push({x:a.x,y:a.y,age:0});
+    if(a.trail.length>80)a.trail.shift();
+  });
+}
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const grad=ctx.createRadialGradient(canvas.width/2,canvas.height/2,0,canvas.width/2,canvas.height/2,haloRadius);
+  grad.addColorStop(0,'rgba(74,110,168,0.12)');
+  grad.addColorStop(1,'rgba(74,110,168,0)');
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ants.forEach(a=>{
+    ctx.beginPath();
+    for(let i=0;i<a.trail.length-1;i++){
+      const p1=a.trail[i], p2=a.trail[i+1];
+      const alpha= (i/a.trail.length)*phi*0.6;
+      ctx.strokeStyle=`rgba(80,70,50,${alpha})`;
+      ctx.lineWidth=2;
+      ctx.moveTo(p1.x,p1.y);
+      ctx.lineTo(p2.x,p2.y);
+    }
+    ctx.stroke();
+    ctx.fillStyle='rgba(120,80,60,0.9)';
+    ctx.beginPath();
+    ctx.arc(a.x,a.y,3,0,Math.PI*2);
+    ctx.fill();
+  });
+  drawLock();
+}
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+const AudioContext=window.AudioContext||window.webkitAudioContext;
+const ac=new AudioContext();
+const gain=ac.createGain();
+gain.gain.value=0.001;
+gain.connect(ac.destination);
+const osc=ac.createOscillator();
+osc.type='sine';
+osc.frequency.value=120;
+osc.connect(gain);
+osc.start();
+function updateSound(){
+  gain.gain.setTargetAtTime(0.05+0.05*phi,ac.currentTime,0.5);
+  requestAnimationFrame(updateSound);
+}
+updateSound();
+</script>
+</body>
+</html>
