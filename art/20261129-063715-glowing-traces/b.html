@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glowing Traces</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0a0a0a;
+            font-family: 'Arial', sans-serif;
+            color: #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+        }
+        .info-panel {
+            position: absolute;
+            background-color: rgba(20, 20, 20, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            padding: 8px 12px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            max-width: 200px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="glowCanvas"></canvas>
+    <div id="infoPanel" class="info-panel"></div>
+    
+    <script>
+        const canvas = document.getElementById('glowCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoPanel = document.getElementById('infoPanel');
+        
+        // Set canvas to full window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Silhouette data
+        const silhouettes = [];
+        const silhouetteCount = 3;
+        const dataStates = [
+            { color: 'rgba(100, 200, 255, 0.3)', text: 'Your movement is being logged locally', intensity: 0.5 },
+            { color: 'rgba(255, 190, 100, 0.4)', text: 'Your data is being shared with partners', intensity: 0.7 },
+            { color: 'rgba(255, 100, 100, 0.5)', text: 'Your data is being sold to advertisers', intensity: 0.9 }
+        ];
+        
+        // Create silhouettes
+        for (let i = 0; i < silhouetteCount; i++) {
+            silhouettes.push({
+                x: Math.random() * canvas.width * 0.8 + canvas.width * 0.1,
+                y: Math.random() * canvas.height * 0.8 + canvas.height * 0.1,
+                radius: 30 + Math.random() * 40,
+                speed: 0.5 + Math.random() * 0.5,
+                direction: Math.random() * Math.PI * 2,
+                dataState: Math.floor(Math.random() * dataStates.length),
+                glowRadius: 0,
+                targetGlowRadius: 50 + Math.random() * 100,
+                glowPulse: Math.random() * 2,
+                trail: []
+            });
+        }
+        
+        // Animation loop
+        function animate() {
+            // Clear with slight fade
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and draw each silhouette
+            silhouettes.forEach(silhouette => {
+                // Update position
+                silhouette.x += Math.cos(silhouette.direction) * silhouette.speed;
+                silhouette.y += Math.sin(silhouette.direction) * silhouette.speed;
+                
+                // Bounce off edges
+                if (silhouette.x < silhouette.radius || silhouette.x > canvas.width - silhouette.radius) {
+                    silhouette.direction = Math.PI - silhouette.direction;
+                }
+                if (silhouette.y < silhouette.radius || silhouette.y > canvas.height - silhouette.radius) {
+                    silhouette.direction = -silhouette.direction;
+                }
+                
+                // Change data state occasionally
+                if (Math.random() < 0.005) {
+                    silhouette.dataState = Math.floor(Math.random() * dataStates.length);
+                    silhouette.targetGlowRadius = 50 + Math.random() * 100;
+                }
+                
+                // Update glow radius with pulsing effect
+                silhouette.glowPulse += 0.02;
+                silhouette.glowRadius = silhouette.targetGlowRadius * (0.8 + 0.2 * Math.sin(silhouette.glowPulse));
+                
+                // Add current position to trail
+                silhouette.trail.push({ x: silhouette.x, y: silhouette.y, alpha: 1 });
+                if (silhouette.trail.length > 20) {
+                    silhouette.trail.shift();
+                }
+                
+                // Draw trail
+                silhouette.trail.forEach((point, index) => {
+                    const alpha = point.alpha * (1 - index / silhouette.trail.length);
+                    const state = dataStates[silhouette.dataState];
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, silhouette.radius * 0.3, 0, Math.PI * 2);
+                    ctx.fillStyle = state.color.replace('0.3', alpha * 0.3);
+                    ctx.fill();
+                    point.alpha *= 0.95;
+                });
+                
+                // Draw silhouette
+                ctx.beginPath();
+                ctx.arc(silhouette.x, silhouette.y, silhouette.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(20, 20, 20, 0.9)';
+                ctx.fill();
+                
+                // Draw glow
+                const gradient = ctx.createRadialGradient(
+                    silhouette.x, silhouette.y, silhouette.radius,
+                    silhouette.x, silhouette.y, silhouette.glowRadius
+                );
+                gradient.addColorStop(0, dataStates[silhouette.dataState].color);
+                gradient.addColorStop(1, 'rgba(10, 10, 10, 0)');
+                ctx.beginPath();
+                ctx.arc(silhouette.x, silhouette.y, silhouette.glowRadius, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Check if mouse is near silhouette to show info
+                const mouseDist = Math.sqrt(
+                    Math.pow(silhouette.x - (canvas.width / 2), 2) +
+                    Math.pow(silhouette.y - (canvas.height / 2), 2)
+                );
+                
+                if (mouseDist < silhouette.glowRadius) {
+                    infoPanel.textContent = dataStates[silhouette.dataState].text;
+                    infoPanel.style.left = `${silhouette.x + 20}px`;
+                    infoPanel.style.top = `${silhouette.y + 20}px`;
+                    infoPanel.style.opacity = '1';
+                }
+            });
+            
+            // Hide info panel if not near any silhouette
+            let anyNear = false;
+            silhouettes.forEach(silhouette => {
+                const mouseDist = Math.sqrt(
+                    Math.pow(silhouette.x - (canvas.width / 2), 2) +
+                    Math.pow(silhouette.y - (canvas.height / 2), 2)
+                );
+                if (mouseDist < silhouette.glowRadius) anyNear = true;
+            });
+            
+            if (!anyNear) {
+                infoPanel.style.opacity = '0';
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Mouse move to track viewer position (assuming center of screen as viewer)
+        canvas.addEventListener('mousemove', (e) => {
+            // For simplicity, we'll use the center of the canvas as the viewer position
+            // In a real gallery, you might want to track actual mouse position
+        });
+        
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>
