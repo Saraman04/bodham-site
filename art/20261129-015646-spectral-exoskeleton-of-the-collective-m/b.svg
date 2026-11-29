@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="phiGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a1a2e" />
+      <stop offset="50%" stop-color="#4a00e0" />
+      <stop offset="100%" stop-color="#f9c846" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <path id="catPath" d="M 0,0 C 5,-10 10,-10 15,0 C 10,5 5,5 0,0 Z" />
+    <path id="antPath" d="M 0,0 L 2,3 L 4,0 L 3,-2 L 1,-2 Z" />
+  </defs>
+  
+  <rect width="100%" height="100%" fill="#0a0a1a" />
+  
+  <!-- Lattice nodes (cats and ants) -->
+  <g id="nodes">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const svgNS = "http://www.w3.org/2000/svg";
+        const nodes = [];
+        const nodeCount = 50;
+        const spacing = 60;
+        
+        for (let i = 0; i < nodeCount; i++) {
+          const x = 100 + (i % 10) * spacing;
+          const y = 100 + Math.floor(i / 10) * spacing;
+          const isCat = i % 2 === 0;
+          
+          const node = document.createElementNS(svgNS, "g");
+          node.setAttribute("transform", `translate(${x}, ${y})`);
+          
+          const shape = document.createElementNS(svgNS, "use");
+          shape.setAttribute("href", isCat ? "#catPath" : "#antPath");
+          shape.setAttribute("fill", isCat ? "#f8f8f8" : "#d4a574");
+          shape.setAttribute("filter", "url(#glow)");
+          shape.setAttribute("opacity", "0.8");
+          node.appendChild(shape);
+          
+          nodes.push({ element: node, x, y, isCat, hue: Math.random() * 360 });
+          document.getElementById("nodes").appendChild(node);
+        }
+        
+        let phi = 0.5;
+        document.addEventListener("mousemove", (e) => {
+          const rect = document.querySelector("svg").getBoundingClientRect();
+          const mouseX = e.clientX - rect.left;
+          const mouseY = e.clientY - rect.top;
+          const centerX = rect.width / 2;
+          const centerY = rect.height / 2;
+          
+          // Calculate pressure (distance from center)
+          const pressure = Math.min(1, Math.sqrt(
+            Math.pow(mouseX - centerX, 2) + 
+            Math.pow(mouseY - centerY, 2)
+          ) / (rect.width / 2));
+          
+          phi = 0.1 + pressure * 0.8;
+          updateExoskeleton();
+        });
+        
+        function updateExoskeleton() {
+          // Update nodes
+          nodes.forEach(node => {
+            const pulse = 0.8 + 0.2 * Math.sin(Date.now() * 0.002 + node.x * 0.01);
+            node.element.querySelector("use").setAttribute(
+              "fill",
+              node.isCat ? `hsl(${node.hue}, 80%, ${70 * pulse}%)` : `hsl(${node.hue}, 70%, ${50 * pulse}%)`
+            );
+          });
+          
+          // Update exoskeleton bands
+          const bands = document.querySelectorAll(".exoskeleton-band");
+          bands.forEach((band, i) => {
+            const offset = 10 + i * 20;
+            const scale = 1 + phi * 0.2 * (i % 2 === 0 ? 1 : -1);
+            band.setAttribute(
+              "transform",
+              `translate(400, 300) scale(${scale}) translate(-400, -300)`
+            );
+            band.setAttribute(
+              "stroke",
+              `hsl(${(i * 60 + Date.now() * 0.05) % 360}, 90%, 60%)`
+            );
+            band.setAttribute("stroke-width", 2 + phi * 3);
+          });
+        }
+        
+        // Initial update
+        updateExoskeleton();
+        setInterval(updateExoskeleton, 50);
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Connection lines -->
+  <g id="connections" stroke="#ffffff" stroke-width="0.5" opacity="0.3">
+    <script type="application/ecmascript">
+      <![CDATA[
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const dist = Math.sqrt(
+              Math.pow(nodes[i].x - nodes[j].x, 2) +
+              Math.pow(nodes[i].y - nodes[j].y, 2)
+            );
+            if (dist < 120) {
+              const line = document.createElementNS(svgNS, "line");
+              line.setAttribute("x1", nodes[i].x);
+              line.setAttribute("y1", nodes[i].y);
+              line.setAttribute("x2", nodes[j].x);
+              line.setAttribute("y2", nodes[j].y);
+              line.setAttribute("stroke-width", 0.3 + (1 - dist / 120) * 0.7);
+              line.setAttribute("opacity", 0.1 + (1 - dist / 120) * 0.4);
+              document.getElementById("connections").appendChild(line);
+            }
+          }
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Exoskeleton bands -->
+  <g id="exoskeleton">
+    <script type="application/ecmascript">
+      <![CDATA[
+        const bandCount = 6;
+        for (let i = 0; i < bandCount; i++) {
+          const band = document.createElementNS(svgNS, "path");
+          band.setAttribute("class", "exoskeleton-band");
+          band.setAttribute("fill", "none");
+          band.setAttribute("stroke", "url(#phiGradient)");
+          band.setAttribute("stroke-width", "2");
+          band.setAttribute("stroke-linecap", "round");
+          
+          // Generate a wave-like path
+          let pathData = "";
+          const segments = 20;
+          const radius = 150 + i * 20;
+          for (let j = 0; j <= segments; j++) {
+            const angle = (j / segments) * Math.PI * 2;
+            const wave = Math.sin(angle * 3 + i) * 15;
+            const x = 400 + Math.cos(angle) * (radius + wave);
+            const y = 300 + Math.sin(angle) * (radius + wave);
+            pathData += `${j === 0 ? "M" : "L"} ${x} ${y}`;
+          }
+          pathData += " Z";
+          band.setAttribute("d", pathData);
+          
+          document.getElementById("exoskeleton").appendChild(band);
+        }
+      ]]>
+    </script>
+  </g>
+  
+  <!-- Phi gradient legend -->
+  <rect x="20" y="20" width="200" height="20" rx="10" fill="url(#phiGradient)" />
+  <text x="20" y="50" fill="#ffffff" font-family="sans-serif" font-size="12">Low Φ (Indigo)</text>
+  <text x="180" y="50" fill="#ffffff" font-family="sans-serif" font-size="12" text-anchor="end">High Φ (Gold)</text>
+  
+  <!-- Title -->
+  <text x="400" y="580" fill="#ffffff" font-family="sans-serif" font-size="16" text-anchor="middle">Spectral Exoskeleton of the Collective Mind</text>
+</svg>
