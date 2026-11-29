@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400">
+  <defs>
+    <radialGradient id="nodeGlowAmber" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#FFD700" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#8B4513" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlowGreen" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#32CD32" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#228B22" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <style type="text/css"><![CDATA[
+      @keyframes ripple {
+        0% { opacity: 0; transform: scale(0.8); }
+        50% { opacity: 0.6; transform: scale(1.2); }
+        100% { opacity: 0; transform: scale(1.5); }
+      }
+      .ripple {
+        animation: ripple 2s ease-out infinite;
+      }
+      .filament {
+        stroke: #FFD700;
+        stroke-opacity: 0.3;
+        stroke-width: 1;
+        stroke-linecap: round;
+      }
+      .filament.pulse {
+        stroke-opacity: 0.6;
+        stroke-width: 1.5;
+        animation: pulse 2s ease-out;
+      }
+      @keyframes pulse {
+        0% { stroke-opacity: 0.3; stroke-width: 1; }
+        50% { stroke-opacity: 0.6; stroke-width: 1.5; }
+        100% { stroke-opacity: 0.3; stroke-width: 1; }
+      }
+    ]]></style>
+  </defs>
+  <rect width="100%" height="100%" fill="#0A0A1A"/>
+  
+  <!-- Nodes and Filaments -->
+  <g id="network">
+    <!-- Nodes -->
+    <circle cx="150" cy="200" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node1"/>
+    <circle cx="300" cy="100" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node2"/>
+    <circle cx="450" cy="300" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node3"/>
+    <circle cx="600" cy="200" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node4"/>
+    <circle cx="250" cy="250" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node5"/>
+    <circle cx="500" cy="150" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node6"/>
+    <circle cx="350" cy="180" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node7"/>
+    <circle cx="400" cy="250" r="8" fill="url(#nodeGlowAmber)" filter="url(#glow)" class="node" id="node8"/>
+    
+    <!-- Filaments -->
+    <line x1="150" y1="200" x2="300" y2="100" class="filament" id="filament1"/>
+    <line x1="300" y1="100" x2="450" y2="300" class="filament" id="filament2"/>
+    <line x1="450" y1="300" x2="600" y2="200" class="filament" id="filament3"/>
+    <line x1="150" y1="200" x2="250" y2="250" class="filament" id="filament4"/>
+    <line x1="250" y1="250" x2="400" y2="250" class="filament" id="filament5"/>
+    <line x1="400" y1="250" x2="600" y2="200" class="filament" id="filament6"/>
+    <line x1="300" y1="100" x2="350" y2="180" class="filament" id="filament7"/>
+    <line x1="350" y1="180" x2="500" y2="150" class="filament" id="filament8"/>
+    <line x1="500" y1="150" x2="600" y2="200" class="filament" id="filament9"/>
+    <line x1="250" y1="250" x2="350" y2="180" class="filament" id="filament10"/>
+  </g>
+  
+  <!-- Animation Script -->
+  <script type="text/javascript"><![CDATA[
+    (function() {
+      const nodes = document.querySelectorAll('.node');
+      const filaments = document.querySelectorAll('.filament');
+      const rippleDuration = 2000;
+      
+      function triggerRipple(startNodeId) {
+        const startNode = document.getElementById(startNodeId);
+        startNode.setAttribute('fill', 'url(#nodeGlowGreen)');
+        
+        // Create ripple effect
+        const ripple = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        ripple.setAttribute('cx', startNode.getAttribute('cx'));
+        ripple.setAttribute('cy', startNode.getAttribute('cy'));
+        ripple.setAttribute('r', '5');
+        ripple.setAttribute('fill', 'none');
+        ripple.setAttribute('stroke', '#32CD32');
+        ripple.setAttribute('stroke-opacity', '0.5');
+        ripple.setAttribute('stroke-width', '2');
+        ripple.classList.add('ripple');
+        document.getElementById('network').appendChild(ripple);
+        
+        // Find connected filaments
+        filaments.forEach(filament => {
+          if (filament.getAttribute('x1') === startNode.getAttribute('cx') && 
+              filament.getAttribute('y1') === startNode.getAttribute('cy') ||
+              filament.getAttribute('x2') === startNode.getAttribute('cx') && 
+              filament.getAttribute('y2') === startNode.getAttribute('cy')) {
+            filament.classList.add('pulse');
+          }
+        });
+        
+        // Find connected nodes
+        const connectedNodes = [];
+        filaments.forEach(filament => {
+          if (filament.getAttribute('x1') === startNode.getAttribute('cx') && 
+              filament.getAttribute('y1') === startNode.getAttribute('cy')) {
+            const connectedNode = Array.from(nodes).find(node => 
+              node.getAttribute('cx') === filament.getAttribute('x2') && 
+              node.getAttribute('cy') === filament.getAttribute('y2'));
+            if (connectedNode) connectedNodes.push(connectedNode);
+          }
+          if (filament.getAttribute('x2') === startNode.getAttribute('cx') && 
+              filament.getAttribute('y2') === startNode.getAttribute('cy')) {
+            const connectedNode = Array.from(nodes).find(node => 
+              node.getAttribute('cx') === filament.getAttribute('x1') && 
+              node.getAttribute('cy') === filament.getAttribute('y1'));
+            if (connectedNode) connectedNodes.push(connectedNode);
+          }
+        });
+        
+        // Propagate to connected nodes
+        setTimeout(() => {
+          connectedNodes.forEach(node => {
+            node.setAttribute('fill', 'url(#nodeGlowGreen)');
+          });
+          
+          // Reset after delay
+          setTimeout(() => {
+            startNode.setAttribute('fill', 'url(#nodeGlowAmber)');
+            connectedNodes.forEach(node => {
+              node.setAttribute('fill', 'url(#nodeGlowAmber)');
+            });
+            filaments.forEach(filament => {
+              filament.classList.remove('pulse');
+            });
+            ripple.remove();
+          }, rippleDuration * 0.5);
+        }, rippleDuration * 0.2);
+      }
+      
+      // Loop through nodes to trigger ripples
+      let currentNodeIndex = 0;
+      setInterval(() => {
+        const nodeIds = ['node1', 'node2', 'node3', 'node4', 'node5', 'node6', 'node7', 'node8'];
+        triggerRipple(nodeIds[currentNodeIndex]);
+        currentNodeIndex = (currentNodeIndex + 1) % nodeIds.length;
+      }, rippleDuration * 1.5);
+    })();
+  ]]></script>
+</svg>

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" style="background:#111; cursor:crosshair;" onload="init(evt)">
+  <defs>
+    <filter id="blurFilter" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2" />
+    </filter>
+  </defs>
+  <script type="application/ecmascript"><![CDATA[
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const width = 800, height = 800;
+    const cols = 40, rows = 40; // 1600 circles
+    const spacingX = width / (cols + 1);
+    const spacingY = height / (rows + 1);
+    const circles = [];
+    const state = [];
+    const baseRadius = 4;
+    const maxRadius = 12;
+
+    function createCircle(x, y) {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", x);
+      c.setAttribute("cy", y);
+      c.setAttribute("r", baseRadius);
+      c.setAttribute("fill", "#ffdd55");
+      c.setAttribute("fill-opacity", "0.2");
+      c.setAttribute("filter", "url(#blurFilter)");
+      return c;
+    }
+
+    function init(evt) {
+      const root = evt.target;
+      // Build grid of circles and initial states
+      for (let i = 0; i < rows; i++) {
+        state[i] = [];
+        for (let j = 0; j < cols; j++) {
+          const x = (j + 1) * spacingX;
+          const y = (i + 1) * spacingY;
+          const circle = createCircle(x, y);
+          root.appendChild(circle);
+          circles.push(circle);
+          state[i][j] = Math.random() * 0.2; // low initial intensity
+        }
+      }
+      // Interaction
+      root.addEventListener('mousemove', onMouseMove);
+      requestAnimationFrame(step);
+    }
+
+    function onMouseMove(e) {
+      const rect = e.target.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const col = Math.round(mx / spacingX) - 1;
+      const row = Math.round(my / spacingY) - 1;
+      if (row >= 0 && row < rows && col >= 0 && col < cols) {
+        // Boost the touched cell and its immediate neighbours
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const r = row + dr, c = col + dc;
+            if (r >= 0 && r < rows && c >= 0 && c < cols) {
+              state[r][c] = Math.min(1, state[r][c] + 0.6);
+            }
+          }
+        }
+      }
+    }
+
+    function step() {
+      // Compute new intensities via a simple neighbor average (emergent approximation)
+      const newState = [];
+      for (let i = 0; i < rows; i++) {
+        newState[i] = [];
+        for (let j = 0; j < cols; j++) {
+          let sum = state[i][j];
+          let count = 1;
+          if (i > 0) { sum += state[i-1][j]; count++; }
+          if (i < rows-1) { sum += state[i+1][j]; count++; }
+          if (j > 0) { sum += state[i][j-1]; count++; }
+          if (j < cols-1) { sum += state[i][j+1]; count++; }
+          // Slight decay to keep the system lively
+          const avg = sum / count * 0.97;
+          newState[i][j] = avg;
+        }
+      }
+      // Apply visual updates
+      let idx = 0;
+      for (let i = 0; i < rows; i++) {
+        for (let j = 0; j < cols; j++) {
+          const intensity = newState[i][j];
+          const circle = circles[idx++];
+          const r = baseRadius + intensity * (maxRadius - baseRadius);
+          const opacity = 0.15 + intensity * 0.85;
+          circle.setAttribute("r", r);
+          circle.setAttribute("fill-opacity", opacity.toFixed(3));
+          // Switch filter based on intensity: sharp when bright, blurred when dim
+          if (intensity > 0.6) {
+            circle.removeAttribute("filter");
+          } else {
+            circle.setAttribute("filter", "url(#blurFilter)");
+          }
+        }
+      }
+      // Swap states
+      for (let i = 0; i < rows; i++) {
+        state[i] = newState[i];
+      }
+      requestAnimationFrame(step);
+    }
+  ]]></script>
+</svg>
