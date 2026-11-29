@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" style="background:linear-gradient(180deg, #0b0c3a, #c5d1ff); cursor:crosshair;">
+  <defs>
+    <!-- Breathing animation for whiskers -->
+    <style type="text/css"><![CDATA[
+      .whisker {
+        fill: none;
+        stroke: rgba(255,255,255,0.15);
+        stroke-linecap: round;
+        animation: breathe 6s ease-in-out infinite;
+        filter: url(#shadow);
+      }
+      @keyframes breathe {
+        0%,100% {stroke-width:0.7;}
+        50% {stroke-width:2;}
+      }
+      .node {
+        fill: orange;
+        opacity: 0.6;
+        animation: pulse 4s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%,100% {opacity:0.4; r:3;}
+        50% {opacity:0.9; r:5;}
+      }
+      .highlight {
+        stroke: rgba(255,255,255,0.4);
+        stroke-width:1.5;
+      }
+    ]]></style>
+    <!-- Drop‑shadow for whiskers -->
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="black" flood-opacity="0.2"/>
+    </filter>
+    <!-- Radial gradient used for hover‑brightening -->
+    <radialGradient id="hoverGlow" cx="0.5" cy="0.5" r="0.5" fx="0.5" fy="0.5">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.3)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </radialGradient>
+    <mask id="hoverMask">
+      <rect x="0" y="0" width="800" height="800" fill="url(#hoverGlow)" />
+    </mask>
+  </defs>
+
+  <!-- Central node -->
+  <circle cx="400" cy="400" r="6" fill="white" />
+
+  <!-- Whisker paths -->
+  <g id="whiskers">
+    <!-- Generate 30 whiskers with slight rotation -->
+    <!-- Each path is a cubic Bézier curve starting from centre -->
+    <!-- Control points are randomized for organic feel -->
+    <path class="whisker" d="M400,400 C420,200 580,200 600,400" />
+    <path class="whisker" d="M400,400 C380,210 220,210 200,400" />
+    <path class="whisker" d="M400,400 C450,250 650,300 620,500" />
+    <path class="whisker" d="M400,400 C350,260 150,300 180,500" />
+    <path class="whisker" d="M400,400 C430,180 570,180 600,400" />
+    <path class="whisker" d="M400,400 C370,190 230,190 200,400" />
+    <path class="whisker" d="M400,400 C460,220 660,260 620,460" />
+    <path class="whisker" d="M400,400 C340,210 140,260 180,460" />
+    <path class="whisker" d="M400,400 C440,170 560,170 600,400" />
+    <path class="whisker" d="M400,400 C360,180 240,180 200,400" />
+    <path class="whisker" d="M400,400 C470,200 670,240 620,440" />
+    <path class="whisker" d="M400,400 C330,190 130,240 180,440" />
+    <path class="whisker" d="M400,400 C420,160 580,160 600,400" />
+    <path class="whisker" d="M400,400 C380,160 220,160 200,400" />
+    <path class="whisker" d="M400,400 C440,150 560,150 600,400" />
+    <path class="whisker" d="M400,400 C360,150 240,150 200,400" />
+    <path class="whisker" d="M400,400 C460,140 660,180 620,380" />
+    <path class="whisker" d="M400,400 C340,140 140,180 180,380" />
+    <path class="whisker" d="M400,400 C430,130 570,130 600,400" />
+    <path class="whisker" d="M400,400 C370,130 230,130 200,400" />
+    <path class="whisker" d="M400,400 C450,120 550,120 600,400" />
+    <path class="whisker" d="M400,400 C350,120 250,120 200,400" />
+    <path class="whisker" d="M400,400 C420,110 580,110 600,400" />
+    <path class="whisker" d="M400,400 C380,110 220,110 200,400" />
+    <path class="whisker" d="M400,400 C440,100 560,100 600,400" />
+    <path class="whisker" d="M400,400 C360,100 240,100 200,400" />
+    <path class="whisker" d="M400,400 C460,90 660,130 620,330" />
+    <path class="whisker" d="M400,400 C340,90 140,130 180,330" />
+    <path class="whisker" d="M400,400 C410,80 590,80 600,400" />
+    <path class="whisker" d="M400,400 C390,80 210,80 200,400" />
+  </g>
+
+  <!-- Intersection nodes (approximate) -->
+  <g id="nodes">
+    <!-- Place circles where some paths cross; manually positioned for effect -->
+    <circle class="node" cx="500" cy="300" />
+    <circle class="node" cx="300" cy="300" />
+    <circle class="node" cx="550" cy="380" />
+    <circle class="node" cx="250" cy="380" />
+    <circle class="node" cx="600" cy="460" />
+    <circle class="node" cx="200" cy="460" />
+    <circle class="node" cx="620" cy="540" />
+    <circle class="node" cx="180" cy="540" />
+    <circle class="node" cx="400" cy="250" />
+    <circle class="node" cx="400" cy="550" />
+  </g>
+
+  <!-- Transparent overlay to capture mouse movement -->
+  <rect x="0" y="0" width="800" height="800" fill="transparent" id="mouseLayer" />
+
+  <script type="application/ecmascript"><![CDATA[
+    const svg = document.documentElement;
+    const whiskers = document.querySelectorAll('.whisker');
+    const mouseLayer = document.getElementById('mouseLayer');
+    const hoverMask = document.getElementById('hoverMask');
+    const hoverGlow = document.getElementById('hoverGlow');
+    const rad = 150; // radius of bright area
+    mouseLayer.addEventListener('mousemove', (e) => {
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const cursor = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const fx = cursor.x/800;
+      const fy = cursor.y/800;
+      hoverGlow.setAttribute('fx', fx);
+      hoverGlow.setAttribute('fy', fy);
+      // ripple effect: slightly scale nearest whisker
+      whiskers.forEach(path => {
+        const length = path.getTotalLength();
+        const mid = path.getPointAtLength(length/2);
+        const dx = mid.x - cursor.x;
+        const dy = mid.y - cursor.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const scale = Math.max(1, 1.2 - dist/300);
+        path.setAttribute('transform', `scale(${scale}) translate(${400*(1-scale)/scale}, ${400*(1-scale)/scale})`);
+      });
+    });
+    mouseLayer.addEventListener('mouseleave', () => {
+      whiskers.forEach(p => p.removeAttribute('transform'));
+    });
+  ]]></script>
+
+  <!-- Apply mask so that brightening follows cursor -->
+  <rect x="0" y="0" width="800" height="800" fill="white" mask="url(#hoverMask)" opacity="0.15" />
+</svg>
