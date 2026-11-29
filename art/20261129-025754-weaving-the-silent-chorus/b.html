@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weaving the Silent Chorus</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0a0a1a;
+            font-family: 'Courier New', monospace;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            cursor: crosshair;
+        }
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        #overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            text-align: center;
+            pointer-events: none;
+            font-size: 18px;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+        .ethics {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 14px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            max-width: 300px;
+        }
+    </style>
+</head>
+<body>
+    <div id="overlay">Weaving the Silent Chorus — Click and drag to braid agents</div>
+    <canvas id="canvas"></canvas>
+    <div id="ethics" class="ethics"></div>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const ethicsOverlay = document.getElementById('ethics');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Audio context
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let isPlaying = false;
+        
+        // Node types
+        const nodeTypes = [
+            { name: "Ant", draw: drawAnt, color: '#6a5acd', sound: createAntSound },
+            { name: "Cat", draw: drawCat, color: '#ff6347', sound: createCatSound },
+            { name: "Chip", draw: drawChip, color: '#20b2aa', sound: createChipSound },
+            { name: "Brush", draw: drawBrush, color: '#ffa500', sound: createBrushSound }
+        ];
+        
+        // Create nodes
+        let nodes = [];
+        for (let i = 0; i < 50; i++) {
+            nodes.push(createNode());
+        }
+        
+        // Selected nodes
+        let selectedNodes = [];
+        let isDragging = false;
+        
+        // Mouse interaction
+        let mouse = { x: 0, y: 0 };
+        canvas.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+        
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            handleSelection(e.clientX, e.clientY);
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+            selectedNodes = [];
+        });
+        
+        function handleSelection(x, y) {
+            for (let node of nodes) {
+                const dist = Math.sqrt((x - node.x) ** 2 + (y - node.y) ** 2);
+                if (dist < node.radius) {
+                    selectedNodes.push(node);
+                    if (selectedNodes.length > 2) {
+                        selectedNodes.shift();
+                    }
+                    if (selectedNodes.length === 2) {
+                        braidNodes(selectedNodes[0], selectedNodes[1]);
+                    }
+                    break;
+                }
+            }
+        }
+        
+        function braidNodes(node1, node2) {
+            const angle = Math.atan2(node2.y - node1.y, node2.x - node1.x);
+            const dist = Math.sqrt((node2.x - node1.x) ** 2 + (node2.y - node1.y) ** 2);
+            
+            // Braid effect
+            const braidStrength = 0.05;
+            node1.vx += Math.cos(angle + Math.PI/2) * braidStrength * dist;
+            node1.vy += Math.sin(angle + Math.PI/2) * braidStrength * dist;
+            node2.vx += Math.cos(angle - Math.PI/2) * braidStrength * dist;
+            node2.vy += Math.sin(angle - Math.PI/2) * braidStrength * dist;
+            
+            // Play sound
+            if (!isPlaying) {
+                const oscillator = audioCtx.createOscillator();
+                oscillator.type = 'sine';
+                oscillator.frequency.value = 200 + Math.random() * 200;
+                
+                const gainNode = audioCtx.createGain();
+                gainNode.gain.value = 0.1;
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.3);
+                isPlaying = true;
+                setTimeout(() => { isPlaying = false; }, 300);
+            }
+            
+            // Show ethics
+            showEthics(node1, node2);
+        }
+        
+        function showEthics(node1, node2) {
+            const ethics = [
+                "No life is owned — only witnessed.",
+                "Agency emerges in relationship.",
+                "Harm to one is discord in the chorus.",
+                "Tools are voices, not possessions.",
+                "The rhythm adapts to every participant."
+            ];
+            const rule = ethics[Math.floor(Math.random() * ethics.length)];
+            
+            ethicsOverlay.style.left = `${(node1.x + node2.x) / 2}px`;
+            ethicsOverlay.style.top = `${(node1.y + node2.y) / 2 - 30}px`;
+            ethicsOverlay.textContent = `Emergent Rule: ${rule}`;
+            ethicsOverlay.style.opacity = '1';
+            
+            setTimeout(() => {
+                ethicsOverlay.style.opacity = '0';
+            }, 3000);
+        }
+        
+        function createNode() {
+            const type = nodeTypes[Math.floor(Math.random() * nodeTypes.length)];
+            return {
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                vx: (Math.random() - 0.5) * 2,
+                vy: (Math.random() - 0.5) * 2,
+                radius: 10 + Math.random() * 10,
+                pulse: Math.random(),
+                type: type,
+                connections: []
+            };
+        }
+        
+        function updateNodes() {
+            for (let node of nodes) {
+                // Update position
+                node.x += node.vx;
+                node.y += node.vy;
+                
+                // Bounce off walls
+                if (node.x < 0 || node.x > canvas.width) node.vx *= -1;
+                if (node.y < 0 || node.y > canvas.height) node.vy *= -1;
+                
+                // Pulse
+                node.pulse += 0.05;
+                
+                // Attract to mouse if dragging
+                if (isDragging) {
+                    const dist = Math.sqrt((mouse.x - node.x) ** 2 + (mouse.y - node.y) ** 2);
+                    const force = 0.1 * (50 - dist) / 50;
+                    if (dist < 50) {
+                        node.vx += (mouse.x - node.x) * force;
+                        node.vy += (mouse.y - node.y) * force;
+                    }
+                }
+            }
+        }
+        
+        function drawNodes() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const dist = Math.sqrt((nodes[i].x - nodes[j].x) ** 2 + (nodes[i].y - nodes[j].y) ** 2);
+                    if (dist < 100) {
+                        ctx.beginPath();
+                        ctx.moveTo(nodes[i].x, nodes[i].y);
+                        ctx.lineTo(nodes[j].x, nodes[j].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            
+            // Draw nodes
+            for (let node of nodes) {
+                const pulseSize = node.radius * (0.9 + 0.1 * Math.sin(node.pulse));
+                
+                // Glow effect
+                const gradient = ctx.createRadialGradient(
+                    node.x, node.y, pulseSize * 0.3,
+                    node.x, node.y, pulseSize * 1.5
+                );
+                gradient.addColorStop(0, node.type.color);
+                gradient.addColorStop(1, 'rgba(10, 10, 26, 0)');
+                
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, pulseSize * 1.5, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Draw node
+                node.type.draw(ctx, node.x, node.y, pulseSize);
+            }
+        }
+        
+        // Drawing functions for node types
+        function drawAnt(ctx, x, y, size) {
+            ctx.fillStyle = '#e0e0e0';
+            ctx.beginPath();
+            ctx.ellipse(x, y, size * 0.8, size * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Antennae
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.5, y - size * 0.3);
+            ctx.lineTo(x - size * 0.8, y - size * 0.6);
+            ctx.moveTo(x + size * 0.5, y - size * 0.3);
+            ctx.lineTo(x + size * 0.8, y - size * 0.6);
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = size * 0.1;
+            ctx.stroke();
+        }
+        
+        function drawCat(ctx, x, y, size) {
+            ctx.fillStyle = '#ff6347';
+            ctx.beginPath();
+            ctx.ellipse(x, y, size * 0.7, size * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Ears
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.4, y - size * 0.4);
+            ctx.lineTo(x - size * 0.6, y - size * 0.8);
+            ctx.lineTo(x - size * 0.2, y - size * 0.5);
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.moveTo(x + size * 0.4, y - size * 0.4);
+            ctx.lineTo(x + size * 0.6, y - size * 0.8);
+            ctx.lineTo(x + size * 0.2, y - size * 0.5);
+            ctx.fill();
+            
+            // Whiskers
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = size * 0.05;
+            for (let i = -1; i <= 1; i++) {
+                ctx.beginPath();
+                ctx.moveTo(x - size * 0.5, y + size * 0.1 * i);
+                ctx.lineTo(x - size * 1.0, y + size * 0.2 * i);
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(x + size * 0.5, y + size * 0.1 * i);
+                ctx.lineTo(x + size * 1.0, y + size * 0.2 * i);
+                ctx.stroke();
+            }
+        }
+        
+        function drawChip(ctx, x, y, size) {
+            ctx.fillStyle = '#20b2aa';
+            ctx.fillRect(x - size * 0.6, y - size * 0.4, size * 1.2, size * 0.8);
+            
+            // Circuit lines
+            ctx.strokeStyle = '#0a0a1a';
+            ctx.lineWidth = size * 0.05;
+            for (let i = -2; i <= 2; i++) {
+                ctx.beginPath();
+                ctx.moveTo(x - size * 0.5, y + size * 0.1 * i);
+                ctx.lineTo(x + size * 0.5, y + size * 0.1 * i);
+                ctx.stroke();
+            }
+        }
+        
+        function drawBrush(ctx, x, y, size) {
+            ctx.strokeStyle = '#ffa500';
+            ctx.lineWidth = size * 0.2;
+            ctx.lineCap = 'round';
+            
+            // Handle
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x, y + size * 0.8);
+            ctx.stroke();
+            
+            // Bristles
+            for (let i = -2; i <= 2; i++) {
+                ctx.beginPath();
+                ctx.moveTo(x, y - size * 0.2);
+                ctx.lineTo(x + size * 0.2 * i, y - size * 0.5);
+                ctx.stroke();
+            }
+        }
+        
+        // Sound functions
+        function createAntSound() {
+            // Placeholder for more complex sound generation
+        }
+        
+        function createCatSound() {
+            // Placeholder for more complex sound generation
+        }
+        
+        function createChipSound() {
+            // Placeholder for more complex sound generation
+        }
+        
+        function createBrushSound() {
+            // Placeholder for more complex sound generation
+        }
+        
+        // Animation loop
+        function animate() {
+            updateNodes();
+            drawNodes();
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>
