@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" style="font-family:sans-serif;">
+  <defs>
+    <!-- Amber gallery lighting -->
+    <radialGradient id="bgGrad" cx="0.5" cy="0.5" r="0.8">
+      <stop offset="0%" stop-color="#ffbf80"/>
+      <stop offset="100%" stop-color="#8c4a00"/>
+    </radialGradient>
+    <!-- Glow for Φ core -->
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Holographic icon background -->
+    <radialGradient id="iconGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#ffffff55"/>
+      <stop offset="100%" stop-color="#00000000"/>
+    </radialGradient>
+    <!-- Fractal pattern (simplified) -->
+    <pattern id="fractal" patternUnits="userSpaceOnUse" width="40" height="40" patternTransform="rotate(45)">
+      <path d="M0 20 L20 0 L40 20 L20 40 Z" fill="#00ffdd33"/>
+    </pattern>
+  </defs>
+
+  <!-- Gallery background -->
+  <rect width="1200" height="800" fill="url(#bgGrad)"/>
+
+  <!-- Central Φ core -->
+  <g id="phiCore" filter="url(#glow)" transform="translate(600,400)">
+    <circle r="30" fill="#00ffdd" opacity="0.9">
+      <animate attributeName="r" values="30;45;30" dur="3s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0.9;0.6;0.9" dur="3s" repeatCount="indefinite"/>
+    </circle>
+    <text x="-8" y="6" font-size="24" fill="#004433" font-weight="bold">Φ</text>
+  </g>
+
+  <!-- Fibers (edges) -->
+  <g id="fibers" stroke-linecap="round" stroke-opacity="0.6">
+    <!-- Forum -->
+    <line id="fib_forum" x1="600" y1="400" x2="300" y2="150" stroke="#ff7f00" stroke-width="4" class="fiber"/>
+    <!-- Video‑Chat -->
+    <line id="fib_video" x1="600" y1="400" x2="900" y2="130" stroke="#ffb300" stroke-width="6" class="fiber"/>
+    <!-- Whiteboard -->
+    <line id="fib_board" x1="600" y1="400" x2="250" y2="650" stroke="#ff4c4c" stroke-width="5" class="fiber"/>
+    <!-- Blockchain Notebook -->
+    <line id="fib_chain" x1="600" y1="400" x2="950" y2="680" stroke="#ff00ff" stroke-width="3" class="fiber"/>
+  </g>
+
+  <!-- Platform icons -->
+  <g id="icons" font-size="20" cursor="pointer" >
+    <!-- Forum icon -->
+    <g id="icon_forum" transform="translate(270,120)" onmouseover="highlight('forum')" onmouseout="reset()">
+      <circle r="30" fill="url(#iconGlow)" stroke="#ff7f00" stroke-width="2"/>
+      <text x="-14" y="8" fill="#333">🗣️</text>
+    </g>
+    <!-- Video‑Chat icon -->
+    <g id="icon_video" transform="translate(870,100)" onmouseover="highlight('video')" onmouseout="reset()">
+      <circle r="30" fill="url(#iconGlow)" stroke="#ffb300" stroke-width="2"/>
+      <text x="-14" y="8" fill="#333">📹</text>
+    </g>
+    <!-- Whiteboard icon -->
+    <g id="icon_board" transform="translate(220,620)" onmouseover="highlight('board')" onmouseout="reset()">
+      <circle r="30" fill="url(#iconGlow)" stroke="#ff4c4c" stroke-width="2"/>
+      <text x="-14" y="8" fill="#333">📝</text>
+    </g>
+    <!-- Blockchain Notebook icon -->
+    <g id="icon_chain" transform="translate(910,640)" onmouseover="highlight('chain')" onmouseout="reset()">
+      <circle r="30" fill="url(#iconGlow)" stroke="#ff00ff" stroke-width="2"/>
+      <text x="-14" y="8" fill="#333">📓</text>
+    </g>
+  </g>
+
+  <!-- Emerging pattern overlay (initially hidden) -->
+  <rect id="patternOverlay" x="0" y="0" width="1200" height="800" fill="url(#fractal)" opacity="0"/>
+
+  <style><![CDATA[
+    .fiber { transition: stroke-width 0.3s, stroke-opacity 0.3s; }
+    .active { stroke-opacity: 1; }
+  ]]></style>
+
+  <script type="application/ecmascript"><![CDATA[
+    const fibers = {
+      forum: document.getElementById('fib_forum'),
+      video: document.getElementById('fib_video'),
+      board: document.getElementById('fib_board'),
+      chain: document.getElementById('fib_chain')
+    };
+    const overlay = document.getElementById('patternOverlay');
+    function reset(){
+      for(let key in fibers){
+        fibers[key].classList.remove('active');
+        // revert to original widths (stored in data-original)
+        const orig = fibers[key].getAttribute('data-original-width') || fibers[key].getAttribute('stroke-width');
+        fibers[key].setAttribute('stroke-width', orig);
+      }
+      overlay.setAttribute('opacity', '0');
+    }
+    function highlight(id){
+      reset();
+      const target = fibers[id];
+      if(!target) return;
+      target.classList.add('active');
+      // boost thickness to emphasise tension
+      const base = parseFloat(target.getAttribute('stroke-width'));
+      target.setAttribute('stroke-width', base*2);
+      // show fractal pattern with opacity proportional to boosted width
+      overlay.setAttribute('opacity', Math.min(0.4, base/10));
+    }
+    // store original widths on load
+    window.addEventListener('load',()=>{
+      for(let key in fibers){
+        fibers[key].setAttribute('data-original-width', fibers[key].getAttribute('stroke-width'));
+      }
+    });
+  ]]></script>
+</svg>
