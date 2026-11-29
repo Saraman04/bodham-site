@@ -1,0 +1,133 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='800' height='600' viewBox='0 0 800 600' style='background:#111'>
+  <defs>
+    <!-- Gradients for tributaries -->
+    <linearGradient id='gradArt' x1='0%' y1='0%' x2='100%' y2='0%'>
+      <stop offset='0%' stop-color='#ff6a6a'/>
+      <stop offset='100%' stop-color='#ffb86c'/>
+    </linearGradient>
+    <linearGradient id='gradCats' x1='0%' y1='0%' x2='100%' y2='0%'>
+      <stop offset='0%' stop-color='#8be9fd'/>
+      <stop offset='100%' stop-color='#50fa7b'/>
+    </linearGradient>
+    <linearGradient id='gradNet' x1='0%' y1='0%' x2='100%' y2='0%'>
+      <stop offset='0%' stop-color='#bd93f9'/>
+      <stop offset='100%' stop-color='#ff79c6'/>
+    </linearGradient>
+    <!-- River gradient -->
+    <radialGradient id='riverGrad' cx='50%' cy='50%' r='50%'>
+      <stop offset='0%' stop-color='rgba(255,255,255,0.8)'/>
+      <stop offset='100%' stop-color='rgba(0,180,255,0.2)'/>
+    </radialGradient>
+    <!-- Glow filter for vortex -->
+    <filter id='glow'>
+      <feGaussianBlur stdDeviation='4' result='coloredBlur'/>
+      <feMerge>
+        <feMergeNode in='coloredBlur'/>
+        <feMergeNode in='SourceGraphic'/>
+      </feMerge>
+    </filter>
+    <!-- Halo on hover -->
+    <filter id='halo'>
+      <feGaussianBlur stdDeviation='10' result='blur'/>
+      <feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.7 0' in='blur' result='colored'/>
+      <feMerge>
+        <feMergeNode in='colored'/>
+        <feMergeNode in='SourceGraphic'/>
+      </feMerge>
+    </filter>
+    <!-- Animation for background lattice -->
+    <style type='text/css'>
+      .lattice line {
+        stroke: rgba(255,255,255,0.05);
+        stroke-width:1;
+        animation: pulse 4s infinite ease-in-out;
+      }
+      @keyframes pulse {
+        0%   {stroke-opacity:0.03;}
+        50%  {stroke-opacity:0.07;}
+        100% {stroke-opacity:0.03;}
+      }
+      .tributary {
+        fill:none;
+        stroke-width:8;
+        stroke-linecap:round;
+        filter:url(#glow);
+        animation: flow 6s linear infinite;
+      }
+      @keyframes flow {
+        0% {stroke-dasharray: 0 200;}
+        100% {stroke-dasharray: 200 0;}
+      }
+      .river {
+        fill:url(#riverGrad);
+        stroke:none;
+        filter:url(#glow);
+        opacity:0.9;
+        animation: shimmer 8s linear infinite;
+      }
+      @keyframes shimmer {
+        0% {stroke-dashoffset:0;}
+        100% {stroke-dashoffset:-200;}
+      }
+      .vortex {
+        fill:none;
+        stroke:rgba(255,255,255,0.6);
+        stroke-width:2;
+        filter:url(#glow);
+        animation: spin 5s linear infinite, pulseV 3s ease-in-out infinite;
+        transform-origin:center;
+      }
+      @keyframes spin { from{transform:rotate(0deg);} to{transform:rotate(360deg);} }
+      @keyframes pulseV { 0%{stroke-width:2; opacity:0.6;} 50%{stroke-width:4; opacity:1;} 100%{stroke-width:2; opacity:0.6;} }
+      .region:hover { filter:url(#halo); cursor:pointer; }
+    </style>
+  </defs>
+
+  <!-- Background lattice -->
+  <g class='lattice'>
+    <!-- generate a grid of faint lines -->
+    <g id='grid'>
+      <line x1='0' y1='0' x2='800' y2='0'/>
+      <line x1='0' y1='100' x2='800' y2='100'/>
+      <line x1='0' y1='200' x2='800' y2='200'/>
+      <line x1='0' y1='300' x2='800' y2='300'/>
+      <line x1='0' y1='400' x2='800' y2='400'/>
+      <line x1='0' y1='500' x2='800' y2='500'/>
+      <line x1='0' y1='600' x2='800' y2='600'/>
+      <line x1='0' y1='0' x2='0' y2='600'/>
+      <line x1='100' y1='0' x2='100' y2='600'/>
+      <line x1='200' y1='0' x2='200' y2='600'/>
+      <line x1='300' y1='0' x2='300' y2='600'/>
+      <line x1='400' y1='0' x2='400' y2='600'/>
+      <line x1='500' y1='0' x2='500' y2='600'/>
+      <line x1='600' y1='0' x2='600' y2='600'/>
+      <line x1='700' y1='0' x2='700' y2='600'/>
+    </g>
+  </g>
+
+  <!-- Tributaries -->
+  <path class='tributary' d='M50,550 C150,500 200,450 250,400' stroke='url(#gradArt)'/>
+  <path class='tributary' d='M150,580 C300,480 350,420 400,380' stroke='url(#gradCats)'/>
+  <path class='tributary' d='M250,600 C500,500 520,440 560,380' stroke='url(#gradNet)'/>
+
+  <!-- Main river -->
+  <path class='river' d='M250,400 C300,380 350,360 400,340 C450,320 500,300 560,300 C620,300 680,320 720,340 C760,360 800,380 800,380 L800,600 L0,600 L0,550 C30,540 60,530 90,520 C120,510 150,500 180,490 C210,480 240,470 250,400 Z'/> 
+
+  <!-- Vortices (representing high Φ) -->
+  <g transform='translate(400,340)'>
+    <circle class='vortex' r='30'/>
+    <circle class='vortex' r='45' opacity='0.5'/>
+  </g>
+  <g transform='translate(620,360)'>
+    <circle class='vortex' r='20'/>
+    <circle class='vortex' r='35' opacity='0.5'/>
+  </g>
+
+  <!-- Interactive regions (transparent) -->
+  <rect class='region' x='200' y='300' width='200' height='150' fill='transparent'/>
+  <rect class='region' x='500' y='260' width='150' height='120' fill='transparent'/>
+
+  <!-- Title -->
+  <text x='400' y='70' font-family='Helvetica, Arial, sans-serif' font-size='48' fill='rgba(255,255,255,0.8)' text-anchor='middle'>Confluence of Φ</text>
+
+</svg>
