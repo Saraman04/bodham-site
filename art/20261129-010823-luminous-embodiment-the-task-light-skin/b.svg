@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <radialGradient id="silhouetteGlow" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <filter id="ripple" x="-50%" y="-50%" width="200%" height="200%">
+      <feTurbulence type="turbulence" baseFrequency="0.02" numOctaves="2" result="turbulence"/>
+      <feDisplacementMap in2="turbulence" in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <g id="filament">
+      <path d="M0,0 Q2,5 0,10 Q-2,5 0,0" fill="url(#filamentGradient)" opacity="0.8"/>
+    </g>
+  </defs>
+
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="#0a0a1a"/>
+
+  <!-- Silhouette -->
+  <path d="M400,200 C350,200 300,250 300,350 C300,450 350,500 400,500 C450,500 500,450 500,350 C500,250 450,200 400,200 Z" fill="url(#silhouetteGlow)" filter="url(#glow)" opacity="0.7">
+    <animate attributeName="opacity" values="0.5;0.7;0.5" dur="4s" repeatCount="indefinite"/>
+  </path>
+
+  <!-- Torus (task-light skin) -->
+  <g id="torus" transform="translate(400,300)">
+    <!-- Base filaments (rest state: indigo) -->
+    <g id="filaments">
+      <!-- Dynamically generated filaments (simplified for SVG) -->
+      <script type="application/ecmascript">
+        <![CDATA[
+          const torus = document.getElementById('torus');
+          const filaments = document.getElementById('filaments');
+          const colors = {
+            rest: { start: '#3a2c8a', end: '#6b5b95' },
+            focus: { start: '#d4a017', end: '#ff8c00' }
+          };
+          const count = 200;
+          const radius = 180;
+          const width = 60;
+
+          for (let i = 0; i < count; i++) {
+            const angle = (i / count) * Math.PI * 2;
+            const x = Math.cos(angle) * radius;
+            const y = Math.sin(angle) * radius;
+            const angle2 = angle + (Math.random() * 0.2 - 0.1);
+            const x2 = Math.cos(angle2) * (radius + width);
+            const y2 = Math.sin(angle2) * (radius + width);
+
+            const gradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+            gradient.setAttribute('id', `filamentGradient${i}`);
+            gradient.setAttribute('x1', '0%');
+            gradient.setAttribute('y1', '0%');
+            gradient.setAttribute('x2', '100%');
+            gradient.setAttribute('y2', '100%');
+            const stop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+            stop1.setAttribute('offset', '0%');
+            stop1.setAttribute('stop-color', colors.rest.start);
+            const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+            stop2.setAttribute('offset', '100%');
+            stop2.setAttribute('stop-color', colors.rest.end);
+            gradient.appendChild(stop1);
+            gradient.appendChild(stop2);
+            document.querySelector('defs').appendChild(gradient);
+
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('transform', `translate(${x}, ${y}) rotate(${angle * 180 / Math.PI})`);
+            g.setAttribute('class', 'filament');
+            g.setAttribute('data-id', i);
+            g.setAttribute('data-state', 'rest');
+
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', `M0,0 Q2,5 0,10 Q-2,5 0,0`);
+            path.setAttribute('fill', `url(#filamentGradient${i})`);
+            path.setAttribute('opacity', '0.8');
+            g.appendChild(path);
+
+            filaments.appendChild(g);
+
+            // Interaction
+            g.addEventListener('mouseover', () => {
+              if (g.getAttribute('data-state') !== 'locked') {
+                g.setAttribute('data-state', 'focus');
+                const newGradient = document.getElementById(`filamentGradient${i}`);
+                newGradient.children[0].setAttribute('stop-color', colors.focus.start);
+                newGradient.children[1].setAttribute('stop-color', colors.focus.end);
+                ripple(i);
+              }
+            });
+
+            g.addEventListener('click', () => {
+              g.setAttribute('data-state', 'locked');
+              g.querySelector('path').setAttribute('opacity', '1');
+              reshapeTorus();
+            });
+          }
+
+          function ripple(startId) {
+            for (let i = 0; i < count; i++) {
+              const g = document.querySelector(`.filament[data-id="${(startId + i) % count}"]`);
+              setTimeout(() => {
+                if (g.getAttribute('data-state') !== 'locked') {
+                  g.setAttribute('data-state', 'focus');
+                  const gradient = document.getElementById(`filamentGradient${(startId + i) % count}`);
+                  gradient.children[0].setAttribute('stop-color', colors.focus.start);
+                  gradient.children[1].setAttribute('stop-color', colors.focus.end);
+                  setTimeout(() => {
+                    if (g.getAttribute('data-state') !== 'locked') {
+                      g.setAttribute('data-state', 'rest');
+                      gradient.children[0].setAttribute('stop-color', colors.rest.start);
+                      gradient.children[1].setAttribute('stop-color', colors.rest.end);
+                    }
+                  }, 500);
+                }
+              }, i * 20);
+            }
+          }
+
+          function reshapeTorus() {
+            const locked = document.querySelectorAll('.filament[data-state="locked"]');
+            if (locked.length > 0) {
+              const newRadius = radius + (locked.length * 0.5);
+              const newWidth = width + (locked.length * 0.3);
+              for (let i = 0; i < count; i++) {
+                const g = document.querySelector(`.filament[data-id="${i}"]`);
+                if (g.getAttribute('data-state') !== 'locked') {
+                  const angle = (i / count) * Math.PI * 2;
+                  const x = Math.cos(angle) * newRadius;
+                  const y = Math.sin(angle) * newRadius;
+                  g.setAttribute('transform', `translate(${x}, ${y}) rotate(${angle * 180 / Math.PI})`);
+                }
+              }
+            }
+          }
+        ]]>
+      </script>
+    </g>
+  </g>
+
+  <!-- Title -->
+  <text x="400" y="580" font-family="'Arial', sans-serif" font-size="14" fill="#e0e0e0" text-anchor="middle" font-style="italic">
+    Luminous Embodiment: The Task-Light Skin
+  </text>
+</svg>
