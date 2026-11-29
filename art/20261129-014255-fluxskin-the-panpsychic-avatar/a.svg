@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="fluxskin" width="600" height="800" viewBox="0 0 600 800" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" style="background:#0b0b1a; cursor:none;">
+  <defs>
+    <!-- Gradient used for the filaments -->
+    <linearGradient id="filGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="hsl(200,80%,60%)" />
+      <stop offset="100%" stop-color="hsl(40,80%,60%)" />
+    </linearGradient>
+    <!-- Small star point animation -->
+    <radialGradient id="starGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#fff" stop-opacity="1" />
+      <stop offset="100%" stop-color="#fff" stop-opacity="0" />
+    </radialGradient>
+    <style type="text/css"><![CDATA[
+      .star {
+        animation: pulse 4s infinite ease-in-out;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.2; transform: scale(0.8); }
+        50% { opacity: 0.8; transform: scale(1.2); }
+      }
+    ]]></style>
+  </defs>
+
+  <!-- Background star field -->
+  <g id="stars">
+    <!-- generate 120 random stars -->
+    <script type="application/ecmascript"><![CDATA[
+      const svgns = "http://www.w3.org/2000/svg";
+      const starGroup = document.getElementById('stars');
+      const w = 600, h = 800;
+      for(let i=0;i<120;i++){
+        const cx = Math.random()*w;
+        const cy = Math.random()*h;
+        const r = Math.random()*1.5+0.5;
+        const star = document.createElementNS(svgns,'circle');
+        star.setAttribute('cx',cx);
+        star.setAttribute('cy',cy);
+        star.setAttribute('r',r);
+        star.setAttribute('fill','url(#starGrad)');
+        star.setAttribute('class','star');
+        starGroup.appendChild(star);
+      }
+    ]]></script>
+  </g>
+
+  <!-- Humanoid silhouette -->
+  <g id="avatar" opacity="0.6" transform="translate(300,400)">
+    <!-- simple head and torso -->
+    <ellipse cx="0" cy="-120" rx="80" ry="100" fill="none" stroke="url(#filGrad)" stroke-width="4" />
+    <rect x="-80" y="-20" width="160" height="240" fill="none" stroke="url(#filGrad)" stroke-width="4" rx="30" />
+    <!-- filaments -->
+    <g id="filaments" stroke="url(#filGrad)" stroke-width="2" fill="none">
+      <script type="application/ecmascript"><![CDATA[
+        const filGroup = document.getElementById('filaments');
+        const num = 40;
+        const len = 180;
+        for(let i=0;i<num;i++){
+          const angle = (i/num)*2*Math.PI;
+          const x2 = Math.cos(angle)*len;
+          const y2 = Math.sin(angle)*len;
+          const line = document.createElementNS(svgns,'line');
+          line.setAttribute('x1',0);
+          line.setAttribute('y1',0);
+          line.setAttribute('x2',x2);
+          line.setAttribute('y2',y2);
+          filGroup.appendChild(line);
+        }
+      ]]></script>
+    </g>
+  </g>
+
+  <!-- Interaction script -->
+  <script type="application/ecmascript"><![CDATA[
+    const svgns = "http://www.w3.org/2000/svg";
+    const svg = document.getElementById('fluxskin');
+    const grad = document.getElementById('filGrad');
+    const stop1 = grad.firstElementChild;
+    const stop2 = grad.lastElementChild;
+    const avatar = document.getElementById('avatar');
+    const filaments = document.getElementById('filaments');
+    const w = svg.viewBox.baseVal.width;
+    const h = svg.viewBox.baseVal.height;
+    let lastMove = Date.now();
+    let idleTimer = null;
+    
+    function setGradient(x,y){
+      const hue1 = Math.round((x/w)*360);
+      const hue2 = Math.round((y/h)*360);
+      stop1.setAttribute('stop-color',`hsl(${hue1},80%,60%)`);
+      stop2.setAttribute('stop-color',`hsl(${hue2},80%,60%)`);
+    }
+    function rotateFilaments(dx,dy){
+      const angle = Math.atan2(dy,dx) * 180/Math.PI;
+      filaments.setAttribute('transform',`rotate(${angle})`);
+    }
+    function settle(){
+      // gently fade to a harmonious blend
+      const dur = 800;
+      const start1 = stop1.getAttribute('stop-color');
+      const start2 = stop2.getAttribute('stop-color');
+      const target1 = 'hsl(180,70%,50%)';
+      const target2 = 'hsl(300,70%,50%)';
+      let start = null;
+      function step(ts){
+        if(!start) start = ts;
+        const t = (ts-start)/dur;
+        if(t>=1){
+          stop1.setAttribute('stop-color',target1);
+          stop2.setAttribute('stop-color',target2);
+          return;
+        }
+        // simple linear interpolation in hue space
+        const interp = (a,b,frac)=> (a + (b-a)*frac);
+        const hueA = parseInt(start1.match(/hsl\((\d+)/)[1]);
+        const hueB = parseInt(start2.match(/hsl\((\d+)/)[1]);
+        const newHue1 = Math.round(interp(hueA,180,t));
+        const newHue2 = Math.round(interp(hueB,300,t));
+        stop1.setAttribute('stop-color',`hsl(${newHue1},80%,60%)`);
+        stop2.setAttribute('stop-color',`hsl(${newHue2},80%,60%)`);
+        requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+    
+    svg.addEventListener('mousemove',e=>{
+      const rect = svg.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      setGradient(x,y);
+      rotateFilaments(e.movementX, e.movementY);
+      lastMove = Date.now();
+      if(idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(settle, 800);
+    });
+    svg.addEventListener('mouseleave',()=>{ idleTimer && clearTimeout(idleTimer); settle(); });
+  ]]></script>
+</svg>
