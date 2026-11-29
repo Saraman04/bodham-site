@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="spiralGlow" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#f4d03f" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#f7dc6f" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <path id="phiSpiral" d="M400,400
+      a1,1 0 1,1 0,-2
+      a2,2 0 1,1 0,-4
+      a3,3 0 1,1 0,-6
+      a5,5 0 1,1 0,-10
+      a8,8 0 1,1 0,-16
+      a13,13 0 1,1 0,-26
+      a21,21 0 1,1 0,-42
+      a34,34 0 1,1 0,-68
+      a55,55 0 1,1 0,-110
+      a89,89 0 1,1 -178,-178" fill="none" stroke="none"/>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="800" height="800" fill="#f8f5f0"/>
+  
+  <!-- Golden Spiral -->
+  <use href="#phiSpiral" stroke="#f1c40f" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <use href="#phiSpiral" stroke="url(#spiralGlow)" stroke-width="8" fill="none" opacity="0.3" filter="url(#glow)"/>
+  
+  <!-- Central Padlock -->
+  <g transform="translate(380, 380)">
+    <rect x="-20" y="-30" width="40" height="40" rx="3" fill="#2c3e50" stroke="#1a252f" stroke-width="2"/>
+    <rect x="-15" y="-35" width="30" height="10" rx="5" fill="#2c3e50" stroke="#1a252f" stroke-width="2"/>
+    <circle cx="0" cy="-5" r="3" fill="#f1c40f"/>
+    <path d="M-10,-30 Q0,-40 10,-30" stroke="#f1c40f" stroke-width="2" fill="none"/>
+  </g>
+  
+  <!-- Ants and Cat Silhouettes -->
+  <g fill="#34495e" opacity="0.6">
+    <!-- Ants -->
+    <path d="M200,250 q5,-3 10,0 q5,3 10,0 l-5,5 q-2,2 -4,2 q-2,0 -4,-2 z" transform="rotate(45 200 250)"/>
+    <path d="M500,300 q5,-3 10,0 q5,3 10,0 l-5,5 q-2,2 -4,2 q-2,0 -4,-2 z" transform="rotate(135 500 300)"/>
+    <path d="M600,150 q5,-3 10,0 q5,3 10,0 l-5,5 q-2,2 -4,2 q-2,0 -4,-2 z" transform="rotate(225 600 150)"/>
+    <!-- Cat -->
+    <path d="M650,550 q-20,-10 -30,0 q-10,10 -10,20 q0,10 10,10 q10,0 30,0 q10,-10 10,-20 q0,-10 -10,-10 q-5,-15 -15,-15 q-10,0 -15,15" transform="rotate(315 650 550)"/>
+  </g>
+  
+  <!-- Handwritten Signature -->
+  <path d="M150,700 q50,-20 100,0 q20,10 40,0 q10,-5 20,-10 q10,-5 20,0 q10,5 20,10" stroke="#f39c12" stroke-width="2" fill="none" stroke-linecap="round"/>
+  
+  <!-- Interactive Glow Effect -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      const spiral = document.querySelector('use[href="#phiSpiral"]');
+      const glowSpiral = document.querySelector('use[href="#phiSpiral"]:nth-of-type(2)');
+      
+      document.addEventListener('mousemove', (e) => {
+        const rect = document.documentElement.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        const y = (e.clientY - rect.top) / rect.height;
+        const centerDist = Math.sqrt(Math.pow(x - 0.5, 2) + Math.pow(y - 0.5, 2));
+        
+        const glowScale = 1 + 0.2 * (1 - centerDist * 2);
+        glowSpiral.style.opacity = 0.3 + 0.4 * (1 - centerDist);
+        glowSpiral.setAttribute('transform', `scale(${glowScale})`);
+      });
+    ]]>
+  </script>
+</svg>
