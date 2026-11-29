@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600">
+  <defs>
+    <!-- Gradient for the void background -->
+    <radialGradient id="voidGradient" cx="50%" cy="50%" r="70%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#0a0a1a" />
+      <stop offset="100%" stop-color="#000000" />
+    </radialGradient>
+
+    <!-- Gradient for the membrane -->
+    <linearGradient id="membraneGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="rgba(100, 200, 255, 0.1)" />
+      <stop offset="100%" stop-color="rgba(50, 150, 255, 0.2)" />
+    </linearGradient>
+
+    <!-- Filter for the rippling effect -->
+    <filter id="rippleFilter" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" result="turbulence"/>
+      <feDisplacementMap in2="turbulence" in="SourceGraphic" scale="10" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <!-- Glow effect for nodes -->
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+
+    <!-- Animation for pulsing nodes -->
+    <animateTransform
+      id="pulse"
+      attributeName="transform"
+      type="scale"
+      values="1; 1.1; 1"
+      dur="3s"
+      repeatCount="indefinite"
+    />
+  </defs>
+
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="url(#voidGradient)" />
+
+  <!-- Membrane (rippling sheet) -->
+  <g id="membrane">
+    <path id="membranePath" d="M100,300 Q200,250 300,300 T500,300 Q600,350 700,300" stroke="url(#membraneGradient)" stroke-width="2" fill="none" filter="url(#rippleFilter)">
+      <animate attributeName="d" dur="8s" repeatCount="indefinite"
+        values="M100,300 Q200,250 300,300 T500,300 Q600,350 700,300;
+                M100,300 Q200,320 300,300 T500,300 Q600,280 700,300;
+                M100,300 Q200,250 300,300 T500,300 Q600,350 700,300" />
+    </path>
+  </g>
+
+  <!-- Luminous nodes (conditioned field points) -->
+  <g id="nodes">
+    <circle cx="200" cy="280" r="8" fill="rgba(150, 255, 255, 0.8)" filter="url(#glow)">
+      <animate attributeName="fill" values="rgba(150, 255, 255, 0.8); rgba(200, 150, 255, 0.8); rgba(150, 255, 255, 0.8)" dur="5s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="scale" values="1; 1.1; 1" dur="3s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="350" cy="320" r="6" fill="rgba(200, 150, 255, 0.7)" filter="url(#glow)">
+      <animate attributeName="fill" values="rgba(200, 150, 255, 0.7); rgba(150, 255, 200, 0.7); rgba(200, 150, 255, 0.7)" dur="7s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="scale" values="1; 1.08; 1" dur="4s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="500" cy="290" r="10" fill="rgba(100, 200, 255, 0.9)" filter="url(#glow)">
+      <animate attributeName="fill" values="rgba(100, 200, 255, 0.9); rgba(255, 200, 100, 0.9); rgba(100, 200, 255, 0.9)" dur="6s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="scale" values="1; 1.15; 1" dur="5s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="600" cy="310" r="7" fill="rgba(255, 180, 200, 0.6)" filter="url(#glow)">
+      <animate attributeName="fill" values="rgba(255, 180, 200, 0.6); rgba(200, 255, 180, 0.6); rgba(255, 180, 200, 0.6)" dur="8s" repeatCount="indefinite" />
+      <animateTransform attributeName="transform" type="scale" values="1; 1.12; 1" dur="3.5s" repeatCount="indefinite" />
+    </circle>
+  </g>
+
+  <!-- Interaction: Mouse/touch ripple effect -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      const svg = document.documentElement;
+      const membrane = document.getElementById('membranePath');
+      const nodes = document.querySelectorAll('#nodes circle');
+
+      // Create a ripple effect on mouse move
+      svg.addEventListener('mousemove', (e) => {
+        const point = svg.createSVGPoint();
+        point.x = e.clientX;
+        point.y = e.clientY;
+        const { x, y } = point.matrixTransform(svg.getScreenCTM().inverse());
+
+        // Animate membrane distortion
+        const currentD = membrane.getAttribute('d');
+        const rippleD = currentD.replace(/Q[^T]*T/, `Q${x},${y-20} ${x+50},${y} T`);
+        membrane.setAttribute('d', rippleD);
+
+        // Animate nodes near the ripple
+        nodes.forEach(node => {
+          const nodeX = parseFloat(node.getAttribute('cx'));
+          const nodeY = parseFloat(node.getAttribute('cy'));
+          const distance = Math.sqrt(Math.pow(nodeX - x, 2) + Math.pow(nodeY - y, 2));
+          if (distance < 150) {
+            node.setAttribute('r', Math.max(3, 10 - distance/20));
+            node.setAttribute('opacity', 0.5 + distance/300);
+            setTimeout(() => {
+              node.setAttribute('r', node.getAttribute('r'));
+              node.setAttribute('opacity', 1);
+            }, 300);
+          }
+        });
+      });
+
+      // Reset membrane when mouse leaves
+      svg.addEventListener('mouseleave', () => {
+        membrane.setAttribute('d', 'M100,300 Q200,250 300,300 T500,300 Q600,350 700,300');
+      });
+    ]]>
+  </script>
+</svg>

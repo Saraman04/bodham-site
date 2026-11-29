@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600" style="background:#111; cursor:crosshair;" onload="init(evt)">
+  <defs>
+    <!-- Water‑like distortion filter -->
+    <filter id="water" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" result="turb">
+        <animate attributeName="baseFrequency" dur="12s" values="0.02;0.04;0.02" repeatCount="indefinite" />
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="20" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+    <!-- Pulse animation for nodes -->
+    <style type="text/css"><![CDATA[
+      .node {
+        animation: hueShift 8s linear infinite, pulse 2s ease-in-out infinite;
+      }
+      @keyframes hueShift {
+        0% { filter: hue-rotate(0deg); }
+        100% { filter: hue-rotate(360deg); }
+      }
+      @keyframes pulse {
+        0%, 100% { r: 3; opacity: 1; }
+        50% { r: 5; opacity: 0.6; }
+      }
+      .wave {
+        fill: none;
+        stroke: #88f;
+        stroke-width: 2;
+        opacity: 0.8;
+        animation: expand 1.2s ease-out forwards;
+      }
+      @keyframes expand {
+        from { r: 0; opacity: 0.8; }
+        to { r: 200; opacity: 0; }
+      }
+    ]]></style>
+  </defs>
+
+  <!-- The semi‑transparent membrane -->
+  <rect x="0" y="0" width="800" height="600" fill="rgba(255,255,255,0.07)" filter="url(#water)" />
+
+  <!-- Luminous nodes representing the conditioned field -->
+  <g id="nodes">
+    <!-- generate 80 random nodes -->
+    <script type="application/ecmascript"><![CDATA[
+      const svg = document.documentElement;
+      const ns = "http://www.w3.org/2000/svg";
+      const nodeCount = 80;
+      const nodesGroup = document.getElementById('nodes');
+      for (let i = 0; i < nodeCount; i++) {
+        const cx = Math.random() * 800;
+        const cy = Math.random() * 600;
+        const circle = document.createElementNS(ns, 'circle');
+        circle.setAttribute('cx', cx);
+        circle.setAttribute('cy', cy);
+        circle.setAttribute('r', 3);
+        circle.setAttribute('fill', '#ffdd88');
+        circle.setAttribute('class', 'node');
+        nodesGroup.appendChild(circle);
+      }
+    ]]></script>
+  </g>
+
+  <!-- Interaction layer -->
+  <script type="application/ecmascript"><![CDATA[
+    function init(evt) {
+      const svg = evt.target;
+      svg.addEventListener('pointerdown', spawnWave);
+    }
+    function spawnWave(evt) {
+      const svg = evt.currentTarget;
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX; pt.y = evt.clientY;
+      const cursorpt = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const wave = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      wave.setAttribute('class', 'wave');
+      wave.setAttribute('cx', cursorpt.x);
+      wave.setAttribute('cy', cursorpt.y);
+      wave.setAttribute('r', 0);
+      svg.appendChild(wave);
+      // Remove after animation ends
+      wave.addEventListener('animationend', () => wave.remove());
+    }
+  ]]></script>
+</svg>
