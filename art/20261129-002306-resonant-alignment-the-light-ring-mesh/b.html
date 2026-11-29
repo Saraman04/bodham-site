@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resonant Alignment: The Light Ring Φ Mesh</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0a0a0a;
+            font-family: 'Courier New', monospace;
+            color: rgba(255, 255, 255, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            text-align: center;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info">Move your cursor to align the rings — harmony grows with synchrony</div>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas to full window size
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // Audio setup
+        let audioCtx;
+        let oscillator;
+        let gainNode;
+        let isPlaying = false;
+        
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            gainNode = audioCtx.createGain();
+            gainNode.gain.value = 0;
+            gainNode.connect(audioCtx.destination);
+        }
+        
+        function playTone(frequency, volume) {
+            if (!audioCtx || isPlaying) return;
+            isPlaying = true;
+            oscillator = audioCtx.createOscillator();
+            oscillator.type = 'sine';
+            oscillator.frequency.value = frequency;
+            gainNode.gain.value = volume * 0.1;
+            oscillator.connect(gainNode);
+            oscillator.start();
+            setTimeout(() => { 
+                oscillator.stop(); 
+                isPlaying = false;
+            }, 50);
+        }
+        
+        // Ring class
+        class Ring {
+            constructor(x, y, z) {
+                this.x = x;
+                this.y = y;
+                this.z = z;
+                this.radius = 30 + Math.random() * 50;
+                this.thickness = 2 + Math.random() * 4;
+                this.phase = Math.random() * Math.PI * 2;
+                this.speed = 0.02 + Math.random() * 0.03;
+                this.targetPhase = this.phase;
+                this.color = `hsl(${Math.random() * 60 + 200}, 80%, 50%)`;
+                this.hue = 200 + Math.random() * 40;
+                this.saturation = 80;
+                this.lightness = 50;
+                this.baseLightness = 50;
+                this.alignment = 0;
+                this.dragFactor = 0;
+            }
+            
+            update(mouseX, mouseY, globalPhi) {
+                // Calculate distance to mouse
+                const dx = this.x - mouseX;
+                const dy = this.y - mouseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                // Magnetic drag effect
+                this.dragFactor = Math.max(0, 1 - distance / 300);
+                this.targetPhase = Math.atan2(dy, dx) + Math.PI / 2;
+                
+                // Phase alignment with target
+                const phaseDiff = (this.targetPhase - this.phase + Math.PI) % (Math.PI * 2) - Math.PI;
+                this.phase += phaseDiff * 0.05 * (0.5 + this.dragFactor);
+                
+                // Global alignment effect
+                this.alignment = this.alignment * 0.95 + (1 - Math.abs(phaseDiff) / Math.PI) * 0.05;
+                
+                // Update color based on alignment and global Phi
+                this.hue = 200 + globalPhi * 60;
+                this.lightness = this.baseLightness + globalPhi * 20 + this.alignment * 10;
+                this.color = `hsl(${this.hue}, ${this.saturation}%, ${this.lightness}%)`;
+                
+                // Pulse effect
+                this.radius += Math.sin(Date.now() * 0.001 + this.phase) * 0.5;
+            }
+            
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.phase);
+                
+                // Draw glow
+                const gradient = ctx.createRadialGradient(0, 0, this.radius - this.thickness, 0, 0, this.radius + 10);
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.7, this.color.replace('%)', '%, 0.5)'));
+                gradient.addColorStop(1, this.color.replace('%)', '%, 0)'));
+                
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = this.thickness;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+        
+        // Create rings
+        const rings = [];
+        const ringCount = 40;
+        
+        for (let i = 0; i < ringCount; i++) {
+            const x = Math.random() * canvas.width;
+            const y = Math.random() * canvas.height;
+            const z = Math.random();
+            rings.push(new Ring(x, y, z));
+        }
+        
+        // Global Phi value (0 to 1)
+        let globalPhi = 0;
+        let targetPhi = 0;
+        
+        // Mouse position
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        
+        // Event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+        });
+        
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        
+        // Animation loop
+        function animate() {
+            // Clear with slight fade for motion blur
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update rings
+            let totalAlignment = 0;
+            rings.forEach(ring => {
+                ring.update(mouseX, mouseY, globalPhi);
+                ring.draw(ctx);
+                totalAlignment += ring.alignment;
+            });
+            
+            // Update global Phi
+            targetPhi = totalAlignment / ringCount;
+            globalPhi = globalPhi * 0.95 + targetPhi * 0.05;
+            
+            // Play tone based on Phi
+            if (audioCtx) {
+                const frequency = 100 + globalPhi * 400;
+                playTone(frequency, globalPhi);
+            }
+            
+            // Update info text
+            const phiPercent = Math.floor(globalPhi * 100);
+            info.textContent = `Move your cursor to align the rings — harmony: ${phiPercent}%Φ`;
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Initialize and start
+        initAudio();
+        animate();
+    </script>
+</body>
+</html>
