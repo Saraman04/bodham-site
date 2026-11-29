@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600">
+  <defs>
+    <!-- Gradient for entropy flow -->
+    <linearGradient id="entropyGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#001122" />
+      <stop offset="50%" stop-color="#003366" />
+      <stop offset="100%" stop-color="#0055aa" />
+    </linearGradient>
+    
+    <!-- Turbulence filter for ripples -->
+    <filter id="ripple" x="-50%" y="-50%" width="200%" height="200%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="15" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    
+    <!-- Glow effect for glyphs -->
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    
+    <!-- Particle system -->
+    <g id="particle">
+      <circle cx="0" cy="0" r="1.5" fill="rgba(255,255,255,0.7)" filter="url(#glow)">
+        <animate attributeName="opacity" values="0;1;0" dur="3s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+    
+    <!-- Hidden glyphs -->
+    <symbol id="glyph" viewBox="0 0 20 20">
+      <path d="M10 2 Q12 8 10 18 Q8 8 10 2" fill="none" stroke="white" stroke-width="0.5" opacity="0.8"/>
+      <path d="M5 10 Q10 12 15 10 Q10 8 5 10" fill="none" stroke="white" stroke-width="0.5" opacity="0.8"/>
+    </symbol>
+  </defs>
+  
+  <!-- Background entropy flow -->
+  <rect width="100%" height="100%" fill="url(#entropyGradient)">
+    <animate attributeName="fill" values="url(#entropyGradient);url(#entropyGradient)" dur="8s" repeatCount="indefinite"/>
+  </rect>
+  
+  <!-- Organic dam shapes (semi-transparent) -->
+  <g id="dams">
+    <!-- Hand silhouette -->
+    <path d="M200 300 C180 250, 160 280, 150 300 C140 320, 150 350, 180 360 C210 370, 230 350, 240 320 C250 290, 230 270, 200 300 Z" 
+          fill="rgba(200,200,255,0.2)" stroke="rgba(255,255,255,0.3)" stroke-width="1" filter="url(#ripple)">
+      <animate attributeName="opacity" values="0.2;0.4;0.2" dur="5s" repeatCount="indefinite"/>
+    </path>
+    
+    <!-- Abstract limb -->
+    <path d="M400 200 C420 180, 450 200, 460 220 C470 240, 450 260, 430 250 C410 240, 400 220, 400 200 Z" 
+          fill="rgba(200,200,255,0.2)" stroke="rgba(255,255,255,0.3)" stroke-width="1" filter="url(#ripple)">
+      <animate attributeName="opacity" values="0.1;0.3;0.1" dur="7s" repeatCount="indefinite"/>
+    </path>
+    
+    <!-- Abstract silhouette -->
+    <path d="M600 400 C580 350, 550 400, 540 450 C530 500, 560 480, 590 450 C620 420, 610 380, 600 400 Z" 
+          fill="rgba(200,200,255,0.3)" stroke="rgba(255,255,255,0.4)" stroke-width="1" filter="url(#ripple)"/>
+  </g>
+  
+  <!-- Particle system (animated) -->
+  <g id="particles">
+    <!-- Particles will be generated via JavaScript -->
+  </g>
+  
+  <!-- Hidden glyphs (initially invisible) -->
+  <g id="glyphs">
+    <!-- Glyphs will appear on hover -->
+  </g>
+  
+  <!-- Interaction script -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      const svg = document.querySelector('svg');
+      const dams = document.getElementById('dams');
+      const particles = document.getElementById('particles');
+      const glyphs = document.getElementById('glyphs');
+      
+      // Create particles
+      function createParticles() {
+        for (let i = 0; i < 100; i++) {
+          const particle = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          particle.setAttributeNS(null, 'xlink:href', '#particle');
+          particle.setAttributeNS(null, 'x', Math.random() * 800);
+          particle.setAttributeNS(null, 'y', Math.random() * 600);
+          particle.setAttributeNS(null, 'opacity', '0');
+          
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.5 + Math.random() * 1.5;
+          
+          particle.setAttributeNS(null, 'data-vx', Math.cos(angle) * speed);
+          particle.setAttributeNS(null, 'data-vy', Math.sin(angle) * speed);
+          
+          particles.appendChild(particle);
+        }
+      }
+      
+      // Animate particles
+      function animateParticles() {
+        const particlesList = particles.querySelectorAll('use');
+        particlesList.forEach(particle => {
+          let x = parseFloat(particle.getAttribute('x'));
+          let y = parseFloat(particle.getAttribute('y'));
+          let vx = parseFloat(particle.getAttribute('data-vx'));
+          let vy = parseFloat(particle.getAttribute('data-vy'));
+          
+          // Apply flow direction (slight downward-right tendency)
+          vx = vx * 0.98 + 0.2;
+          vy = vy * 0.98 + 0.1;
+          
+          x += vx;
+          y += vy;
+          
+          // Boundary conditions
+          if (x < 0 || x > 800 || y < 0 || y > 600) {
+            x = Math.random() * 800;
+            y = Math.random() * 600;
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 0.5 + Math.random() * 1.5;
+            vx = Math.cos(angle) * speed;
+            vy = Math.sin(angle) * speed;
+          }
+          
+          particle.setAttribute('x', x);
+          particle.setAttribute('y', y);
+          particle.setAttribute('data-vx', vx);
+          particle.setAttribute('data-vy', vy);
+        });
+        
+        requestAnimationFrame(animateParticles);
+      }
+      
+      // Interaction: hover over dams
+      dams.addEventListener('mousemove', (e) => {
+        const rect = svg.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        // Apply ripple effect
+        dams.querySelectorAll('path').forEach(path => {
+          const filter = path.getAttribute('filter');
+          if (!filter.includes('url(#ripple)')) {
+            path.setAttribute('filter', 'url(#ripple)');
+            setTimeout(() => {
+              path.setAttribute('filter', 'none');
+            }, 1000);
+          }
+        });
+        
+        // Create glyph
+        const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        glyph.setAttributeNS(null, 'xlink:href', '#glyph');
+        glyph.setAttributeNS(null, 'x', x - 10);
+        glyph.setAttributeNS(null, 'y', y - 10);
+        glyph.setAttributeNS(null, 'opacity', '0');
+        glyphs.appendChild(glyph);
+        
+        // Animate glyph appearance
+        let opacity = 0;
+        const fadeIn = setInterval(() => {
+          opacity += 0.05;
+          glyph.setAttribute('opacity', opacity);
+          if (opacity >= 0.8) {
+            clearInterval(fadeIn);
+            setTimeout(() => {
+              const fadeOut = setInterval(() => {
+                opacity -= 0.02;
+                glyph.setAttribute('opacity', opacity);
+                if (opacity <= 0) {
+                  clearInterval(fadeOut);
+                  glyphs.removeChild(glyph);
+                }
+              }, 50);
+            }, 1000);
+          }
+        }, 50);
+        
+        // Disturb particles
+        const particlesList = particles.querySelectorAll('use');
+        particlesList.forEach(particle => {
+          const px = parseFloat(particle.getAttribute('x'));
+          const py = parseFloat(particle.getAttribute('y'));
+          const dx = px - x;
+          const dy = py - y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          
+          if (distance < 100) {
+            const angle = Math.atan2(dy, dx);
+            const force = (100 - distance) / 200;
+            let vx = parseFloat(particle.getAttribute('data-vx'));
+            let vy = parseFloat(particle.getAttribute('data-vy'));
+            
+            vx += Math.cos(angle + Math.PI) * force;
+            vy += Math.sin(angle + Math.PI) * force;
+            
+            particle.setAttribute('data-vx', vx);
+            particle.setAttribute('data-vy', vy);
+          }
+        });
+      });
+      
+      // Initialize
+      createParticles();
+      animateParticles();
+    ]]>
+  </script>
+</svg>

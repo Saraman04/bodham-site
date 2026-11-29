@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="800" height="600" viewBox="0 0 800 600"
+     style="background:black; overflow:hidden;">
+  <defs>
+    <linearGradient id="entropyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0a0f33"/>
+      <stop offset="50%" stop-color="#1a2b6c"/>
+      <stop offset="100%" stop-color="#2c4c9c"/>
+    </linearGradient>
+    <filter id="vortex">
+      <feTurbulence type="turbulence" baseFrequency="0.02" numOctaves="3" result="turb"/>
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="30"/>
+    </filter>
+    <style type="text/css"><![CDATA[
+      .particle{
+        fill:#ffdd55;
+        r:2;
+      }
+      .dam{
+        fill:#ffffff33;
+        stroke:#fff;
+        stroke-width:2;
+        cursor:pointer;
+      }
+      .dam:hover{
+        filter:url(#vortex);
+      }
+      .glyph{
+        fill:#ff88aa;
+        font-family:sans-serif;
+        font-size:24px;
+        opacity:0;
+        pointer-events:none;
+      }
+      .glyph.show{
+        animation: fade 1s forwards;
+      }
+      @keyframes fade{
+        0%{opacity:0;}
+        50%{opacity:1;}
+        100%{opacity:0;}
+      }
+    ]]></style>
+  </defs>
+
+  <rect width="800" height="600" fill="url(#entropyGrad)">
+    <animate attributeName="y" from="0" to="600" dur="10s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Dams (hand‑like shapes) -->
+  <g class="dam" id="dam1">
+    <path d="M200,300 c0,-40 40,-40 40,0 c0,30 -40,30 -40,0 z"/>
+    <text class="glyph" x="210" y="260">?</text>
+  </g>
+  <g class="dam" id="dam2">
+    <path d="M400,350 c0,-45 45,-45 45,0 c0,35 -45,35 -45,0 z"/>
+    <text class="glyph" x="410" y="310">Δ</text>
+  </g>
+  <g class="dam" id="dam3">
+    <path d="M600,280 c0,-35 35,-35 35,0 c0,25 -35,25 -35,0 z"/>
+    <text class="glyph" x="610" y="240">Ω</text>
+  </g>
+
+  <!-- Particles -->
+  <g id="particles">
+  </g>
+
+  <script type="application/ecmascript"><![CDATA[
+    const svgns = "http://www.w3.org/2000/svg";
+    const svg = document.documentElement;
+    const particlesGroup = document.getElementById('particles');
+    const num = 80;
+    const particles = [];
+
+    for(let i=0;i<num;i++){
+      const c = document.createElementNS(svgns,'circle');
+      c.setAttribute('class','particle');
+      reset(c);
+      particlesGroup.appendChild(c);
+      particles.push(c);
+    }
+
+    function reset(c){
+      const x = Math.random()*800;
+      const y = Math.random()*600;
+      c.setAttribute('cx',x);
+      c.setAttribute('cy',y);
+      c.dataset.vy = (0.5+Math.random()*0.5).toString();
+    }
+
+    let mouse = {x:400,y:300};
+
+    svg.addEventListener('mousemove',e=>{
+      const rect = svg.getBoundingClientRect();
+      mouse.x = e.clientX - rect.left;
+      mouse.y = e.clientY - rect.top;
+    });
+
+    function step(){
+      particles.forEach(c=>{
+        let cx = parseFloat(c.getAttribute('cx'));
+        let cy = parseFloat(c.getAttribute('cy'));
+        let vy = parseFloat(c.dataset.vy);
+        // basic flow downwards
+        cy += vy;
+        // ripple near mouse
+        const dx = cx - mouse.x;
+        const dy = cy - mouse.y;
+        const d = Math.sqrt(dx*dx+dy*dy);
+        if(d<80){
+          cx += Math.sin(Date.now()/100) * (80-d)/80;
+        }
+        if(cy>600){ reset(c); return; }
+        c.setAttribute('cx',cx);
+        c.setAttribute('cy',cy);
+      });
+      requestAnimationFrame(step);
+    }
+    step();
+
+    // glyph reveal on dam hover
+    const dams = document.querySelectorAll('.dam');
+    dams.forEach(dam=>{
+      dam.addEventListener('mouseenter',()=> {
+        const txt = dam.querySelector('.glyph');
+        txt.classList.add('show');
+      });
+      dam.addEventListener('mouseleave',()=> {
+        const txt = dam.querySelector('.glyph');
+        txt.classList.remove('show');
+      });
+    });
+  ]]></script>
+</svg>
