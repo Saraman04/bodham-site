@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="800" height="600" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <!-- Gradient for money flow (gold) -->
+    <linearGradient id="moneyGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD700" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#FFA500" stop-opacity="0.6"/>
+    </linearGradient>
+    
+    <!-- Gradient for data flow (blue) -->
+    <linearGradient id="dataGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4682B4" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#00BFFF" stop-opacity="0.6"/>
+    </linearGradient>
+    
+    <!-- Pulse animation for integrated information -->
+    <radialGradient id="pulseGradient" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFD700" stop-opacity="0"/>
+    </radialGradient>
+    
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    
+    <!-- Tunnel mask for anthill -->
+    <mask id="tunnelMask">
+      <rect width="800" height="600" fill="white"/>
+      <!-- Random tunnel paths -->
+      <path d="M50,100 Q150,50 250,100 T450,150 T650,100" stroke="black" stroke-width="80" fill="none" stroke-linecap="round"/>
+      <path d="M100,200 Q200,150 300,200 T500,250 T700,200" stroke="black" stroke-width="60" fill="none" stroke-linecap="round"/>
+      <path d="M150,300 Q250,250 350,300 T550,350 T750,300" stroke="black" stroke-width="40" fill="none" stroke-linecap="round"/>
+      <path d="M200,400 Q300,350 400,400 T600,450" stroke="black" stroke-width="30" fill="none" stroke-linecap="round"/>
+    </mask>
+    
+    <!-- Clip path for anthill structure -->
+    <clipPath id="anthillClip">
+      <path d="M0,600 Q100,400 200,500 T400,450 T600,500 T800,400 L800,600 Z"/>
+    </clipPath>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="800" height="600" fill="#F5F5DC" clip-path="url(#anthillClip)"/>
+  
+  <!-- Anthill texture -->
+  <rect width="800" height="600" fill="url(#anthillPattern)" clip-path="url(#anthillClip)" opacity="0.3"/>
+  <pattern id="anthillPattern" patternUnits="userSpaceOnUse" width="20" height="20">
+    <circle cx="10" cy="10" r="1" fill="#D2B48C" opacity="0.5"/>
+  </pattern>
+  
+  <!-- Tunnel structure (masked) -->
+  <g mask="url(#tunnelMask)">
+    <rect width="800" height="600" fill="#8B4513" opacity="0.7"/>
+  </g>
+  
+  <!-- Data flows (blue) -->
+  <path d="M50,150 Q150,100 250,150 T450,200 T650,150" stroke="url(#dataGradient)" stroke-width="8" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+  <path d="M100,250 Q200,200 300,250 T500,300 T700,250" stroke="url(#dataGradient)" stroke-width="6" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+  
+  <!-- Money flows (gold) -->
+  <path d="M150,350 Q250,300 350,350 T550,400 T750,350" stroke="url(#moneyGradient)" stroke-width="6" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+  <path d="M200,450 Q300,400 400,450 T600,500" stroke="url(#moneyGradient)" stroke-width="4" fill="none" stroke-linecap="round" filter="url(#glow)"/>
+  
+  <!-- Integrated information pulse (center) -->
+  <circle cx="400" cy="300" r="40" fill="url(#pulseGradient)" filter="url(#glow)">
+    <animate attributeName="r" values="40;50;40" dur="3s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.9;1;0.9" dur="3s" repeatCount="indefinite"/>
+  </circle>
+  
+  <!-- Minimum Information Partition (sweeping line) -->
+  <line id="mipLine" x1="100" y1="100" x2="700" y2="500" stroke="#333333" stroke-width="2" stroke-dasharray="5,5">
+    <animateTransform attributeName="transform" type="translate" values="0,0; 0,200; 0,0" dur="8s" repeatCount="indefinite"/>
+  </line>
+  
+  <!-- Privacy opt-out doors -->
+  <rect x="80" y="280" width="15" height="20" fill="#555555" rx="2" ry="2" class="opt-out-door"/>
+  <rect x="700" y="350" width="15" height="20" fill="#555555" rx="2" ry="2" class="opt-out-door"/>
+  
+  <!-- Hidden cavities (initially invisible) -->
+  <circle cx="95" cy="290" r="15" fill="#000000" opacity="0" class="opt-out-cavity"/>
+  <circle cx="715" cy="360" r="15" fill="#000000" opacity="0" class="opt-out-cavity"/>
+  
+  <!-- Interactive script -->
+  <script type="text/ecmascript"><![CDATA[
+    (function() {
+      const doors = document.querySelectorAll('.opt-out-door');
+      const cavities = document.querySelectorAll('.opt-out-cavity');
+      
+      doors.forEach((door, index) => {
+        door.addEventListener('click', () => {
+          const cavity = cavities[index];
+          const isVisible = cavity.getAttribute('opacity') === '0.7';
+          cavity.setAttribute('opacity', isVisible ? '0' : '0.7');
+          
+          // Dim nearby flows when cavity is open
+          const flows = document.querySelectorAll('path');
+          flows.forEach(flow => {
+            const distance = Math.sqrt(
+              Math.pow(flow.getBBox().x - (index === 0 ? 95 : 715), 2) +
+              Math.pow(flow.getBBox().y - (index === 0 ? 290 : 360), 2)
+            );
+            if (distance < 150) {
+              flow.setAttribute('opacity', isVisible ? '1' : '0.3');
+            }
+          });
+        });
+      });
+    })();
+  ]]></script>
+  
+  <!-- Title -->
+  <text x="400" y="50" font-family="Arial" font-size="24" font-weight="bold" text-anchor="middle" fill="#333333">
+    Pheromone Finance
+  </text>
+  <text x="400" y="80" font-family="Arial" font-size="16" text-anchor="middle" fill="#555555">
+    Seeing Collective Consciousness in Money and Data
+  </text>
+</svg>
