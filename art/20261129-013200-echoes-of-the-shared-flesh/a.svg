@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="800" height="600"
+     viewBox="0 0 800 600"
+     style="background:#111; cursor:crosshair;"
+     id="svgRoot">
+  <defs>
+    <!-- Gradient for the lattice lines -->
+    <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6a00"/>
+      <stop offset="50%" stop-color="#ff00ff"/>
+      <stop offset="100%" stop-color="#00ffff"/>
+    </linearGradient>
+    <!-- Radial gradient for golden particles -->
+    <radialGradient id="goldGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffd700"/>
+      <stop offset="100%" stop-color="#ffb000" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Simple cat silhouette path -->
+    <path id="catGlyph" d="M10,20 Q12,5 20,5 Q28,5 30,20 Q32,35 20,40 Q8,35 10,20 Z" fill="#fff" fill-opacity="0.8"/>
+    <!-- Ant trail (a polyline) -->
+    <polyline id="antGlyph" points="0,0 5,3 10,0 15,4 20,0" stroke="#fff" stroke-width="1" fill="none"/>
+    <!-- Prosthetic limb (simple rectangle with joint) -->
+    <g id="prostheticGlyph">
+      <rect x="0" y="0" width="12" height="30" fill="#fff" fill-opacity="0.7"/>
+      <circle cx="6" cy="30" r="4" fill="#fff" fill-opacity="0.7"/>
+    </g>
+  </defs>
+
+  <!-- Lattice -->
+  <g id="lattice" stroke="url(#lineGrad)" stroke-width="2" stroke-opacity="0.3">
+    <!-- generate a 10×8 grid -->
+    <script type="application/ecmascript"><![CDATA[
+      const svg = document.getElementById('svgRoot');
+      const cols = 10, rows = 8;
+      const spacingX = 800/(cols-1);
+      const spacingY = 600/(rows-1);
+      const nodes = [];
+      for(let i=0;i<cols;i++){
+        for(let j=0;j<rows;j++){
+          const x = i*spacingX;
+          const y = j*spacingY;
+          // store node reference for later illumination
+          nodes.push({x,y});
+          // draw node circle
+          const circ = document.createElementNS(svg.namespaceURI,'circle');
+          circ.setAttribute('cx',x);
+          circ.setAttribute('cy',y);
+          circ.setAttribute('r',6);
+          circ.setAttribute('fill','#fff');
+          circ.setAttribute('fill-opacity','0.05');
+          circ.setAttribute('class','node');
+          svg.appendChild(circ);
+        }
+      }
+      // draw edges (right + down)
+      for(let i=0;i<cols;i++){
+        for(let j=0;j<rows;j++){
+          const x = i*spacingX;
+          const y = j*spacingY;
+          if(i<cols-1){
+            const line = document.createElementNS(svg.namespaceURI,'line');
+            line.setAttribute('x1',x);
+            line.setAttribute('y1',y);
+            line.setAttribute('x2',x+spacingX);
+            line.setAttribute('y2',y);
+            svg.getElementById('lattice').appendChild(line);
+          }
+          if(j<rows-1){
+            const line = document.createElementNS(svg.namespaceURI,'line');
+            line.setAttribute('x1',x);
+            line.setAttribute('y1',y);
+            line.setAttribute('x2',x);
+            line.setAttribute('y2',y+spacingY);
+            svg.getElementById('lattice').appendChild(line);
+          }
+        }
+      }
+      // attach glyphs at a few selected nodes (randomish)
+      const glyphPositions = [
+        {i:2,j:1,glyph:'catGlyph'},
+        {i:7,j:2,glyph:'antGlyph'},
+        {i:4,j:5,glyph:'prostheticGlyph'},
+        {i:1,j:6,glyph:'catGlyph'},
+        {i:8,j:4,glyph:'antGlyph'}
+      ];
+      glyphPositions.forEach(pos=>{
+        const gx = pos.i*spacingX;
+        const gy = pos.j*spacingY;
+        const use = document.createElementNS(svg.namespaceURI,'use');
+        use.setAttributeNS('http://www.w3.org/1999/xlink','href','#'+pos.glyph);
+        use.setAttribute('x',gx-10);
+        use.setAttribute('y',gy-20);
+        use.setAttribute('transform','scale(1.5)');
+        svg.appendChild(use);
+      });
+      // store nodes globally for cursor interaction
+      window._latticeNodes = nodes;
+    ]]></script>
+  </g>
+
+  <!-- Group for dynamic particles -->
+  <g id="particles" pointer-events="none"></g>
+
+  <script type="application/ecmascript"><![CDATA[
+    const svg = document.getElementById('svgRoot');
+    const particles = document.getElementById('particles');
+    const maxDist = 100; // illumination radius
+
+    svg.addEventListener('mousemove', (e)=>{
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const cursor = pt.matrixTransform(svg.getScreenCTM().inverse());
+      // create a golden particle that expands and fades
+      const p = document.createElementNS(svg.namespaceURI,'circle');
+      p.setAttribute('cx',cursor.x);
+      p.setAttribute('cy',cursor.y);
+      p.setAttribute('r',4);
+      p.setAttribute('fill','url(#goldGrad)');
+      p.setAttribute('fill-opacity','0.8');
+      particles.appendChild(p);
+      // animate radius and opacity via SMIL
+      const animR = document.createElementNS(svg.namespaceURI,'animate');
+      animR.setAttribute('attributeName','r');
+      animR.setAttribute('from','4'); animR.setAttribute('to','30');
+      animR.setAttribute('dur','0.8s');
+      animR.setAttribute('fill','freeze');
+      p.appendChild(animR);
+      const animO = document.createElementNS(svg.namespaceURI,'animate');
+      animO.setAttribute('attributeName','fill-opacity');
+      animO.setAttribute('from','0.8'); animO.setAttribute('to','0');
+      animO.setAttribute('dur','0.8s');
+      animO.setAttribute('fill','freeze');
+      p.appendChild(animO);
+      // remove after animation
+      setTimeout(()=>{ particles.removeChild(p); }, 850);
+
+      // illuminate nearby nodes
+      const nodes = document.querySelectorAll('circle.node');
+      nodes.forEach(node=>{
+        const nx = parseFloat(node.getAttribute('cx'));
+        const ny = parseFloat(node.getAttribute('cy'));
+        const dx = nx-cursor.x, dy = ny-cursor.y;
+        const d = Math.sqrt(dx*dx+dy*dy);
+        if(d < maxDist){
+          // create a brief color pulse using animate
+          const pulse = document.createElementNS(svg.namespaceURI,'animate');
+          pulse.setAttribute('attributeName','fill-opacity');
+          pulse.setAttribute('from','0.05'); pulse.setAttribute('to','0.4');
+          pulse.setAttribute('dur','0.3s');
+          pulse.setAttribute('fill','freeze');
+          node.appendChild(pulse);
+          // restore after short delay
+          setTimeout(()=>{
+            const fade = document.createElementNS(svg.namespaceURI,'animate');
+            fade.setAttribute('attributeName','fill-opacity');
+            fade.setAttribute('from','0.4'); fade.setAttribute('to','0.05');
+            fade.setAttribute('dur','0.5s');
+            fade.setAttribute('fill','freeze');
+            node.appendChild(fade);
+            setTimeout(()=>{ node.removeChild(fade); }, 520);
+            node.removeChild(pulse);
+          }, 300);
+        }
+      });
+    });
+  ]]></script>
+</svg>
