@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+<meta charset=\"UTF-8\">
+<title>Echoes of the Unsaid</title>
+<style>
+body{margin:0;overflow:hidden;background:#2a1f3d;font-family:sans-serif;color:#fff;}
+#ui{position:absolute;top:10px;left:10px;z-index:10;}
+button{padding:8px 12px;background:#7a5c9e;border:none;color:#fff;border-radius:4px;cursor:pointer;}
+</style>
+</head>
+<body>
+<div id=\"ui\"><button id=\"toggle\">Toggle Paradox</button></div>
+<canvas id=\"c\"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const N=8;
+const radius=200;
+const center={x:canvas.width/2,y:canvas.height/2};
+let phases=new Array(N).fill(0);
+let frequencies=new Array(N).fill(0.02);
+let coupling=0.05;
+let paradox=false;
+
+document.getElementById('toggle').onclick=()=>{paradox=!paradox; coupling=paradox?0.005:0.05;};
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    center.x=canvas.width/2;center.y=canvas.height/2;
+    const dPhases=new Array(N).fill(0);
+    for(let i=0;i<N;i++){
+        let sum=0;
+        for(let j=0;j<N;j++){
+            sum+=Math.sin(phases[j]-phases[i]);
+        }
+        dPhases[i]=frequencies[i]+(coupling/N)*sum;
+    }
+    for(let i=0;i<N;i++) phases[i]+=dPhases[i];
+    const points=[];
+    for(let i=0;i<N;i++){
+        const angle=(i/N)*2*Math.PI;
+        const x=center.x+radius*Math.cos(angle);
+        const y=center.y+radius*Math.sin(angle);
+        points.push({x,y,phase:phases[i]});
+    }
+    const bgLerp=paradox?0.2:0.8;
+    const warm=`rgb(${Math.floor(30+bgLerp*200)},${Math.floor(20+bgLerp*150)},${Math.floor(40)})`;
+    const cool=`rgb(${Math.floor(10+bgLerp*50)},${Math.floor(20+bgLerp*80)},${Math.floor(80+bgLerp*100)})`;
+    ctx.fillStyle=paradox?cool:warm;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.lineWidth=3;
+    ctx.strokeStyle=paradox?'rgba(100,150,255,0.6)':'rgba(255,200,150,0.8)';
+    ctx.beginPath();
+    for(let i=0;i<N;i++){
+        const p=points[i];
+        const next=points[(i+1)%N];
+        const offset=paradox? (Math.random()-0.5)*15 : 0;
+        if(i===0) ctx.moveTo(p.x+offset,p.y+offset);
+        ctx.lineTo(next.x+offset,next.y+offset);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    points.forEach(p=>{
+        const halo=10+8*Math.abs(Math.sin(p.phase*2));
+        const color=paradox?'rgba(150,200,255,0.7)':'rgba(255,220,180,0.7)';
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,halo,0,2*Math.PI);
+        ctx.fillStyle=color;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,6,0,2*Math.PI);
+        ctx.fillStyle='\#fff';
+        ctx.fill();
+    });
+    if(paradox && !window.audioStarted){
+        const ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+        const osc1=ctxAudio.createOscillator();
+        const osc2=ctxAudio.createOscillator();
+        const gain=ctxAudio.createGain();
+        osc1.frequency.value=220;
+        osc2.frequency.value=277;
+        osc1.type='sine';
+        osc2.type='sine';
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(ctxAudio.destination);
+        gain.gain.value=0.02;
+        osc1.start();
+        osc2.start();
+        setTimeout(()=>{osc1.stop();osc2.stop();},500);
+        window.audioStarted=true;
+        setTimeout(()=>{window.audioStarted=false;},2000);
+    }
+    requestAnimationFrame(draw);
+}
+canvas.addEventListener('click',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const mx=e.clientX-rect.left;
+    const my=e.clientY-rect.top;
+    let nearest=null;let minDist=Infinity;
+    points.forEach(p=>{
+        const d=Math.hypot(p.x-mx,p.y-my);
+        if(d<minDist){minDist=d; nearest=p;}
+    });
+    if(minDist<30){
+        const avatarSize=12;
+        const avatarDuration=800;
+        const start=performance.now();
+        function avatarAnim(t){
+            const elapsed=t-start;
+            if(elapsed>avatarDuration) return;
+            const prog=elapsed/avatarDuration;
+            const size=avatarSize*(1-prog);
+            ctx.beginPath();
+            ctx.arc(nearest.x,nearest.y,size,0,2*Math.PI);
+            ctx.fillStyle='rgba(255,255,255,0.6)';
+            ctx.fill();
+            requestAnimationFrame(avatarAnim);
+        }
+        requestAnimationFrame(avatarAnim);
+    }
+});
+
+draw();
+</script>
+</body>
+</html>
