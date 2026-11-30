@@ -1,0 +1,62 @@
+<svg id="svgroot" xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="-300 -300 600 600">
+<style>
+.ribbon{
+fill:hsl(200,70%,70%);
+opacity:0.4;
+transform-origin:0px 0px;
+animation:spin 20s linear infinite;
+transition:fill 0.3s,opacity 0.3s,stroke-width 0.3s;
+}
+.ribbon.optout{
+fill:hsl(200,70%,30%);
+stroke:#000;
+stroke-width:8;
+animation-duration:60s;
+}
+@keyframes spin{
+from{transform:rotate(0deg);}
+to{transform:rotate(360deg);}
+}
+</style>
+<g transform="rotate(0)"><path class="ribbon" data-angle="0" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(45)"><path class="ribbon" data-angle="0.7853981633974483" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(90)"><path class="ribbon" data-angle="1.5707963267948966" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(135)"><path class="ribbon" data-angle="2.356194490192345" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(180)"><path class="ribbon" data-angle="3.141592653589793" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(225)"><path class="ribbon" data-angle="3.9269908169872414" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(270)"><path class="ribbon" data-angle="4.71238898038469" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<g transform="rotate(315)"><path class="ribbon" data-angle="5.497787143782138" d="M 0 -200 C 40 -150 40 150 0 200"/></g>
+<script><![CDATA[
+const svg=document.getElementById('svgroot');
+const ribbons=svg.querySelectorAll('.ribbon');
+function getAngle(x,y){return Math.atan2(y,x);}
+svg.addEventListener('mousemove',e=>{
+  const rect=svg.getBoundingClientRect();
+  const x=e.clientX-rect.left-300;
+  const y=e.clientY-rect.top-300;
+  const a=getAngle(x,y);
+  let best=null, bestDiff=Infinity;
+  ribbons.forEach(r=>{
+    const ra=parseFloat(r.dataset.angle);
+    const diff=Math.abs(Math.atan2(Math.sin(a-ra), Math.cos(a-ra)));
+    if(diff<bestDiff){bestDiff=diff; best=r;}
+  });
+  ribbons.forEach(r=>{r.style.opacity='0.4';});
+  if(best){best.style.opacity='0.9';}
+});
+svg.addEventListener('click',e=>{
+  const rect=svg.getBoundingClientRect();
+  const x=e.clientX-rect.left-300;
+  const y=e.clientY-rect.top-300;
+  const a=getAngle(x,y);
+  let best=null, bestDiff=Infinity;
+  ribbons.forEach(r=>{
+    const ra=parseFloat(r.dataset.angle);
+    const diff=Math.abs(Math.atan2(Math.sin(a-ra), Math.cos(a-ra)));
+    if(diff<bestDiff){bestDiff=diff; best=r;}
+  });
+  if(best){best.classList.toggle('optout');}
+});
+]]></script>
+<text x="-280" y="280" font-family="sans-serif" font-size="14" fill="#555">Visible Flow of Opt‑Out</text>
+</svg>
