@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rich-Club Waiting Garden</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #f0f8ff, #e6f0ff);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: manipulation;
+        }
+        #container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            perspective: 1000px;
+        }
+        #lattice {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+        }
+        .node {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: #3a3a5a;
+            transition: all 0.5s ease;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        .link {
+            position: absolute;
+            height: 2px;
+            background: linear-gradient(to right, #6a6a8a, #8a8ac4);
+            transform-origin: 0 0;
+            transition: all 0.5s ease;
+            opacity: 0.3;
+        }
+        #pedestal {
+            position: absolute;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 40px;
+            background: #f8f8f8;
+            border-radius: 50px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.2s ease;
+            border: 2px solid #e0e0e0;
+        }
+        #pedestal:active {
+            transform: translateX(-50%) scale(0.95);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
+        }
+        #pedestal-circle {
+            width: 80px;
+            height: 80px;
+            background: radial-gradient(circle, #f0f0f0, #e0e0e0);
+            border-radius: 50%;
+            position: absolute;
+            bottom: 10px;
+            border: 1px solid #d0d0d0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            color: #5a5a7a;
+        }
+        #ledger {
+            position: absolute;
+            top: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+            font-size: 14px;
+            color: #3a3a5a;
+            text-align: center;
+            backdrop-filter: blur(5px);
+            transition: all 0.3s ease;
+        }
+        .mist {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(circle at center, rgba(240, 248, 255, 0.2) 0%, transparent 70%);
+            animation: mist 15s infinite ease-in-out;
+        }
+        @keyframes mist {
+            0%, 100% { opacity: 0.6; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.05); }
+        }
+        .token {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: rgba(100, 200, 255, 0.8);
+            opacity: 0;
+            transition: all 0.8s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="mist"></div>
+        <div id="lattice"></div>
+        <div id="pedestal">
+            <div id="pedestal-circle">Hold</div>
+        </div>
+        <div id="ledger">Pool: <span id="pool">0</span> tokens</div>
+    </div>
+    
+    <script>
+        const container = document.getElementById('container');
+        const lattice = document.getElementById('lattice');
+        const pedestal = document.getElementById('pedestal');
+        const poolDisplay = document.getElementById('pool');
+        
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const depth = 800;
+        
+        let nodes = [];
+        let links = [];
+        let pool = 0;
+        let isHolding = false;
+        let holdStartTime = 0;
+        let lastAddedTime = 0;
+        let tokens = [];
+        
+        // Create initial lattice
+        function initLattice() {
+            const spacing = 80;
+            const layers = 5;
+            const perLayer = 8;
+            
+            for (let z = 0; z < layers; z++) {
+                for (let i = 0; i < perLayer; i++) {
+                    const x = width / 2 + (i - perLayer / 2) * spacing * (1 - z * 0.1);
+                    const y = height / 2 + (z - layers / 2) * spacing * 0.8;
+                    
+                    const node = document.createElement('div');
+                    node.className = 'node';
+                    node.style.left = `${x}px`;
+                    node.style.top = `${y}px`;
+                    node.style.transform = `translateZ(${z * 50 - depth / 2}px)`;
+                    lattice.appendChild(node);
+                    
+                    nodes.push({
+                        element: node,
+                        x, y, z: z * 50,
+                        active: false,
+                        connections: []
+                    });
+                }
+            }
+            
+            // Create initial random links
+            for (let i = 0; i < 15; i++) {
+                const a = Math.floor(Math.random() * nodes.length);
+                const b = Math.floor(Math.random() * nodes.length);
+                if (a !== b && !nodes[a].connections.includes(b)) {
+                    createLink(nodes[a], nodes[b]);
+                }
+            }
+        }
+        
+        function createLink(nodeA, nodeB) {
+            const link = document.createElement('div');
+            link.className = 'link';
+            
+            const dx = nodeB.x - nodeA.x;
+            const dy = nodeB.y - nodeA.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            link.style.width = `${distance}px`;
+            link.style.left = `${nodeA.x}px`;
+            link.style.top = `${nodeA.y}px`;
+            link.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+            link.style.opacity = '0';
+            link.style.transformOrigin = '0 0';
+            
+            lattice.appendChild(link);
+            
+            nodeA.connections.push(nodes.indexOf(nodeB));
+            nodeB.connections.push(nodes.indexOf(nodeA));
+            
+            links.push({
+                element: link,
+                from: nodeA,
+                to: nodeB
+            });
+            
+            return link;
+        }
+        
+        function activateNode(node) {
+            node.active = true;
+            node.element.style.backgroundColor = '#6a8bc4';
+            node.element.style.transform = `translateZ(${node.z}px) scale(1.2)`;
+            
+            // Find nearby inactive nodes and connect
+            nodes.forEach(other => {
+                if (!other.active && other !== node) {
+                    const dx = other.x - node.x;
+                    const dy = other.y - node.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 150 && Math.random() < 0.3) {
+                        const link = createLink(node, other);
+                        setTimeout(() => {
+                            link.style.opacity = '0.6';
+                            createToken(node, other);
+                            pool++;
+                            poolDisplay.textContent = pool;
+                        }, 200);
+                    }
+                }
+            });
+        }
+        
+        function createToken(from, to) {
+            const token = document.createElement('div');
+            token.className = 'token';
+            
+            const midX = (from.x + to.x) / 2;
+            const midY = (from.y + to.y) / 2;
+            
+            token.style.left = `${midX}px`;
+            token.style.top = `${midY}px`;
+            token.style.opacity = '0';
+            
+            lattice.appendChild(token);
+            tokens.push(token);
+            
+            setTimeout(() => {
+                token.style.opacity = '1';
+                token.style.left = `${width / 2}px`;
+                token.style.top = `${height * 0.2}px`;
+                token.style.width = '8px';
+                token.style.height = '8px';
+                setTimeout(() => {
+                    token.style.opacity = '0';
+                    setTimeout(() => {
+                        token.remove();
+                    }, 500);
+                }, 800);
+            }, 100);
+        }
+        
+        function updateLattice() {
+            const time = Date.now();
+            
+            if (isHolding && time - lastAddedTime > 800) {
+                const inactiveNodes = nodes.filter(n => !n.active);
+                if (inactiveNodes.length > 0) {
+                    const randomNode = inactiveNodes[Math.floor(Math.random() * inactiveNodes.length)];
+                    activateNode(randomNode);
+                    lastAddedTime = time;
+                }
+            }
+            
+            // Gentle floating animation
+            nodes.forEach((node, i) => {
+                const floatX = Math.sin(time * 0.0005 + i) * 3;
+                const floatY = Math.cos(time * 0.0007 + i) * 3;
+                node.element.style.left = `${node.x + floatX}px`;
+                node.element.style.top = `${node.y + floatY}px`;
+            });
+            
+            links.forEach(link => {
+                const dx = link.to.x - link.from.x;
+                const dy = link.to.y - link.from.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                link.element.style.width = `${distance}px`;
+                link.element.style.left = `${link.from.x}px`;
+                link.element.style.top = `${link.from.y}px`;
+                link.element.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+            });
+        }
+        
+        pedestal.addEventListener('mousedown', () => {
+            isHolding = true;
+            holdStartTime = Date.now();
+            pedestal.style.background = '#e8e8ff';
+            document.getElementById('pedestal-circle').textContent = 'Releasing...';
+        });
+        
+        pedestal.addEventListener('mouseup', () => {
+            isHolding = false;
+            pedestal.style.background = '#f8f8f8';
+            document.getElementById('pedestal-circle').textContent = 'Hold';
+        });
+        
+        pedestal.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            isHolding = true;
+            holdStartTime = Date.now();
+            pedestal.style.background = '#e8e8ff';
+            document.getElementById('pedestal-circle').textContent = 'Releasing...';
+        });
+        
+        pedestal.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            isHolding = false;
+            pedestal.style.background = '#f8f8f8';
+            document.getElementById('pedestal-circle').textContent = 'Hold';
+        });
+        
+        window.addEventListener('resize', () => {
+            // Simple handling for demo
+        });
+        
+        initLattice();
+        setInterval(updateLattice, 50);
+    </script>
+</body>
+</html>
