@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Ribbon Marketplace – Handcrafted Edition</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5e7d3;
+            font-family: 'Courier New', monospace;
+            user-select: none;
+        }
+        
+        svg {
+            display: block;
+            width: 100%;
+            height: 100vh;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><defs><pattern id="paper" patternUnits="userSpaceOnUse" width="100" height="100"><rect width="100" height="100" fill="%23f5e7d3"/><path d="M 10 0 L 0 10 M 90 0 L 100 10 M 90 100 L 100 90 M 10 100 L 0 90 M 0 50 L 100 50 M 50 0 L 50 100" stroke="%23d4b896" stroke-width="0.5" opacity="0.3"/></pattern></defs><rect width="100" height="100" fill="url(%23paper)"/></svg>');
+        }
+        
+        .brain-silhouette {
+            fill: none;
+            stroke: #5a4a3a;
+            stroke-width: 1.5;
+            stroke-dasharray: 5, 3;
+            opacity: 0.6;
+        }
+        
+        .market-stall {
+            fill: none;
+            stroke: #5a4a3a;
+            stroke-width: 1.5;
+            stroke-dasharray: 3, 2;
+            opacity: 0.6;
+        }
+        
+        .ribbon {
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+            stroke-width: 6;
+            filter: url(#glow);
+            cursor: pointer;
+        }
+        
+        .art-icon {
+            fill: #5a4a3a;
+            opacity: 0.8;
+            transition: transform 0.3s ease;
+        }
+        
+        .sync-meter {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 12px;
+            color: #5a4a3a;
+            background-color: rgba(245, 231, 211, 0.7);
+            padding: 5px 10px;
+            border-radius: 3px;
+        }
+        
+        @media (max-width: 600px) {
+            .sync-meter {
+                top: 10px;
+                left: 10px;
+                font-size: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="sync-meter">Trust Flow: <span id="sync-value">0%</span></div>
+    <svg id="canvas">
+        <defs>
+            <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="4" result="blur"/>
+                <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+            </filter>
+            
+            <path id="painting-icon" d="M5 0 L15 0 L15 10 L5 10 Z M7 2 L13 2 M7 4 L13 4 M7 6 L13 6 M7 8 L13 8" />
+            <path id="sculpture-icon" d="M5 0 L7 5 L10 0 M7 5 L7 10" />
+            <path id="digital-icon" d="M5 0 L15 0 L15 10 L5 10 Z M5 2 L15 8 M5 4 L10 4 M15 6 L5 6" />
+        </defs>
+        
+        <!-- Brain Silhouette -->
+        <path class="brain-silhouette" d="M 50 50 C 30 30, 70 20, 90 50 C 110 80, 70 90, 50 80 C 30 90, -10 80, 10 50 C 30 20, 40 30, 50 50" transform="translate(50, 50) scale(1.2)" />
+        
+        <!-- Market Stall -->
+        <path class="market-stall" d="M 850 100 L 950 100 L 950 250 L 850 250 Z M 870 100 L 870 250 M 890 100 L 890 250 M 910 100 L 910 250 M 930 100 L 930 250 M 850 130 L 950 130 M 850 160 L 950 160 M 850 190 L 950 190 M 850 220 L 950 220" transform="translate(-50, 50)" />
+    </svg>
+    
+    <audio id="rustle-sound" src="data:audio/wav;base64,UklGRlQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQBAACAgICAgICAgICAgICAgICAf39/gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAf39/gICAgICAgICA=" preload="auto"></audio>
+    <audio id="chime-sound" src="data:audio/wav;base64,UklGRlwBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YRAAAACAgICAgICAgICAgICAgH9/f4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAf39/gICAgICAgI=" preload="auto"></audio>
+    <audio id="hum-sound" loop src="data:audio/wav;base64,UklGRjIBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YAgBAAAAgICAgICAgICAgICAgH9/f4CAgICAgICAgH9/gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAf39/gICAgICAgICAgICAgICAg" preload="auto"></audio>
+    
+    <script>
+        const svg = document.getElementById('canvas');
+        const syncValue = document.getElementById('sync-value');
+        const rustleSound = document.getElementById('rustle-sound');
+        const chimeSound = document.getElementById('chime-sound');
+        const humSound = document.getElementById('hum-sound');
+        
+        humSound.volume = 0.3;
+        humSound.play();
+        
+        // Brain and Market positions
+        const brainPos = { x: 150, y: 300 };
+        const marketPos = { x: 800, y: 300 };
+        
+        // Ribbon data
+        const ribbons = [];
+        const ribbonCount = 5;
+        const artIcons = [];
+        const iconTypes = ['painting-icon', 'sculpture-icon', 'digital-icon'];
+        
+        // Create ribbons
+        for (let i = 0; i < ribbonCount; i++) {
+            const thickness = 3 + Math.random() * 4;
+            const synchrony = Math.random();
+            const ribbon = {
+                path: null,
+                thickness: thickness,
+                baseThickness: thickness,
+                synchrony: synchrony,
+                targetSynchrony: synchrony,
+                controlPoints: [],
+                draggedPoint: null,
+                color: getRibbonColor(synchrony),
+                icons: []
+            };
+            
+            // Generate control points
+            const points = [];
+            const segments = 4;
+            for (let j = 0; j <= segments; j++) {
+                points.push({
+                    x: brainPos.x + (marketPos.x - brainPos.x) * j / segments + (Math.random() - 0.5) * 100,
+                    y: brainPos.y + (marketPos.y - brainPos.y) * j / segments + (Math.random() - 0.5) * 50,
+                    baseY: brainPos.y + (marketPos.y - brainPos.y) * j / segments
+                });
+            }
+            ribbon.controlPoints = points;
+            
+            // Create path
+            ribbon.path = createRibbonPath(ribbon);
+            svg.appendChild(ribbon.path);
+            
+            // Add art icons
+            const iconCount = Math.floor(3 + Math.random() * 5);
+            for (let j = 0; j < iconCount; j++) {
+                const icon = {
+                    element: null,
+                    position: Math.random(),
+                    speed: 0.0005 + Math.random() * 0.001,
+                    type: iconTypes[Math.floor(Math.random() * iconTypes.length)],
+                    ribbonIndex: i
+                };
+                icon.element = createArtIcon(icon, ribbon);
+                svg.appendChild(icon.element);
+                artIcons.push(icon);
+                ribbon.icons.push(icon);
+            }
+            
+            ribbons.push(ribbon);
+        }
+        
+        // Update sync meter
+        function updateSyncMeter() {
+            const avgSynchrony = ribbons.reduce((sum, ribbon) => sum + ribbon.synchrony, 0) / ribbons.length;
+            syncValue.textContent = `${Math.round(avgSynchrony * 100)}%`;
+            humSound.volume = 0.1 + avgSynchrony * 0.4;
+        }
+        
+        // Create ribbon path
+        function createRibbonPath(ribbon) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('class', 'ribbon');
+            path.setAttribute('stroke', ribbon.color);
+            path.setAttribute('stroke-width', ribbon.thickness);
+            
+            let d = `M ${ribbon.controlPoints[0].x} ${ribbon.controlPoints[0].y}`;
+            for (let i = 1; i < ribbon.controlPoints.length; i++) {
+                const p0 = ribbon.controlPoints[i-1];
+                const p1 = ribbon.controlPoints[i];
+                const cp1x = p0.x + (p1.x - p0.x) / 3;
+                const cp1y = p0.y + (p1.y - p0.y) / 3;
+                const cp2x = p1.x - (p1.x - p0.x) / 3;
+                const cp2y = p1.y - (p1.y - p0.y) / 3;
+                d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p1.x} ${p1.y}`;
+            }
+            
+            path.setAttribute('d', d);
+            return path;
+        }
+        
+        // Create art icon
+        function createArtIcon(icon, ribbon) {
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('class', 'art-icon');
+            path.setAttribute('d', document.getElementById(icon.type).getAttribute('d'));
+            path.setAttribute('transform', getIconTransform(icon, ribbon));
+            return path;
+        }
+        
+        // Get icon transform
+        function getIconTransform(icon, ribbon) {
+            const pos = getPointOnRibbon(icon.position, ribbon);
+            const nextPos = getPointOnRibbon(Math.min(1, icon.position + 0.01), ribbon);
+            const angle = Math.atan2(nextPos.y - pos.y, nextPos.x - pos.x) * 180 / Math.PI;
+            return `translate(${pos.x}, ${pos.y}) rotate(${angle}) scale(0.8)`;
+        }
+        
+        // Get point on ribbon
+        function getPointOnRibbon(t, ribbon) {
+            if (t <= 0) return ribbon.controlPoints[0];
+            if (t >= 1) return ribbon.controlPoints[ribbon.controlPoints.length - 1];
+            
+            const segment = t * (ribbon.controlPoints.length - 1);
+            const i = Math.floor(segment);
+            const p0 = ribbon.controlPoints[i];
+            const p1 = ribbon.controlPoints[i+1];
+            const tSegment = segment - i;
+            
+            const cp1x = p0.x + (p1.x - p0.x) / 3;
+            const cp1y = p0.y + (p1.y - p0.y) / 3;
+            const cp2x = p1.x - (p1.x - p0.x) / 3;
+            const cp2y = p1.y - (p1.y - p0.y) / 3;
+            
+            const x = Math.pow(1-tSegment, 3) * p0.x +
+                   3 * Math.pow(1-tSegment, 2) * tSegment * cp1x +
+                   3 * (1-tSegment) * Math.pow(tSegment, 2) * cp2x +
+                   Math.pow(tSegment, 3) * p1.x;
+            
+            const y = Math.pow(1-tSegment, 3) * p0.y +
+                   3 * Math.pow(1-tSegment, 2) * tSegment * cp1y +
+                   3 * (1-tSegment) * Math.pow(tSegment, 2) * cp2y +
+                   Math.pow(tSegment, 3) * p1.y;
+            
+            return { x, y };
+        }
+        
+        // Get ribbon color based on synchrony
+        function getRibbonColor(synchrony) {
+            const hue = 40 + synchrony * 180; // From amber (40) to teal (220)
+            const saturation = 80 + synchrony * 10;
+            const lightness = 50 + synchrony * 20;
+            return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+        }
+        
+        // Update all ribbons
+        function updateRibbons() {
+            ribbons.forEach(ribbon => {
+                // Smooth synchrony change
+                ribbon.synchrony += (ribbon.targetSynchrony - ribbon.synchrony) * 0.05;
+                ribbon.color = getRibbonColor(ribbon.synchrony);
+                ribbon.path.setAttribute('stroke', ribbon.color);
+                
+                // Update thickness
+                ribbon.thickness = ribbon.baseThickness + ribbon.synchrony * 6;
+                ribbon.path.setAttribute('stroke-width', ribbon.thickness);
+                
+                // Update path
+                ribbon.path.setAttribute('d', createRibbonPath(ribbon).getAttribute('d'));
+                
+                // Update art icons
+                ribbon.icons.forEach(icon => {
+                    icon.position = (icon.position + icon.speed) % 1;
+                    icon.element.setAttribute('transform', getIconTransform(icon, ribbon));
+                });
+            });
+            
+            updateSyncMeter();
+        }
+        
+        // Mouse/touch interaction
+        let isDragging = false;
+        let draggedRibbon = null;
+        let draggedPointIndex = -1;
+        let lastDist = 0;
+        
+        function getClosestRibbon(x, y) {
+            let closestRibbon = null;
+            let minDist = Infinity;
+            
+            ribbons.forEach(ribbon => {
+                for (let i = 0; i < ribbon.controlPoints.length; i++) {
+                    const point = ribbon.controlPoints[i];
+                    const dist = Math.sqrt(Math.pow(x - point.x, 2) + Math.pow(y - point.y, 2));
+                    if (dist < 30 && dist < minDist) {
+                        minDist = dist;
+                        closestRibbon = ribbon;
+                        draggedPointIndex = i;
+                    }
+                }
+            });
+            
+            return closestRibbon;
+        }
+        
+        function handleStart(e) {
+            e.preventDefault();
+            const pos = getEventPosition(e);
+            
+            const ribbon = getClosestRibbon(pos.x, pos.y);
+            if (ribbon) {
+                isDragging = true;
+                draggedRibbon = ribbon;
+                lastDist = 0;
+                rustleSound.currentTime = 0;
+                rustleSound.play();
+            }
+        }
+        
+        function handleMove(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            
+            const pos = getEventPosition(e);
+            if (draggedRibbon && draggedPointIndex !== -1) {
+                const point = draggedRibbon.controlPoints[draggedPointIndex];
+                const prevY = point.y;
+                
+                // Move the control point
+                point.x = pos.x;
+                point.y = pos.y;
+                
+                // Limit vertical movement
+                point.y = Math.max(point.baseY - 80, Math.min(point.baseY + 80, point.y));
+                
+                // Calculate synchrony change based on vertical movement
+                const yChange = point.y - prevY;
+                draggedRibbon.targetSynchrony = Math.max(0, Math.min(1, draggedRibbon.targetSynchrony + yChange * 0.005));
+                
+                // Update ribbon
+                draggedRibbon.path.setAttribute('d', createRibbonPath(draggedRibbon).getAttribute('d'));
+                draggedRibbon.icons.forEach(icon => {
+                    icon.element.setAttribute('transform', getIconTransform(icon, draggedRibbon));
+                });
+                
+                // Play chime sound if synchrony changed significantly
+                const dist = Math.abs(yChange);
+                if (dist > 5 && (lastDist === 0 || dist > lastDist)) {
+                    chimeSound.currentTime = 0;
+                    chimeSound.playbackRate = 0.8 + draggedRibbon.synchrony * 0.4;
+                    chimeSound.volume = 0.3 + draggedRibbon.synchrony * 0.7;
+                    chimeSound.play();
+                }
+                lastDist = dist;
+            }
+        }
+        
+        function handleEnd(e) {
+            if (isDragging) {
+                e.preventDefault();
+                isDragging = false;
+                draggedRibbon = null;
+                draggedPointIndex = -1;
+            }
+        }
+        
+        function getEventPosition(e) {
+            const rect = svg.getBoundingClientRect();
+            if (e.touches) {
+                return {
+                    x: e.touches[0].clientX - rect.left,
+                    y: e.touches[0].clientY - rect.top
+                };
+            } else {
+                return {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top
+                };
+            }
+        }
+        
+        // Event listeners
+        svg.addEventListener('mousedown', handleStart);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        
+        svg.addEventListener('touchstart', handleStart);
+        window.addEventListener('touchmove', handleMove);
+        window.addEventListener('touchend', handleEnd);
+        
+        // Animation loop
+        function animate() {
+            updateRibbons();
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>

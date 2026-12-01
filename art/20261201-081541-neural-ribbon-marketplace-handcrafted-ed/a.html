@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neural Ribbon Marketplace – Handcrafted Edition</title>
+<style>
+body,html{margin:0;height:100%;background:#f5e6c4;overflow:hidden;font-family:sans-serif;}
+canvas{display:block;}
+body::before{
+content:"";
+position:absolute;
+top:0;left:0;right:0;bottom:0;
+background:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIHZpZXdCb3g9IjAgMCAxMiAxMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIGZpbGw9IiNmN2U2YzQiIGZpbGwtb3BhY2l0eT0iMC4yIi8+PHJlY3Qgd2lkdGg9IjEyIiBoZWlnaHQ9IjEyIiBmaWxsPSIjZmU2ZTIwIiBmaWxsLW9wYWNpdHk9IjAuMTUiLz48L3N2Zz4='); 
+opacity:0.3;
+pointer-events:none;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const brain={x:canvas.width*0.2, y:canvas.height*0.5};
+const stall={x:canvas.width*0.8, y:canvas.height*0.5};
+
+let ribbons=[];
+const RIBBON_COUNT=6;
+for(let i=0;i<RIBBON_COUNT;i++){
+  const offset = (i - (RIBBON_COUNT-1)/2)*40;
+  ribbons.push({
+    ctrl:{x:(brain.x+stall.x)/2, y:brain.y+offset},
+    sync:0.5,
+    thickness:8,
+    color:'#D9A066',
+    id:i
+  });
+}
+
+function lerpColor(a,b,t){
+  const ah=parseInt(a.slice(1),16), bh=parseInt(b.slice(1),16);
+  const ar=ah>>16, ag=(ah>>8)&0xff, ab=ah&0xff;
+  const br=bh>>16, bg=(bh>>8)&0xff, bb=bh&0xff;
+  const cr=Math.round(ar+(br-ar)*t);
+  const cg=Math.round(ag+(bg-ag)*t);
+  const cb=Math.round(ab+(bb-ab)*t);
+  return '#'+((1<<24)+(cr<<16)+(cg<<8)+cb).toString(16).slice(1);
+}
+const lowColor='#D9A066', highColor='#2ECDC1';
+
+const AudioCtx=window.AudioContext||window.webkitAudioContext;
+const audioCtx=new AudioCtx();
+function playRustle(){
+  const buffer=audioCtx.createBuffer(1, audioCtx.sampleRate*0.2, audioCtx.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*0.2;
+  const source=audioCtx.createBufferSource();
+  source.buffer=buffer;
+  source.connect(audioCtx.destination);
+  source.start();
+}
+function playChime(pitch){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.frequency.value=200+pitch*300;
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.5);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.5);
+}
+let ambientOsc=null;
+function startAmbient(){
+  ambientOsc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  ambientOsc.frequency.value=0.2;
+  gain.gain.value=0.03;
+  ambientOsc.connect(gain).connect(audioCtx.destination);
+  ambientOsc.start();
+}
+startAmbient();
+
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{
+  const pos=getPos(e);
+  let closest=null, mindist=30;
+  ribbons.forEach(r=>{
+    const d=distToCurve(pos, r);
+    if(d<mindist){mindist=d; closest=r;}
+  });
+  if(closest){
+    drag=closest;
+    playRustle();
+  }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const pos=getPos(e);
+  drag.ctrl.x=pos.x;
+  drag.ctrl.y=pos.y;
+  const lineDist=Math.abs((stall.y-brain.y)*pos.x - (stall.x-brain.x)*pos.y + stall.x*brain.y - stall.y*brain.x)/Math.hypot(stall.x-brain.x, stall.y-brain.y);
+  const maxDist=canvas.height*0.3;
+  const sync=1-Math.min(lineDist/maxDist,1);
+  drag.sync=sync;
+  drag.thickness=4+sync*12;
+  drag.color=lerpColor(lowColor,highColor,sync);
+  playChime(sync);
+});
+canvas.addEventListener('pointerup',()=>{drag=null;});
+canvas.addEventListener('pointerleave',()=>{drag=null;});
+
+function getPos(e){
+  const rect=canvas.getBoundingClientRect();
+  return {x:e.clientX-rect.left, y:e.clientY-rect.top};
+}
+function distToCurve(p,r){
+  const steps=20;
+  let min=Infinity;
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    const x=(1-t)*(1-t)*brain.x + 2*(1-t)*t*r.ctrl.x + t*t*stall.x;
+    const y=(1-t)*(1-t)*brain.y + 2*(1-t)*t*r.ctrl.y + t*t*stall.y;
+    const d=Math.hypot(p.x-x,p.y-y);
+    if(d<min) min=d;
+  }
+  return min;
+}
+
+const icons=[
+  {path:'M2,2 L10,2 L10,10 L2,10 Z', color:'#ff6'},
+  {path:'M6,1 L11,6 L6,11 L1,6 Z', color:'#6f6'}
+];
+let iconPos=0;
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#555';
+  ctx.beginPath();
+  ctx.ellipse(brain.x,brain.y,60,80,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle='#777';
+  ctx.fillRect(stall.x-30, stall.y-40, 60,80);
+  ctx.fillStyle='#444';
+  ctx.fillRect(stall.x-25, stall.y-35, 50,70);
+  ribbons.forEach(r=>{
+    ctx.strokeStyle=r.color;
+    ctx.lineWidth=r.thickness;
+    ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(brain.x,brain.y);
+    ctx.quadraticCurveTo(r.ctrl.x,r.ctrl.y,stall.x,stall.y);
+    ctx.stroke();
+  });
+  const thickest=ribbons.reduce((a,b)=>a.thickness>b.thickness?a:b);
+  const t=(performance.now()/2000+iconPos)%1;
+  const ix=(1-t)*(1-t)*brain.x + 2*(1-t)*t*thickest.ctrl.x + t*t*stall.x;
+  const iy=(1-t)*(1-t)*brain.y + 2*(1-t)*t*thickest.ctrl.y + t*t*stall.y;
+  icons.forEach((ic,i)=>{
+    const angle=Math.atan2(
+      (1-t)*(1-t)*(stall.y-brain.y)+2*(1-t)*t*(thickest.ctrl.y-brain.y)+(t*t)*(0),
+      (1-t)*(1-t)*(stall.x-brain.x)+2*(1-t)*t*(thickest.ctrl.x-brain.x)+(t*t)*(0)
+    );
+    ctx.save();
+    ctx.translate(ix,iy);
+    ctx.rotate(angle);
+    ctx.fillStyle=ic.color;
+    const size=12;
+    ctx.beginPath();
+    const path=new Path2D(ic.path);
+    ctx.scale(size/12,size/12);
+    ctx.fill(path);
+    ctx.restore();
+  });
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
