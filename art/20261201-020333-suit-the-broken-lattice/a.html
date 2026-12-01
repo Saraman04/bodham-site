@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Φ‑Suit: The Broken Lattice</title>
+<style>
+body{margin:0;background:#111;overflow:hidden;display:flex;justify-content:center;align-items:center;height:100vh;color:#fff;font-family:sans-serif;}
+#title{position:absolute;top:10px;left:10px;font-size:1.2rem;}
+svg{width:100vw;height:100vh;}
+.ribbon{stroke-linecap:round;transition:stroke-width .2s;}
+.broken{stroke-dasharray:5,5;opacity:.5;}
+</style>
+</head>
+<body>
+<div id="title">Φ‑Suit: The Broken Lattice</div>
+<svg id="canvas"></svg>
+<script>
+const svg=document.getElementById('canvas');
+const ribbonCount=14;
+const ribbons=[];
+function createRibbon(i){
+  const y= (i+1)*(window.innerHeight/(ribbonCount+1));
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  const ctrl=Math.random()*200-100;
+  const d=`M 0 ${y} C ${window.innerWidth/3} ${y+ctrl} ${2*window.innerWidth/3} ${y-ctrl} ${window.innerWidth} ${y}`;
+  path.setAttribute('d',d);
+  const color = i%2===0 ? '#ffb400' : '#00cfff';
+  path.setAttribute('stroke',color);
+  path.setAttribute('class','ribbon');
+  path.setAttribute('stroke-width','4');
+  svg.appendChild(path);
+  ribbons.push({el:path,intact:true});
+}
+for(let i=0;i<ribbonCount;i++) createRibbon(i);
+
+let phi=0;
+function update(){
+  const time=performance.now()/1000;
+  phi=(Math.sin(time*0.7)+1)/2; // 0..1
+  ribbons.forEach(r=>{
+    if(r.intact){
+      const base=4;
+      const extra = phi>0.7 ? 3 : 0;
+      r.el.setAttribute('stroke-width',base+extra);
+      if(phi>0.7){
+        const shake = Math.random()*0.5-0.25;
+        r.el.style.transform=`translate(${shake}px,${shake}px)`;
+      } else {
+        r.el.style.transform='translate(0,0)';
+      }
+    }
+  });
+  // low causal density event
+  if(phi<0.3 && Math.random()<0.01){
+    const candidates=ribbons.filter(r=>r.intact);
+    if(candidates.length){
+      const r=candidates[Math.floor(Math.random()*candidates.length)];
+      breakRibbon(r);
+    }
+  }
+  requestAnimationFrame(update);
+}
+function breakRibbon(r){
+  r.intact=false;
+  r.el.classList.add('broken');
+  playClick();
+}
+function restoreRibbon(r){
+  r.intact=true;
+  r.el.classList.remove('broken');
+  r.el.style.transform='translate(0,0)';
+}
+svg.addEventListener('click',e=>{
+  const target=e.target;
+  const idx=ribbons.findIndex(r=>r.el===target);
+  if(idx!==-1){
+    const r=ribbons[idx];
+    if(!r.intact){
+      restoreRibbon(r);
+    }
+  }
+});
+function playClick(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+  osc.type='square';
+  osc.frequency.setValueAtTime(800,ctx.currentTime);
+  gain.gain.setValueAtTime(0.2,ctx.currentTime);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime+0.05);
+}
+function playHum(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(60,ctx.currentTime);
+  gain.gain.setValueAtTime(0.02,ctx.currentTime);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+}
+let humPlaying=false;
+function manageHum(){
+  if(phi>0.7 && !humPlaying){
+    humPlaying=true;
+    playHum();
+  } else if(phi<=0.7 && humPlaying){
+    humPlaying=false;
+  }
+}
+function loop(){
+  manageHum();
+  requestAnimationFrame(loop);
+}
+update();
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Φ-Suit: The Broken Lattice</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4ebf5 100%);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            touch-action: manipulation;
+        }
+        
+        #suit {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            max-width: 600px;
+        }
+        
+        .ribbon {
+            stroke-linecap: round;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .ribbon.amber {
+            stroke: #FFBF00;
+            stroke-width: 4;
+        }
+        
+        .ribbon.blue {
+            stroke: #4A90E2;
+            stroke-width: 2;
+        }
+        
+        .node {
+            fill: #FFFFFF;
+            stroke: #333333;
+            stroke-width: 1;
+        }
+        
+        .broken {
+            stroke-dasharray: 5, 5;
+            stroke-opacity: 0.3;
+        }
+        
+        .vibration {
+            animation: vibrate 0.5s ease-out;
+        }
+        
+        @keyframes vibrate {
+            0% { transform: scale(1); }
+            25% { transform: scale(1.05); }
+            50% { transform: scale(1); }
+            75% { transform: scale(1.03); }
+            100% { transform: scale(1); }
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #555;
+            font-size: 12px;
+            text-align: center;
+            max-width: 80%;
+        }
+        
+        @media (max-width: 600px) {
+            #suit {
+                width: 90%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <svg id="suit" viewBox="0 0 400 600">
+        <!-- Torso -->
+        <path class="ribbon amber" d="M200,100 Q220,120 200,140 Q180,160 200,180 Q220,200 200,220 Q180,240 200,260 Q220,280 200,300" id="r1" />
+        <path class="ribbon blue" d="M200,100 Q180,120 200,140 Q220,160 200,180" id="r2" />
+        <path class="ribbon amber" d="M200,180 Q240,200 200,220 Q160,240 200,260" id="r3" />
+        <path class="ribbon blue" d="M200,260 Q220,280 200,300 Q180,320 200,340" id="r4" />
+        <path class="ribbon amber" d="M200,340 Q240,360 200,380 Q160,400 200,420" id="r5" />
+        
+        <!-- Arms -->
+        <path class="ribbon amber" d="M200,180 Q250,160 300,180 Q320,200 300,220" id="r6" />
+        <path class="ribbon blue" d="M200,220 Q250,240 300,260" id="r7" />
+        <path class="ribbon amber" d="M200,180 Q150,160 100,180 Q80,200 100,220" id="r8" />
+        <path class="ribbon blue" d="M200,220 Q150,240 100,260" id="r9" />
+        
+        <!-- Legs -->
+        <path class="ribbon amber" d="M200,420 Q220,440 200,460 Q220,480 200,500 Q220,520 200,540" id="r10" />
+        <path class="ribbon blue" d="M200,460 Q180,480 200,500" id="r11" />
+        <path class="ribbon amber" d="M200,420 Q180,440 200,460 Q180,480 200,500 Q180,520 200,540" id="r12" />
+        <path class="ribbon blue" d="M200,500 Q180,520 200,540" id="r13" />
+        
+        <!-- Nodes -->
+        <circle class="node" cx="200" cy="100" r="6" id="n1" />
+        <circle class="node" cx="200" cy="180" r="6" id="n2" />
+        <circle class="node" cx="200" cy="260" r="6" id="n3" />
+        <circle class="node" cx="200" cy="340" r="6" id="n4" />
+        <circle class="node" cx="200" cy="420" r="6" id="n5" />
+        <circle class="node" cx="300" cy="200" r="6" id="n6" />
+        <circle class="node" cx="100" cy="200" r="6" id="n7" />
+        <circle class="node" cx="200" cy="540" r="6" id="n8" />
+        
+        <!-- Magnetic clasp (break point) -->
+        <circle class="node" cx="200" cy="300" r="8" fill="#FF6B6B" id="clasp" />
+    </svg>
+    
+    <div id="info">Tap the clasp (red node) to break a ribbon. Move your pointer to simulate Φ changes.</div>
+    
+    <audio id="vibrationSound" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+    <audio id="breakSound" src="data:audio/wav;base64,UklGRjxvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ..." preload="auto"></audio>
+    
+    <script>
+        const ribbons = document.querySelectorAll('.ribbon');
+        const nodes = document.querySelectorAll('.node');
+        const clasp = document.getElementById('clasp');
+        const info = document.getElementById('info');
+        const vibrationSound = document.getElementById('vibrationSound');
+        const breakSound = document.getElementById('breakSound');
+        
+        let brokenRibbon = null;
+        let isVibrating = false;
+        let lastPhi = 0.5;
+        
+        // Simulate Φ changes based on pointer movement
+        document.addEventListener('mousemove', (e) => {
+            if (brokenRibbon) return;
+            
+            const x = e.clientX / window.innerWidth;
+            const y = e.clientY / window.innerHeight;
+            const phi = (x + y) / 2; // Simulated Φ value
+            
+            if (Math.abs(phi - lastPhi) > 0.1) {
+                lastPhi = phi;
+                updateLattice(phi);
+            }
+        });
+        
+        document.addEventListener('touchmove', (e) => {
+            if (brokenRibbon) return;
+            
+            const touch = e.touches[0];
+            const x = touch.clientX / window.innerWidth;
+            const y = touch.clientY / window.innerHeight;
+            const phi = (x + y) / 2;
+            
+            if (Math.abs(phi - lastPhi) > 0.1) {
+                lastPhi = phi;
+                updateLattice(phi);
+            }
+        });
+        
+        // Break ribbon on clasp click/tap
+        clasp.addEventListener('click', () => {
+            if (brokenRibbon) {
+                // Reconnect
+                brokenRibbon.classList.remove('broken');
+                brokenRibbon = null;
+                clasp.style.fill = '#FF6B6B';
+                info.textContent = 'Move your pointer to simulate Φ changes.';
+                updateLattice(lastPhi);
+            } else {
+                // Break a random ribbon
+                const activeRibbons = Array.from(ribbons).filter(r => !r.classList.contains('broken'));
+                if (activeRibbons.length > 0) {
+                    brokenRibbon = activeRibbons[Math.floor(Math.random() * activeRibbons.length)];
+                    brokenRibbon.classList.add('broken');
+                    clasp.style.fill = '#4A90E2';
+                    breakSound.currentTime = 0;
+                    breakSound.play();
+                    info.textContent = 'Ribbon broken! Click the clasp to reconnect.';
+                }
+            }
+        });
+        
+        function updateLattice(phi) {
+            // Hight Φ: vibration and thicker ribbons
+            if (phi > 0.7 && !isVibrating) {
+                ribbons.forEach(r => r.classList.add('vibration'));
+                vibrationSound.currentTime = 0;
+                vibrationSound.play();
+                isVibrating = true;
+            }
+            // Low Φ: normal state
+            else if (phi <= 0.7 && isVibrating) {
+                ribbons.forEach(r => r.classList.remove('vibration'));
+                vibrationSound.pause();
+                isVibrating = false;
+            }
+            
+            // Adjust ribbon thickness based on Φ
+            ribbons.forEach(r => {
+                if (r.classList.contains('amber')) {
+                    r.style.strokeWidth = 4 + phi * 2;
+                } else if (r.classList.contains('blue')) {
+                    r.style.strokeWidth = 2 + phi;
+                }
+            });
+            
+            // Adjust node glow
+            nodes.forEach(n => {
+                n.style.fill = phi > 0.7 ? '#F8F8F8' : '#FFFFFF';
+            });
+        }
+    </script>
+</body>
+</html>
