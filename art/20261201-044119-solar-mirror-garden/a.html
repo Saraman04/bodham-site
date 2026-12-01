@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Solar Mirror Garden</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;}
+#bg{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(120deg, #ffdd88, #ff8800);animation:sunmove 30s linear infinite;}
+@keyframes sunmove{0%{filter:hue-rotate(0deg);}50%{filter:hue-rotate(30deg);}100%{filter:hue-rotate(0deg);}}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);resize();
+
+// stylised mirror‑neuron layout (relative coordinates)
+const nodes=[
+  {x:0.28,y:0.35},{x:0.5,y:0.25},{x:0.72,y:0.35},
+  {x:0.38,y:0.48},{x:0.62,y:0.48},
+  {x:0.5,y:0.6},
+  {x:0.28,y:0.72},{x:0.72,y:0.72}
+];
+const R=30; // base radius in px
+let pulses=[]; // {node, start, dur}
+let audioCtx=null;
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const now=performance.now();
+  nodes.forEach((n,i)=>{
+    const cx=n.x*canvas.width;
+    const cy=n.y*canvas.height;
+    let fill='rgba(255,255,255,0.15)';
+    let radius=R;
+    const p=pulses.find(p=>p.node===i);
+    if(p){
+      const t=(now-p.start)/p.dur;
+      if(t<1){
+        const a=1-t;
+        fill=`rgba(0,255,255,${a})`;
+        radius=R+12*t;
+      }else{
+        pulses=pulses.filter(q=>q!==p);
+      }
+    }
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius,0,Math.PI*2);
+    ctx.fillStyle=fill;
+    ctx.shadowColor='rgba(255,200,100,0.6)';
+    ctx.shadowBlur=18;
+    ctx.fill();
+  });
+  requestAnimationFrame(draw);
+}
+draw();
+
+function hitNode(x,y){
+  for(let i=0;i<nodes.length;i++){
+    const n=nodes[i];
+    const cx=n.x*canvas.width;
+    const cy=n.y*canvas.height;
+    if(Math.hypot(x-cx,y-cy)<R) return i;
+  }
+  return -1;
+}
+
+function trigger(idx){
+  pulses.push({node:idx,start:performance.now(),dur:1200});
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(440+idx*30, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.5);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.5);
+}
+
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  const idx=hitNode(x,y);
+  if(idx>=0) trigger(idx);
+});
+</script>
+</body>
+</html>
