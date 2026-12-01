@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crystal Machete Echo Chamber</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #a8e6cf, #7fcdcd);
+            height: 100vh;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+        }
+        #canvas {
+            display: block;
+            background: transparent;
+        }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            font-size: 14px;
+            color: rgba(0, 0, 0, 0.5);
+            text-align: center;
+            width: 100%;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="instructions">Move your hand near the blade to make it sing</div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const instructions = document.getElementById('instructions');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Crystal machete SVG path (child-like crayon style)
+        const machetePath = [
+            {x: 0, y: -100},
+            {x: -20, y: -80},
+            {x: -30, y: -60},
+            {x: -25, y: -40},
+            {x: -15, y: -20},
+            {x: 0, y: 0},
+            {x: 20, y: 20},
+            {x: 40, y: 40},
+            {x: 60, y: 60},
+            {x: 50, y: 80},
+            {x: 40, y: 100},
+            {x: 20, y: 120},
+            {x: 0, y: 140},
+            {x: -20, y: 120},
+            {x: -40, y: 100},
+            {x: -50, y: 80},
+            {x: -60, y: 60},
+            {x: -40, y: 40},
+            {x: -20, y: 20},
+            {x: 0, y: 0}
+        ];
+        
+        // Machete properties
+        let machete = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            rotation: 0,
+            scale: 1,
+            ripple: null,
+            lastTrigger: 0
+        };
+        
+        // Audio setup
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const notes = [
+            65.41, 130.81, 196.00, 261.63, 327.03, 392.00, 457.13, 523.25
+        ];
+        
+        function playNote() {
+            const now = audioCtx.currentTime;
+            const timeSinceLast = now - machete.lastTrigger;
+            
+            if (timeSinceLast < 0.1) return;
+            
+            machete.lastTrigger = now;
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.value = notes[Math.floor(Math.random() * notes.length)] * (1 + Math.random() * 0.02);
+            
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start(now);
+            osc.stop(now + 1.5);
+            
+            // Create ripple effect
+            machete.ripple = {
+                radius: 0,
+                opacity: 0.8,
+                startTime: now
+            };
+        }
+        
+        // Hand tracking (mouse/touch)
+        let handPos = {x: 0, y: 0};
+        let handActive = false;
+        
+        function updateHandPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            if (e.touches) {
+                handPos.x = e.touches[0].clientX - rect.left;
+                handPos.y = e.touches[0].clientY - rect.top;
+                handActive = true;
+            } else {
+                handPos.x = e.clientX - rect.left;
+                handPos.y = e.clientY - rect.top;
+                handActive = true;
+            }
+        }
+        
+        canvas.addEventListener('mousemove', updateHandPos);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            updateHandPos(e);
+        });
+        
+        canvas.addEventListener('mousedown', () => handActive = true);
+        canvas.addEventListener('mouseup', () => handActive = false);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handActive = true;
+        });
+        canvas.addEventListener('touchend', () => handActive = false);
+        
+        // Check if hand is near machete
+        function isHandNearMachete() {
+            if (!handActive) return false;
+            
+            const dx = handPos.x - machete.x;
+            const dy = handPos.y - machete.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            return distance < 100;
+        }
+        
+        // Draw machete
+        function drawMachete() {
+            ctx.save();
+            ctx.translate(machete.x, machete.y);
+            ctx.rotate(machete.rotation);
+            ctx.scale(machete.scale, machete.scale);
+            
+            // Draw crystal blade
+            ctx.beginPath();
+            ctx.moveTo(machetePath[0].x, machetePath[0].y);
+            for (let i = 1; i < machetePath.length; i++) {
+                ctx.lineTo(machetePath[i].x, machetePath[i].y);
+            }
+            ctx.closePath();
+            
+            // Crystal gradient
+            const gradient = ctx.createLinearGradient(0, -150, 0, 150);
+            gradient.addColorStop(0, 'rgba(200, 230, 255, 0.8)');
+            gradient.addColorStop(0.5, 'rgba(150, 200, 255, 0.9)');
+            gradient.addColorStop(1, 'rgba(200, 230, 255, 0.8)');
+            
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            // Crayon-like outline
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(100, 150, 200, 0.7)';
+            ctx.stroke();
+            
+            // Draw ripple effect
+            if (machete.ripple) {
+                const elapsed = audioCtx.currentTime - machete.ripple.startTime;
+                if (elapsed < 1) {
+                    const radius = machete.ripple.radius + elapsed * 100;
+                    const opacity = machete.ripple.opacity * (1 - elapsed);
+                    
+                    ctx.beginPath();
+                    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${opacity})`;
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                } else {
+                    machete.ripple = null;
+                }
+            }
+            
+            ctx.restore();
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Slow rotation
+            machete.rotation += 0.002;
+            
+            // Check for interaction
+            if (isHandNearMachete()) {
+                playNote();
+            }
+            
+            // Draw machete
+            drawMachete();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start animation
+        animate();
+        
+        // Hide instructions after first interaction
+        canvas.addEventListener('mousedown', () => {
+            instructions.classList.add('hidden');
+        });
+        canvas.addEventListener('touchstart', () => {
+            instructions.classList.add('hidden');
+        });
+    </script>
+</body>
+</html>

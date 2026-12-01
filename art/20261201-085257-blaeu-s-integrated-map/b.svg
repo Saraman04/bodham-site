@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <style>
+      .continent {
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        animation: pulse 8s infinite ease-in-out;
+      }
+      .particle {
+        fill: #6a5acd;
+        opacity: 0.7;
+        animation: drift 8s infinite linear;
+      }
+      .trail {
+        fill: none;
+        stroke: #6a5acd;
+        stroke-width: 0.3;
+        opacity: 0.3;
+        stroke-linecap: round;
+      }
+      @keyframes pulse {
+        0%, 100% { stroke-width: 1.5; }
+        50% { stroke-width: 2.5; }
+      }
+      @keyframes drift {
+        0% { transform: translate(0, 0); opacity: 0; }
+        10% { opacity: 0.7; }
+        90% { opacity: 0.7; }
+        100% { transform: translate(10px, 10px); opacity: 0; }
+      }
+      text {
+        font-family: serif;
+        font-size: 4px;
+        fill: #333;
+        text-anchor: middle;
+      }
+    </style>
+    <path id="africa" d="M60,60 Q55,50 50,55 Q45,65 50,70 Q55,75 60,70 Q65,65 60,60"/>
+    <path id="europe" d="M60,30 Q55,25 50,30 Q45,35 50,40 Q55,35 60,30"/>
+    <path id="asia" d="M80,40 Q85,35 90,40 Q95,50 90,55 Q85,50 80,45 Q75,50 80,40"/>
+    <path id="americas" d="M20,50 Q25,45 30,50 Q35,60 30,65 Q25,60 20,55 Q15,50 20,50"/>
+  </defs>
+  
+  <!-- Continents -->
+  <g>
+    <use xlink:href="#africa" class="continent" stroke="#8B4513" stroke-width="1.5" />
+    <use xlink:href="#europe" class="continent" stroke="#2E8B57" stroke-width="1.5" transform="translate(-10, -5)"/>
+    <use xlink:href="#asia" class="continent" stroke="#B22222" stroke-width="1.5" transform="translate(15, 0)"/>
+    <use xlink:href="#americas" class="continent" stroke="#4682B4" stroke-width="1.5" transform="translate(-30, 0)"/>
+  </g>
+  
+  <!-- Particles and trails -->
+  <g>
+    <circle class="particle" r="0.5" cx="50" cy="55">
+      <animate attributeName="cx" values="50;55;60" dur="4s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="55;50;55" dur="4s" repeatCount="indefinite"/>
+    </circle>
+    <circle class="particle" r="0.5" cx="60" cy="35">
+      <animate attributeName="cx" values="60;65;70" dur="5s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="35;30;35" dur="5s" repeatCount="indefinite"/>
+    </circle>
+    <circle class="particle" r="0.5" cx="85" cy="45">
+      <animate attributeName="cx" values="85;80;75" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="45;50;45" dur="6s" repeatCount="indefinite"/>
+    </circle>
+    <circle class="particle" r="0.5" cx="25" cy="55">
+      <animate attributeName="cx" values="25;30;35" dur="7s" repeatCount="indefinite"/>
+      <animate attributeName="cy" values="55;60;55" dur="7s" repeatCount="indefinite"/>
+    </circle>
+    
+    <path class="trail" d="M50,55 Q52.5,52.5 55,55" />
+    <path class="trail" d="M60,35 Q62.5,32.5 65,35" />
+    <path class="trail" d="M85,45 Q82.5,47.5 80,45" />
+    <path class="trail" d="M25,55 Q27.5,57.5 30,55" />
+  </g>
+  
+  <!-- Hover effects and Φ values -->
+  <g>
+    <rect x="45" y="50" width="20" height="10" rx="2" fill="white" opacity="0" id="africa-hover"/>
+    <text x="55" y="57" opacity="0" id="africa-text">Φ: 0.7</text>
+    
+    <rect x="50" y="25" width="20" height="10" rx="2" fill="white" opacity="0" id="europe-hover"/>
+    <text x="60" y="32" opacity="0" id="europe-text">Φ: 0.9</text>
+    
+    <rect x="75" y="40" width="20" height="10" rx="2" fill="white" opacity="0" id="asia-hover"/>
+    <text x="85" y="47" opacity="0" id="asia-text">Φ: 0.8</text>
+    
+    <rect x="15" y="50" width="20" height="10" rx="2" fill="white" opacity="0" id="americas-hover"/>
+    <text x="25" y="57" opacity="0" id="americas-text">Φ: 0.6</text>
+  </g>
+  
+  <script type="application/ecmascript">
+    <![CDATA[
+      const continents = {
+        'africa': { element: document.getElementById('africa-hover'), text: document.getElementById('africa-text') },
+        'europe': { element: document.getElementById('europe-hover'), text: document.getElementById('europe-text') },
+        'asia': { element: document.getElementById('asia-hover'), text: document.getElementById('asia-text') },
+        'americas': { element: document.getElementById('americas-hover'), text: document.getElementById('americas-text') }
+      };
+      
+      for (const [name, obj] of Object.entries(continents)) {
+        obj.element.addEventListener('mouseover', () => {
+          obj.element.setAttribute('opacity', '0.8');
+          obj.text.setAttribute('opacity', '1');
+          document.querySelector(`[xlink\:href="#${name}"]`).setAttribute('filter', 'url(#glow)');
+        });
+        obj.element.addEventListener('mouseout', () => {
+          obj.element.setAttribute('opacity', '0');
+          obj.text.setAttribute('opacity', '0');
+          document.querySelector(`[xlink\:href="#${name}"]`).removeAttribute('filter');
+        });
+      }
+      
+      // Audio tick on particle creation
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      function playTick() {
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+        gainNode.gain.setValueAtTime(0.01, audioContext.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.1);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + 0.1);
+      }
+      
+      setInterval(playTick, 1000);
+    ]]>
+  </script>
+  
+  <!-- Circular border -->
+  <circle cx="60" cy="60" r="58" fill="none" stroke="#E0E0E0" stroke-width="0.5" />
+</svg>

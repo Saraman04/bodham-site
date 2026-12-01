@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="120" viewBox="0 0 120 120" style="background:#f5f5f0; overflow:hidden;">
+  <defs>
+    <!-- Approximate continent shapes (hand‑drawn wavy) -->
+    <path id="contA" d="M30,55 q5,-10 15,-5 q10,5 12,-7 q2,-12 12,-8 q8,4 6,15 q-2,11 -12,9 q-10,-2 -13,6 q-3,8 -12,3 Z" fill="none" stroke="#2c3e50" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="contB" d="M80,50 q-4,-12 -14,-8 q-10,4 -11,-6 q-1,-10 -11,-5 q-9,5 -5,14 q4,9 13,6 q9,-3 12,5 q3,8 11,2 Z" fill="none" stroke="#2c3e50" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="contC" d="M55,85 q-8,-6 -14,0 q-6,6 -12,-2 q-6,-8 -14,-2 q-8,6 -2,14 q6,8 15,2 q9,-6 13,2 q4,8 12,3 Z" fill="none" stroke="#2c3e50" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Motion paths for particles (curved pheromone lines) -->
+    <path id="pathAB" d="M45,50 C55,20 65,20 75,50" fill="none"/>
+    <path id="pathBC" d="M78,55 C95,45 95,75 78,85" fill="none"/>
+    <path id="pathCA" d="M55,78 C40,95 30,70 45,55" fill="none"/>
+    <!-- Simple click sound (0.1 s white‑noise burst) -->
+    <audio id="click" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=" preload="auto"/>   
+  </defs>
+
+  <style>
+    .continent { cursor:pointer; }
+    .continent path { stroke-width:1.5; animation: pulse 8s ease-in-out infinite; }
+    .continent:hover path { stroke:#e74c3c; }
+    .phiLabel { font-family:sans-serif; font-size:6px; fill:#333; opacity:0; pointer-events:none; }
+    .continent:hover .phiLabel { opacity:1; }
+    @keyframes pulse {
+      0%,100% { stroke-width:1.5; }
+      25% { stroke-width:3; }
+      50% { stroke-width:1.5; }
+      75% { stroke-width:2.5; }
+    }
+    .particle { fill:#555; opacity:0.6; }
+    .trail { stroke:#bbb; stroke-width:0.5; stroke-linecap:round; fill:none; opacity:0.3; }
+  </style>
+
+  <!-- Continents with Φ values -->
+  <g class="continent" data-phi="0.68" transform="translate(0,0)">
+    <use xlink:href="#contA"/>
+    <text class="phiLabel" x="30" y="45">Φ=0.68</text>
+  </g>
+  <g class="continent" data-phi="0.44" transform="translate(0,0)">
+    <use xlink:href="#contB"/>
+    <text class="phiLabel" x="78" y="45">Φ=0.44</text>
+  </g>
+  <g class="continent" data-phi="0.79" transform="translate(0,0)">
+    <use xlink:href="#contC"/>
+    <text class="phiLabel" x="55" y="95">Φ=0.79</text>
+  </g>
+
+  <!-- Particle system -->
+  <g id="particles">
+    <!-- Particle A→B -->
+    <circle class="particle" r="1">
+      <animateMotion dur="8s" repeatCount="indefinite" rotate="auto">
+        <mpath xlink:href="#pathAB"/>
+      </animateMotion>
+      <animate attributeName="opacity" values="0;0.8;0" dur="8s" repeatCount="indefinite"/>
+      <set attributeName="visibility" to="visible" begin="0s"/>
+    </circle>
+    <!-- Particle B→C -->
+    <circle class="particle" r="1">
+      <animateMotion dur="8s" repeatCount="indefinite" rotate="auto" begin="2s">
+        <mpath xlink:href="#pathBC"/>
+      </animateMotion>
+      <animate attributeName="opacity" values="0;0.8;0" dur="8s" repeatCount="indefinite" begin="2s"/>
+    </circle>
+    <!-- Particle C→A -->
+    <circle class="particle" r="1">
+      <animateMotion dur="8s" repeatCount="indefinite" rotate="auto" begin="4s">
+        <mpath xlink:href="#pathCA"/>
+      </animateMotion>
+      <animate attributeName="opacity" values="0;0.8;0" dur="8s" repeatCount="indefinite" begin="4s"/>
+    </circle>
+  </g>
+
+  <!-- Faint trails that brighten as particles pass (simulated by low‑opacity paths) -->
+  <path class="trail" d="M45,50 C55,20 65,20 75,50"/>
+  <path class="trail" d="M78,55 C95,45 95,75 78,85"/>
+  <path class="trail" d="M55,78 C40,95 30,70 45,55"/>
+
+  <!-- Simple script to play a click sound each time a particle is born -->
+  <script type="application/ecmascript"><![CDATA[
+    const click = document.getElementById('click');
+    const particles = document.querySelectorAll('.particle');
+    particles.forEach(p => {
+      p.addEventListener('beginEvent', () => { click.currentTime = 0; click.play(); });
+    });
+  ]]></script>
+
+</svg>

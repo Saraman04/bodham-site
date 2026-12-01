@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Radar of Trust</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Arial', sans-serif;
+        }
+        
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        
+        .credits {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 10px;
+            color: #666;
+            opacity: 0.7;
+        }
+        
+        #audioControl {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 30px;
+            height: 30px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border: 1px solid #ccc;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="radarCanvas"></canvas>
+    <div class="credits">Radar of Trust</div>
+    <div id="audioControl">🔇</div>
+    
+    <script>
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+        const audioControl = document.getElementById('audioControl');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Audio setup
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let audioEnabled = false;
+        
+        // Sonar ping sound
+        function playSonarPing() {
+            if (!audioEnabled) return;
+            
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(400, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.3);
+            
+            gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        }
+        
+        // Background hum sound
+        function playBackgroundHum() {
+            if (!audioEnabled) return;
+            
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(60, audioCtx.currentTime);
+            
+            gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            return oscillator;
+        }
+        
+        let backgroundHum = null;
+        
+        audioControl.addEventListener('click', () => {
+            audioEnabled = !audioEnabled;
+            audioControl.textContent = audioEnabled ? '🔊' : '🔇';
+            
+            if (audioEnabled) {
+                backgroundHum = playBackgroundHum();
+            } else {
+                if (backgroundHum) backgroundHum.stop();
+            }
+        });
+        
+        // Radar dome
+        function drawRadarDome() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = Math.min(centerX, centerY) * 0.9;
+            
+            // Draw dome base
+            const gradient = ctx.createRadialGradient(
+                centerX, centerY, radius * 0.1,
+                centerX, centerY, radius
+            );
+            gradient.addColorStop(0, 'rgba(200, 220, 255, 0.8)');
+            gradient.addColorStop(0.5, 'rgba(150, 180, 220, 0.6)');
+            gradient.addColorStop(1, 'rgba(100, 140, 200, 0.2)');
+            
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            // Draw concentric circles
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            
+            for (let i = 1; i <= 4; i++) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius * i / 4, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            
+            // Draw radial lines
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(
+                    centerX + Math.cos(angle) * radius,
+                    centerY + Math.sin(angle) * radius
+                );
+                ctx.stroke();
+            }
+        }
+        
+        // Product blips
+        class Blip {
+            constructor() {
+                this.angle = Math.random() * Math.PI * 2;
+                this.distance = Math.random() * 0.8 + 0.1;
+                this.radius = 5 + Math.random() * 10;
+                this.baseHue = [0, 120, 240][Math.floor(Math.random() * 3)];
+                this.luminance = 0.3 + Math.random() * 0.5;
+                this.sensoryIntensity = Math.random();
+                this.phiLattice = null;
+                this.active = false;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = 0.01 + Math.random() * 0.02;
+            }
+            
+            draw(ctx, centerX, centerY, maxRadius) {
+                const x = centerX + Math.cos(this.angle) * this.distance * maxRadius;
+                const y = centerY + Math.sin(this.angle) * this.distance * maxRadius;
+                
+                // Pulsing effect based on sensory intensity
+                const pulse = 1 + Math.sin(Date.now() * 0.002 * this.sensoryIntensity) * 0.3;
+                const currentRadius = this.radius * pulse;
+                
+                // Draw blip
+                const gradient = ctx.createRadialGradient(
+                    x, y, currentRadius * 0.3,
+                    x, y, currentRadius
+                );
+                gradient.addColorStop(0, `hsl(${this.baseHue}, 80%, ${this.luminance * 80}%)`);
+                gradient.addColorStop(1, `hsl(${this.baseHue}, 80%, ${this.luminance * 30}%)`);
+                
+                ctx.beginPath();
+                ctx.arc(x, y, currentRadius, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // If active, draw phi lattice
+                if (this.active) {
+                    this.drawPhiLattice(ctx, x, y);
+                }
+            }
+            
+            drawPhiLattice(ctx, centerX, centerY) {
+                if (!this.phiLattice) {
+                    this.generatePhiLattice();
+                }
+                
+                this.rotation += this.rotationSpeed;
+                
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(this.rotation);
+                
+                // Draw phi spirals
+                ctx.strokeStyle = 'rgba(255, 215, 0, 0.7)';
+                ctx.lineWidth = 2;
+                
+                for (let i = 0; i < this.phiLattice.length; i++) {
+                    const point = this.phiLattice[i];
+                    const x = point.x * 100;
+                    const y = point.y * 100;
+                    
+                    if (i === 0) {
+                        ctx.beginPath();
+                        ctx.moveTo(x, y);
+                    } else {
+                        const prevPoint = this.phiLattice[i - 1];
+                        const prevX = prevPoint.x * 100;
+                        const prevY = prevPoint.y * 100;
+                        
+                        // Draw glowing node
+                        ctx.beginPath();
+                        ctx.arc(prevX, prevY, 4, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+                        ctx.fill();
+                        
+                        // Draw connection
+                        ctx.beginPath();
+                        ctx.moveTo(prevX, prevY);
+                        ctx.lineTo(x, y);
+                        ctx.stroke();
+                    }
+                }
+                
+                // Draw final node
+                const lastPoint = this.phiLattice[this.phiLattice.length - 1];
+                const lastX = lastPoint.x * 100;
+                const lastY = lastPoint.y * 100;
+                
+                ctx.beginPath();
+                ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+                ctx.fill();
+                
+                ctx.restore();
+            }
+            
+            generatePhiLattice() {
+                this.phiLattice = [];
+                const goldenRatio = (1 + Math.sqrt(5)) / 2;
+                
+                for (let i = 0; i < 50; i++) {
+                    const angle = i * goldenRatio * Math.PI * 2;
+                    const radius = Math.sqrt(i) * 0.5;
+                    this.phiLattice.push({
+                        x: radius * Math.cos(angle),
+                        y: radius * Math.sin(angle)
+                    });
+                }
+            }
+        }
+        
+        // Create blips
+        const blips = [];
+        for (let i = 0; i < 20; i++) {
+            blips.push(new Blip());
+        }
+        
+        // Radar sweep
+        let sweepAngle = 0;
+        const sweepSpeed = 0.01;
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw radar dome
+            drawRadarDome();
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(centerX, centerY) * 0.9;
+            
+            // Draw sweep line
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(
+                centerX + Math.cos(sweepAngle) * maxRadius,
+                centerY + Math.sin(sweepAngle) * maxRadius
+            );
+            ctx.stroke();
+            
+            // Update and draw blips
+            blips.forEach(blip => {
+                blip.draw(ctx, centerX, centerY, maxRadius);
+                
+                // Check if sweep is near blip
+                const angleDiff = Math.abs(sweepAngle - blip.angle) % (Math.PI * 2);
+                if (angleDiff < 0.1) {
+                    blip.luminance = 0.7 + Math.sin(Date.now() * 0.005) * 0.2;
+                } else {
+                    blip.luminance = Math.max(0.3, blip.luminance - 0.01);
+                }
+            });
+            
+            // Update sweep angle
+            sweepAngle += sweepSpeed;
+            if (sweepAngle > Math.PI * 2) {
+                sweepAngle -= Math.PI * 2;
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const maxRadius = Math.min(centerX, centerY) * 0.9;
+            
+            // Check if click is near any blip
+            blips.forEach(blip => {
+                const blipX = centerX + Math.cos(blip.angle) * blip.distance * maxRadius;
+                const blipY = centerY + Math.sin(blip.angle) * blip.distance * maxRadius;
+                
+                const distance = Math.sqrt(
+                    Math.pow(mouseX - blipX, 2) + 
+                    Math.pow(mouseY - blipY, 2)
+                );
+                
+                if (distance < blip.radius * 2) {
+                    // Toggle active state
+                    blip.active = !blip.active;
+                    
+                    if (blip.active) {
+                        playSonarPing();
+                    }
+                } else {
+                    blip.active = false;
+                }
+            });
+        });
+        
+        // Touch support
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('click', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        });
+        
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>

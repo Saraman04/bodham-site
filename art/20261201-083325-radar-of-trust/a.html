@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Radar of Trust</title>
+<style>
+html,body{margin:0;height:100%;background:#020202;overflow:hidden}
+#radar{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="radar"></canvas>
+<script>
+const canvas=document.getElementById(\'radar\');
+const ctx=canvas.getContext(\'2d\');
+let w,h;
+function resize(){w=canvas.width=window.innerWidth;h=canvas.height=window.innerHeight;}
+window.addEventListener(\'resize\',resize);
+resize();
+
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function thump(){const osc=audioCtx.createOscillator();const gain=audioCtx.createGain();osc.type=\'sine\';osc.frequency.setValueAtTime(80,audioCtx.currentTime);gain.gain.setValueAtTime(0,audioCtx.currentTime);gain.gain.linearRampToValueAtTime(0.2,audioCtx.currentTime+0.01);gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.12);osc.connect(gain).connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+0.15);}
+function sonar(){const osc=audioCtx.createOscillator();const gain=audioCtx.createGain();osc.type=\'sine\';osc.frequency.setValueAtTime(30,audioCtx.currentTime);gain.gain.setValueAtTime(0.05,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.2);osc.connect(gain).connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+0.25);}
+setInterval(sonar,4000);
+
+class Blip{
+ constructor(){
+  this.r=5+Math.random()*3;
+  this.angle=Math.random()*2*Math.PI;
+  this.dist=Math.random()*0.45*Math.min(w,h);
+  this.x=w/2+Math.cos(this.angle)*this.dist;
+  this.y=h/2+Math.sin(this.angle)*this.dist;
+  const hues=[0,120,240];
+  this.baseHue=hues[Math.floor(Math.random()*3)];
+  this.phase=Math.random()*2*Math.PI;
+ }
+ draw(t){
+  let lum=0.5+0.5*Math.sin(t*0.8+this.phase);
+  ctx.beginPath();
+  ctx.arc(this.x,this.y,this.r,0,2*Math.PI);
+  ctx.fillStyle=`hsl(${this.baseHue},80%,${50+lum*30}%)`;
+  ctx.fill();
+ }
+}
+let blips=[];
+for(let i=0;i<30;i++)blips.push(new Blip());
+
+class Lattice{
+ constructor(cx,cy){
+  this.cx=cx;this.cy=cy;this.nodes=[];this.angle=0;
+  const count=120;
+  for(let i=0;i<count;i++){
+   let a=i*137.508*Math.PI/180;
+   let r=4*i/Math.sqrt(count);
+   let x=r*Math.cos(a);
+   let y=r*Math.sin(a);
+   this.nodes.push({x,y});
+  }
+  this.start=performance.now();
+ }
+ update(dt){this.angle+=dt*0.0002;}
+ draw(){
+  ctx.save();
+  ctx.translate(this.cx,this.cy);
+  ctx.rotate(this.angle);
+  ctx.strokeStyle='rgba(255,215,0,0.7)';
+  ctx.lineWidth=1.2;
+  for(let i=0;i<this.nodes.length;i++){
+   let n=this.nodes[i];
+   ctx.beginPath();
+   ctx.arc(n.x,n.y,2,0,2*Math.PI);
+   ctx.fillStyle='rgba(255,215,0,0.9)';
+   ctx.fill();
+   if(i>0){
+    let p=this.nodes[i-1];
+    ctx.moveTo(p.x,p.y);
+    ctx.lineTo(n.x,n.y);
+    ctx.stroke();
+   }
+  }
+  ctx.restore();
+ }
+}
+let lattices=[];
+canvas.addEventListener(\'pointerdown\',e=>{
+ const rect=canvas.getBoundingClientRect();
+ const mx=e.clientX-rect.left;
+ const my=e.clientY-rect.top;
+ for(let i=0;i<blips.length;i++){
+  let b=blips[i];
+  let d=Math.hypot(b.x-mx,b.y-my);
+  if(d<b.r*1.5){
+   thump();
+   if(navigator.vibrate)navigator.vibrate(30);
+   lattices.push(new Lattice(b.x,b.y));
+   break;
+  }
+ }
+});
+function drawRadar(t){
+ ctx.clearRect(0,0,w,h);
+ // dome
+ let radius=0.48*Math.min(w,h);
+ let pulse=0.02*Math.sin(t*0.5);
+ ctx.beginPath();
+ ctx.arc(w/2,h/2,radius+pulse,0,2*Math.PI);
+ let grad=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,radius+pulse);
+ grad.addColorStop(0,'rgba(30,30,60,0.2)');
+ grad.addColorStop(1,'rgba(0,0,0,0.6)');
+ ctx.fillStyle=grad;
+ ctx.fill();
+ // blips
+ blips.forEach(b=>b.draw(t));
+ // lattices
+ let now=performance.now();
+ lattices.forEach(l=>{l.update(now-l.start);l.draw();});
+ lattices=lattices.filter(l=>now-l.start<6000);
+ requestAnimationFrame(drawRadar);
+}
+requestAnimationFrame(drawRadar);
+</script>
+</body>
+</html>
