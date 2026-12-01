@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wooden Φ Lattice Market</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f0e6;
+            font-family: 'Georgia', serif;
+            touch-action: manipulation;
+        }
+        
+        svg {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .lattice {
+            stroke: #8b6f47;
+            stroke-width: 1;
+            stroke-linecap: round;
+        }
+        
+        .ribbon {
+            fill: none;
+            stroke-linecap: round;
+            stroke-width: 8;
+            stroke-opacity: 0.8;
+            transition: stroke 0.3s ease, stroke-width 0.2s ease;
+            cursor: pointer;
+        }
+        
+        .ribbon:hover {
+            stroke-opacity: 1;
+            stroke-width: 10;
+        }
+        
+        .segment-label {
+            font-size: 10px;
+            fill: #5a4a3a;
+            text-anchor: middle;
+            pointer-events: none;
+        }
+        
+        .axis-label {
+            font-size: 12px;
+            fill: #5a4a3a;
+            text-anchor: middle;
+        }
+        
+        .touch-feedback {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background-color: rgba(255, 215, 0, 0.4);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        
+        @media (max-width: 600px) {
+            .ribbon {
+                stroke-width: 6;
+            }
+            
+            .ribbon:hover {
+                stroke-width: 8;
+            }
+        }
+    </style>
+</head>
+<body>
+    <svg id="lattice-market" viewBox="0 0 1000 600">
+        <defs>
+            <linearGradient id="highPhi" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#ffd700" />
+                <stop offset="100%" stop-color="#ffb347" />
+            </linearGradient>
+            <linearGradient id="medPhi" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#8b7355" />
+                <stop offset="100%" stop-color="#a0916b" />
+            </linearGradient>
+            <linearGradient id="lowPhi" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#5a6b8a" />
+                <stop offset="100%" stop-color="#4a5a7a" />
+            </linearGradient>
+            
+            <filter id="woodGrain" x="0" y="0" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" result="noise"/>
+                <feColorMatrix type="matrix" values="0 0 0 0 0.34
+                                        0 0 0 0 0.23
+                                        0 0 0 0 0.15
+                                        0 0 0 0 0" result="wood"/>
+                <feComposite in="SourceGraphic" in2="wood" operator="over"/>
+            </filter>
+        </defs>
+        
+        <!-- Lattice background -->
+        <g class="lattice">
+            <line x1="100" y1="50" x2="900" y2="50"/>
+            <line x1="100" y1="100" x2="900" y2="100"/>
+            <line x1="100" y1="150" x2="900" y2="150"/>
+            <line x1="100" y1="200" x2="900" y2="200"/>
+            <line x1="100" y1="250" x2="900" y2="250"/>
+            <line x1="100" y1="300" x2="900" y2="300"/>
+            <line x1="100" y1="350" x2="900" y2="350"/>
+            <line x1="100" y1="400" x2="900" y2="400"/>
+            <line x1="100" y1="450" x2="900" y2="450"/>
+            <line x1="100" y1="500" x2="900" y2="500"/>
+            <line x1="100" y1="550" x2="900" y2="550"/>
+            
+            <line x1="100" y1="50" x2="100" y2="550"/>
+            <line x1="200" y1="50" x2="200" y2="550"/>
+            <line x1="300" y1="50" x2="300" y2="550"/>
+            <line x1="400" y1="50" x2="400" y2="550"/>
+            <line x1="500" y1="50" x2="500" y2="550"/>
+            <line x1="600" y1="50" x2="600" y2="550"/>
+            <line x1="700" y1="50" x2="700" y2="550"/>
+            <line x1="800" y1="50" x2="800" y2="550"/>
+            <line x1="900" y1="50" x2="900" y2="550"/>
+        </g>
+        
+        <!-- Market segments (ribbons) -->
+        <g>
+            <!-- Tech -->
+            <path class="ribbon" d="M 150 100 Q 200 120 250 100"
+                  stroke="url(#highPhi)"
+                  data-phi="0.85" data-cap="1200"
+                  data-volatility="0.6"/>
+            <text class="segment-label" x="200" y="90">Tech</text>
+            
+            <!-- Finance -->
+            <path class="ribbon" d="M 650 150 Q 700 130 750 150"
+                  stroke="url(#highPhi)"
+                  data-phi="0.92" data-cap="1800"
+                  data-volatility="0.8"/>
+            <text class="segment-label" x="700" y="140">Finance</text>
+            
+            <!-- Healthcare -->
+            <path class="ribbon" d="M 300 250 Q 400 230 500 250"
+                  stroke="url(#medPhi)"
+                  data-phi="0.65" data-cap="900"
+                  data-volatility="0.4"/>
+            <text class="segment-label" x="400" y="240">Healthcare</text>
+            
+            <!-- Energy -->
+            <path class="ribbon" d="M 150 400 Q 300 380 450 400"
+                  stroke="url(#lowPhi)"
+                  data-phi="0.30" data-cap="500"
+                  data-volatility="0.7"/>
+            <text class="segment-label" x="300" y="390">Energy</text>
+            
+            <!-- Consumer -->
+            <path class="ribbon" d="M 550 350 Q 650 370 750 350"
+                  stroke="url(#medPhi)"
+                  data-phi="0.50" data-cap="700"
+                  data-volatility="0.5"/>
+            <text class="segment-label" x="650" y="340">Consumer</text>
+            
+            <!-- Industrials -->
+            <path class="ribbon" d="M 250 500 Q 400 480 550 500"
+                  stroke="url(#lowPhi)"
+                  data-phi="0.40" data-cap="400"
+                  data-volatility="0.6"/>
+            <text class="segment-label" x="400" y="490">Industrials</text>
+        </g>
+        
+        <!-- Axis labels -->
+        <text class="axis-label" x="500" y="30">Market Capitalization →</text>
+        <text class="axis-label" x="50" y="300" transform="rotate(-90, 50, 300)">Φ (Integrated Information) ↑</text>
+        
+        <!-- Touch feedback element -->
+        <div class="touch-feedback" id="touchFeedback"></div>
+    </svg>
+    
+    <script>
+        const svg = document.getElementById('lattice-market');
+        const ribbons = document.querySelectorAll('.ribbon');
+        const touchFeedback = document.getElementById('touchFeedback');
+        
+        // Simulate haptic resistance via visual/audio feedback
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let humNode, chimeNodes = [];
+        
+        // Create a low-frequency hum that varies with average Φ
+        function createHum(avgPhi) {
+            if (humNode) humNode.stop();
+            humNode = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            humNode.type = 'sine';
+            humNode.frequency.value = 80 + (avgPhi * 40);
+            gainNode.gain.value = 0.05 + (avgPhi * 0.1);
+            humNode.connect(gainNode).connect(audioContext.destination);
+            humNode.start();
+        }
+        
+        // Play a chime based on volatility
+        function playChime(volatility) {
+            const chimeNode = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            chimeNode.type = 'sine';
+            chimeNode.frequency.value = 440 + (Math.random() * 200 - 100);
+            gainNode.gain.value = 0.1 * volatility;
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1);
+            chimeNode.connect(gainNode).connect(audioContext.destination);
+            chimeNode.start();
+            chimeNode.stop(audioContext.currentTime + 1);
+            chimeNodes.push(chimeNode);
+        }
+        
+        // Visual feedback for touch
+        function showTouchFeedback(x, y, phi) {
+            touchFeedback.style.left = `${x}px`;
+            touchFeedback.style.top = `${y}px`;
+            touchFeedback.style.width = `${15 + (phi * 20)}px`;
+            touchFeedback.style.height = `${15 + (phi * 20)}px`;
+            touchFeedback.style.opacity = '0.7';
+            touchFeedback.style.backgroundColor = `rgba(255, 215, 0, ${0.3 + (phi * 0.4)})`;
+            
+            setTimeout(() => {
+                touchFeedback.style.opacity = '0';
+            }, 300);
+        }
+        
+        // Handle interaction
+        function handleInteraction(e) {
+            const rect = svg.getBoundingClientRect();
+            const x = e.clientX || e.touches[0].clientX;
+            const y = e.clientY || e.touches[0].clientY;
+            const svgX = x - rect.left;
+            const svgY = y - rect.top;
+            
+            let totalPhi = 0;
+            let ribbonCount = 0;
+            
+            ribbons.forEach(ribbon => {
+                const phi = parseFloat(ribbon.getAttribute('data-phi'));
+                const volatility = parseFloat(ribbon.getAttribute('data-volatility'));
+                
+                // Check if touch is near the ribbon (simplified for demo)
+                const path = ribbon.getAttribute('d');
+                if (path.includes(`${Math.round(svgX / 10) * 10}`) || 
+                    Math.random() > 0.7) { // Randomly trigger for demo
+                    ribbon.style.strokeWidth = 12 + (phi * 8);
+                    setTimeout(() => {
+                        ribbon.style.strokeWidth = 8 + (phi * 4);
+                    }, 200);
+                    
+                    showTouchFeedback(x, y, phi);
+                    playChime(volatility);
+                    totalPhi += phi;
+                    ribbonCount++;
+                }
+            });
+            
+            if (ribbonCount > 0) {
+                createHum(totalPhi / ribbonCount);
+            }
+        }
+        
+        // Event listeners
+        svg.addEventListener('mousemove', handleInteraction);
+        svg.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            handleInteraction(e);
+        });
+        
+        svg.addEventListener('click', handleInteraction);
+        svg.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            handleInteraction(e);
+        });
+        
+        // Initialize hum
+        createHum(0.5);
+    </script>
+</body>
+</html>

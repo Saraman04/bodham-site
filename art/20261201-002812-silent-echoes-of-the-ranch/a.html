@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Silent Echoes of the Ranch</title>
+<style>
+body,html{margin:0;padding:0;height:100%;background:#0a0c2b;overflow:hidden;color:#ddd;font-family:sans-serif;}
+#scene{position:relative;width:100%;height:100%;overflow:hidden;}
+#fog{position:absolute;top:0;left:0;width:100%;height:100%;background:radial-gradient(circle at 50% 0%,rgba(255,255,255,0.08),transparent 70%);pointer-events:none;}
+#lantern{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);width:80px;height:120px;background:radial-gradient(circle,#ffb84d 0%,#8c4a00 70%);border-radius:50% 50% 45% 45%;box-shadow:0 0 30px 10px rgba(255,184,77,0.6);}
+#bench{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);width:200px;height:30px;background:#4b3a2a;border-radius:5px;}
+#text{position:absolute;top:5%;width:100%;text-align:center;font-size:1.2em;opacity:0.7;transition:opacity .5s;}
+.tumbleweed{position:absolute;width:30px;height:30px;background:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="%23ccc" d="M32 2c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4zm0 48c-2.2 0-4 1.8-4 4s1.8 4 4 4 4-1.8 4-4-1.8-4-4-4z"/></svg>') no-repeat center/contain;animation:drift 12s linear infinite;opacity:0.5;}
+@keyframes drift{0%{transform:translate(0,0) rotate(0deg);}100%{transform:translate(calc(100vw - 30px),calc(100vh - 30px)) rotate(720deg);}}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="fog"></div>
+  <div id="lantern"></div>
+  <div id="bench"></div>
+  <div id="text"></div>
+</div>
+<script>
+// Narrative lines – placeholder text representing Chief Yowlachie's voice
+const lines = [
+  {text:"I have walked these plains for many moons.", duration:3000},
+  {text:"The wind carries stories of the ancestors.", duration:3000},
+  {text:"Even the stars listen to our silence.", duration:3000}
+];
+let idx = 0;
+let started = false;
+let audioCtx, droneOsc;
+function initAudio(){
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  droneOsc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  droneOsc.frequency.value = 30; // low‑frequency hum
+  gain.gain.value = 0.02;
+  droneOsc.connect(gain).connect(audioCtx.destination);
+  droneOsc.start();
+}
+function start(){
+  if(started) return;
+  started = true;
+  if(!audioCtx) initAudio();
+  spawnTumbleweeds(6);
+  // simulate the uncanny 4 a.m. after a short delay
+  setTimeout(triggerLine, 4000);
+}
+function triggerLine(){
+  if(idx>=lines.length) return;
+  const line = lines[idx];
+  const txt = document.getElementById('text');
+  txt.textContent = line.text;
+  txt.style.opacity = '1';
+  speak(line.text);
+  vibrate(line.duration);
+  setTimeout(()=>{txt.style.opacity='0.7';}, 2000);
+  idx++;
+  setTimeout(triggerLine, line.duration + 2000);
+}
+function speak(text){
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.voice = speechSynthesis.getVoices().find(v=>v.lang.startsWith('en'))||null;
+  speechSynthesis.speak(utter);
+}
+function vibrate(duration){
+  if('vibrate' in navigator){
+    // two short pulses representing a recoil
+    navigator.vibrate([duration/3,80,duration/3]);
+  }
+}
+function spawnTumbleweeds(count){
+  for(let i=0;i<count;i++){
+    const el = document.createElement('div');
+    el.className = 'tumbleweed';
+    el.style.top = Math.random()*80 + 'vh';
+    el.style.left = Math.random()*80 + 'vw';
+    el.style.animationDuration = (8+Math.random()*4) + 's';
+    document.body.appendChild(el);
+  }
+}
+// Start on first interaction (click / tap) – needed for AudioContext on mobile
+document.body.addEventListener('click', start, {once:true});
+document.body.addEventListener('touchstart', start, {once:true});
+</script>
+</body>
+</html>

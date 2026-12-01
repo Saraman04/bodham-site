@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="flowGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4a90e2" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#6a5acd" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#ff8c00" stop-opacity="0.8"/>
+    </linearGradient>
+    <filter id="turbulence" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" result="turbulence"/>
+      <feDisplacementMap in2="turbulence" in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <path id="damPath" d="M0,0 L0,20 L10,10 Z" fill="#555"/>
+    <path id="ripple" d="M0,0 Q5,10 10,0 Q15,-10 20,0" stroke="#fff" stroke-width="0.5" fill="none"/>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="100%" height="100%" fill="#f0f8ff"/>
+
+  <!-- Main River Flow -->
+  <path id="mainFlow" d="M50,100 C100,80 150,120 200,100 C250,80 300,120 350,100 C400,80 450,120 500,150 C550,180 600,220 650,200 C700,180 750,220 750,300 C750,400 650,450 600,500 C550,550 400,520 300,500 C200,480 100,520 50,500"
+        fill="none" stroke="url(#flowGradient)" stroke-width="40" stroke-linecap="round" stroke-opacity="0.7" filter="url(#turbulence)"/>
+
+  <!-- Tributaries (Attentional Pricing Nodes) -->
+  <g id="tributaries">
+    <path d="M200,100 L180,60" fill="none" stroke="#6a5acd" stroke-width="8" stroke-opacity="0.6"/>
+    <path d="M350,100 L370,40" fill="none" stroke="#6a5acd" stroke-width="6" stroke-opacity="0.6"/>
+    <path d="M500,150 L520,90" fill="none" stroke="#6a5acd" stroke-width="10" stroke-opacity="0.6"/>
+    <path d="M600,500 L580,450" fill="none" stroke="#6a5acd" stroke-width="8" stroke-opacity="0.6"/>
+    <path d="M300,500 L320,440" fill="none" stroke="#6a5acd" stroke-width="6" stroke-opacity="0.6"/>
+  </g>
+
+  <!-- Dams (Modulatory Effects) -->
+  <g id="dams">
+    <use xlink:href="#damPath" transform="translate(180,60) rotate(-30)" fill="#555"/>
+    <use xlink:href="#damPath" transform="translate(370,40) rotate(-10)" fill="#555"/>
+    <use xlink:href="#damPath" transform="translate(520,90) rotate(-45)" fill="#777"/>
+    <use xlink:href="#damPath" transform="translate(580,450) rotate(20)" fill="#555"/>
+    <use xlink:href="#damPath" transform="translate(320,440) rotate(30)" fill="#555"/>
+  </g>
+
+  <!-- Widened Segment (5-HT1D, L-741604) -->
+  <path id="widenedSegment" d="M600,220 C650,250 700,250 750,300"
+        fill="none" stroke="#ff8c00" stroke-width="60" stroke-linecap="round" stroke-opacity="0.9" filter="url(#glow)"/>
+
+  <!-- Turbulence Ripples -->
+  <g id="ripples" opacity="0.7">
+    <use xlink:href="#ripple" transform="translate(650,250) scale(1.2)"/>
+    <use xlink:href="#ripple" transform="translate(700,280) scale(0.8)"/>
+    <use xlink:href="#ripple" transform="translate(680,260) scale(1)"/>
+  </g>
+
+  <!-- Labels -->
+  <text x="680" y="330" font-family="Arial" font-size="14" fill="#333" font-weight="bold">5-HT1D (L-741604)</text>
+  <text x="400" y="40" font-family="Arial" font-size="16" fill="#333" font-style="italic">Neuro-River Flow Map</text>
+
+  <!-- Interactive Tooltips (hidden by default) -->
+  <script type="application/ecmascript">
+    <![CDATA[
+      const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      tooltip.setAttribute("x", "0");
+      tooltip.setAttribute("y", "20");
+      tooltip.setAttribute("font-family", "Arial");
+      tooltip.setAttribute("font-size", "12");
+      tooltip.setAttribute("fill", "#333");
+      tooltip.style.opacity = "0";
+      document.documentElement.appendChild(tooltip);
+
+      const elements = [
+        {id: "mainFlow", text: "Main Φ Flow: Integrated Information"},
+        {id: "tributaries", text: "Attentional Pricing Nodes"},
+        {id: "dams", text: "Modulatory Effects"},
+        {id: "widenedSegment", text: "5-HT1D (L-741604): Widened Channel"},
+        {id: "ripples", text: "Turbulence (Flow Dynamics)"}
+      ];
+
+      elements.forEach(el => {
+        const element = document.getElementById(el.id);
+        if (element) {
+          element.addEventListener("mouseover", (e) => {
+            tooltip.setAttribute("x", e.clientX - 380);
+            tooltip.setAttribute("y", e.clientY - 280);
+            tooltip.textContent = el.text;
+            tooltip.style.opacity = "1";
+          });
+          element.addEventListener("mouseout", () => {
+            tooltip.style.opacity = "0";
+          });
+        }
+      });
+    ]]>
+  </script>
+</svg>
