@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shadow‑User Symphony</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;overflow:hidden;}
+#playBtn{padding:1rem 2rem;font-size:1.2rem;margin-bottom:1rem;cursor:pointer;}
+#svg{position:absolute;top:0;left:0;width:100vw;height:100vh;pointer-events:none;}
+</style>
+</head>
+<body>
+<button id="playBtn">Play</button>
+<svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+let audioCtx, masterGain, droneGain;
+let clickCount=0;
+const baseFreq=40;
+const maxGain=0.3;
+const svg=document.getElementById('svg');
+let pulseCircle;
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  masterGain=audioCtx.createGain();
+  masterGain.gain.value=0;
+  masterGain.connect(audioCtx.destination);
+  masterGain.gain.linearRampToValueAtTime(maxGain,audioCtx.currentTime+2);
+  droneGain=audioCtx.createGain();
+  droneGain.gain.value=0.2;
+  droneGain.connect(masterGain);
+}
+function addPartial(){
+  const osc=audioCtx.createOscillator();
+  const detune=Math.random()*30-15; // +/-15 cents
+  osc.frequency.value=baseFreq+clickCount*2;
+  osc.detune.value=detune;
+  osc.type='sine';
+  osc.connect(droneGain);
+  osc.start();
+}
+function clickSound(){
+  const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*0.05,audioCtx.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<data.length;i++){
+    data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,2);
+  }
+  const src=audioCtx.createBufferSource();
+  src.buffer=buffer;
+  src.connect(masterGain);
+  src.start();
+}
+function handleClick(e){
+  clickCount++;
+  addPartial();
+  clickSound();
+  spawnLine(e.clientX,e.clientY);
+}
+function spawnLine(x,y){
+  const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+  const cx=window.innerWidth/2, cy=window.innerHeight/2;
+  line.setAttribute('x1',cx);
+  line.setAttribute('y1',cy);
+  line.setAttribute('x2',x);
+  line.setAttribute('y2',y);
+  line.setAttribute('stroke','hsl('+Math.random()*360+',100%,70%)');
+  line.setAttribute('stroke-width','2');
+  line.setAttribute('stroke-opacity','1');
+  line.style.transition='stroke-opacity 0.8s linear';
+  svg.appendChild(line);
+  setTimeout(()=>{line.setAttribute('stroke-opacity','0');},50);
+  setTimeout(()=>{svg.removeChild(line);},900);
+}
+function initVisual(){
+  pulseCircle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+  pulseCircle.setAttribute('cx',window.innerWidth/2);
+  pulseCircle.setAttribute('cy',window.innerHeight/2);
+  pulseCircle.setAttribute('r',30);
+  pulseCircle.setAttribute('stroke','#fff');
+  pulseCircle.setAttribute('stroke-width','2');
+  pulseCircle.setAttribute('fill','none');
+  svg.appendChild(pulseCircle);
+  requestAnimationFrame(animatePulse);
+}
+function animatePulse(){
+  const t=performance.now()/1000;
+  const r=30+10*Math.abs(Math.sin(t*2));
+  pulseCircle.setAttribute('r',r);
+  requestAnimationFrame(animatePulse);
+}
+document.getElementById('playBtn').addEventListener('click',()=>{
+  initAudio();
+  initVisual();
+  document.getElementById('playBtn').style.display='none';
+  document.body.addEventListener('click',handleClick);
+});
+</script>
+</body>
+</html>

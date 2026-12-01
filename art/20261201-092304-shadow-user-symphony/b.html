@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadow-User Symphony</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+        }
+        #playButton {
+            position: absolute;
+            padding: 15px 30px;
+            font-size: 18px;
+            background-color: #333;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        #playButton:hover {
+            background-color: #555;
+        }
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+        .info {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            color: #666;
+            text-align: center;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <button id="playButton">Play</button>
+    <canvas id="canvas"></canvas>
+    <div class="info">Shadow-User Symphony: Each click layers sound into a collective drone</div>
+    
+    <script>
+        const playButton = document.getElementById('playButton');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let audioContext;
+        let masterGain;
+        let activeOscillators = [];
+        let activePercussions = [];
+        let partialCounter = 0;
+        const maxVolume = 0.7;
+        const fadeOutDuration = 10;
+        let isPlaying = false;
+        let lastResetTime = 0;
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Initialize audio
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioContext.createGain();
+            masterGain.gain.value = 0;
+            masterGain.connect(audioContext.destination);
+            
+            // Visual sphere
+            drawSphere();
+        }
+        
+        // Draw central sphere
+        function drawSphere() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 50, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Create sound for click
+        function createClickSound() {
+            if (!isPlaying) return;
+            
+            // Add a new partial to the drone
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            // Frequency: base 40Hz + detuned partials
+            const baseFreq = 40;
+            const detune = (Math.random() * 4 - 2) * (partialCounter % 3 === 0 ? 10 : 1);
+            oscillator.frequency.value = baseFreq + (partialCounter * 0.5) + detune;
+            
+            // Gain envelope
+            gainNode.gain.value = 0;
+            gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.03 * (1 - partialCounter / 100), audioContext.currentTime + 0.1);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 5);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(masterGain);
+            oscillator.start();
+            
+            activeOscillators.push({ oscillator, gainNode });
+            
+            // Add percussion
+            const percussionGain = audioContext.createGain();
+            percussionGain.gain.value = 0.1;
+            percussionGain.connect(masterGain);
+            
+            const percussionOsc = audioContext.createOscillator();
+            percussionOsc.type = 'square';
+            percussionOsc.frequency.value = 800 + Math.random() * 400;
+            percussionOsc.connect(percussionGain);
+            percussionOsc.start();
+            percussionOsc.stop(audioContext.currentTime + 0.1);
+            
+            activePercussions.push(percussionGain);
+            
+            // Visual feedback
+            drawClickVisual();
+            
+            partialCounter++;
+            
+            // Adjust master volume
+            const currentVolume = Math.min(maxVolume, 0.05 + partialCounter * 0.005);
+            masterGain.gain.linearRampToValueAtTime(currentVolume, audioContext.currentTime + 0.5);
+            
+            // Reset if too dense
+            if (partialCounter > 100 && audioContext.currentTime - lastResetTime > fadeOutDuration) {
+                resetSoundField();
+            }
+        }
+        
+        // Draw visual feedback for click
+        function drawClickVisual() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 50 + Math.random() * 100;
+            const endX = centerX + Math.cos(angle) * distance;
+            const endY = centerY + Math.sin(angle) * distance;
+            
+            ctx.strokeStyle = `hsl(${Math.random() * 60 + 200}, 70%, 50%)`;
+            ctx.lineWidth = 1 + Math.random() * 2;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+            
+            // Fade out the line
+            setTimeout(() => {
+                ctx.globalAlpha = 0.1;
+                ctx.strokeStyle = '#f5f5f5';
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+                drawSphere();
+            }, 200);
+        }
+        
+        // Reset sound field
+        function resetSoundField() {
+            lastResetTime = audioContext.currentTime;
+            
+            // Fade out all oscillators
+            activeOscillators.forEach(({ oscillator, gainNode }) => {
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + fadeOutDuration);
+                oscillator.stop(audioContext.currentTime + fadeOutDuration + 0.1);
+            });
+            
+            // Clear arrays
+            activeOscillators = [];
+            activePercussions.forEach(gain => gain.gain.exponentialRampToValueAtTime(0, audioContext.currentTime + 0.1));
+            activePercussions = [];
+            
+            // Reset counter
+            partialCounter = 0;
+            
+            // Fade out master
+            masterGain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + fadeOutDuration);
+            
+            // After fade out, start fresh
+            setTimeout(() => {
+                masterGain.gain.value = 0;
+                drawSphere();
+            }, fadeOutDuration * 1000);
+        }
+        
+        // Start/stop
+        playButton.addEventListener('click', () => {
+            if (!isPlaying) {
+                initAudio();
+                canvas.style.display = 'block';
+                playButton.style.display = 'none';
+                isPlaying = true;
+                
+                // Start with initial volume
+                masterGain.gain.value = 0.05;
+                
+                // Create first sound
+                createClickSound();
+            }
+        });
+        
+        // Handle clicks
+        canvas.addEventListener('click', createClickSound);
+    </script>
+</body>
+</html>

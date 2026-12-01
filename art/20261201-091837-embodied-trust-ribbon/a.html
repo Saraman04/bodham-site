@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Embodied Trust Ribbon</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#fff;}
+canvas{display:block;}
+#label{position:absolute;top:10px;left:10px;font-family:sans-serif;color:#555;}
+</style>
+</head>
+<body>
+<div id="label">Embodied Trust Ribbon</div>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const sun={x:120,y:canvas.height/2,r:40};
+let free={x:canvas.width-120,y:canvas.height/2};
+let dragging=false;
+let target={x:free.x, y:free.y};
+let vel={x:0,y:0};
+
+const spring=0.1;
+const damping=0.8;
+
+function drawSun(){
+  ctx.save();
+  ctx.translate(sun.x,sun.y);
+  ctx.beginPath();
+  ctx.arc(0,0,sun.r,0,Math.PI*2);
+  ctx.fillStyle='#fdd835';
+  ctx.shadowColor='#fdd835';
+  ctx.shadowBlur=10;
+  ctx.fill();
+  // rays
+  for(let i=0;i<12;i++){
+    const angle=i*Math.PI/6;
+    const r1=sun.r;
+    const r2=sun.r+15+Math.random()*5;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle)*r1, Math.sin(angle)*r1);
+    ctx.lineTo(Math.cos(angle)*r2, Math.sin(angle)*r2);
+    ctx.strokeStyle='#fdd835';
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+  // smile
+  ctx.beginPath();
+  ctx.arc(0,5,15,0,Math.PI);
+  ctx.strokeStyle='#000';
+  ctx.lineWidth=3;
+  ctx.stroke();
+  // eyes
+  ctx.beginPath();
+  ctx.arc(-7,-5,3,0,Math.PI*2);
+  ctx.arc(7,-5,3,0,Math.PI*2);
+  ctx.fillStyle='#000';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRibbon(){
+  ctx.save();
+  ctx.lineCap='round';
+  ctx.lineJoin='round';
+  const stretch=Math.hypot(free.x-sun.x, free.y-sun.y);
+  const glow=Math.min(30, stretch/5);
+  ctx.shadowColor='rgba(255,215,0,0.6)';
+  ctx.shadowBlur=glow;
+  ctx.strokeStyle='#f9a825';
+  ctx.lineWidth=8;
+  ctx.beginPath();
+  ctx.moveTo(sun.x,sun.y);
+  ctx.quadraticCurveTo((sun.x+free.x)/2+Math.sin(Date.now()*0.002)*5,
+                       (sun.y+free.y)/2+Math.cos(Date.now()*0.002)*5,
+                       free.x,free.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(dragging){
+    target.x=mouse.x;
+    target.y=mouse.y;
+  }
+  // spring physics
+  const dx=target.x-free.x;
+  const dy=target.y-free.y;
+  vel.x+=dx*spring;
+  vel.y+=dy*spring;
+  vel.x*=damping;
+  vel.y*=damping;
+  free.x+=vel.x;
+  free.y+=vel.y;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawSun();
+  drawRibbon();
+}
+animate();
+
+let mouse={x:0,y:0};
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  mouse.x=e.clientX-rect.left;
+  mouse.y=e.clientY-rect.top;
+  const d=Math.hypot(mouse.x-free.x, mouse.y-free.y);
+  if(d<30){
+    dragging=true;
+    if(navigator.vibrate){navigator.vibrate([30,30,30]);}
+    startAudio();
+  }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  const rect=canvas.getBoundingClientRect();
+  mouse.x=e.clientX-rect.left;
+  mouse.y=e.clientY-rect.top;
+});
+canvas.addEventListener('pointerup',()=>{dragging=false; stopAudio();});
+canvas.addEventListener('pointercancel',()=>{dragging=false; stopAudio();});
+
+let audioCtx, osc, gain, lfo;
+function startAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  osc=audioCtx.createOscillator();
+  gain=audioCtx.createGain();
+  lfo=audioCtx.createOscillator();
+  const lfoGain=audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(220,audioCtx.currentTime);
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  lfo.type='sine';
+  lfo.frequency.setValueAtTime(10,audioCtx.currentTime); // ~mu rhythm
+  lfoGain.gain.setValueAtTime(0.2,audioCtx.currentTime);
+  lfo.connect(lfoGain).connect(gain.gain);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  lfo.start();
+  gain.gain.linearRampToValueAtTime(0.1,audioCtx.currentTime+0.2);
+}
+function stopAudio(){
+  if(!audioCtx) return;
+  gain.gain.linearRampToValueAtTime(0,audioCtx.currentTime+0.3);
+  setTimeout(()=>{osc.stop(); lfo.stop(); audioCtx.close(); audioCtx=null;},400);
+}
+</script>
+</body>
+</html>

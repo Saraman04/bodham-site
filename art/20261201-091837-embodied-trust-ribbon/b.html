@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Embodied Trust Ribbon</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      background-color: #f8f8f8;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: 'Comic Sans MS', cursive, sans-serif;
+    }
+    .canvas {
+      width: 90vw;
+      height: 90vh;
+      position: relative;
+    }
+    #ribbon {
+      stroke: #ff6b6b;
+      stroke-width: 4;
+      stroke-linecap: round;
+      fill: none;
+      filter: drop-shadow(0 0 2px rgba(255, 107, 107, 0.5));
+    }
+    #sun {
+      fill: #ffeb3b;
+      stroke: #ffc107;
+      stroke-width: 2;
+    }
+    .sun-ray {
+      fill: #ffc107;
+    }
+    .instruction {
+      position: absolute;
+      bottom: 20px;
+      color: #666;
+      font-size: 14px;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas">
+    <svg id="scene" width="100%" height="100%" viewBox="0 0 800 600">
+      <!-- Sun -->
+      <g id="sun" transform="translate(100, 100)">
+        <circle cx="0" cy="0" r="30" id="sun-core"/>
+        <circle cx="-25" cy="-25" r="8" class="sun-ray"/>
+        <circle cx="0" cy="-35" r="8" class="sun-ray"/>
+        <circle cx="25" cy="-25" r="8" class="sun-ray"/>
+        <circle cx="35" cy="0" r="8" class="sun-ray"/>
+        <circle cx="25" cy="25" r="8" class="sun-ray"/>
+        <circle cx="0" cy="35" r="8" class="sun-ray"/>
+        <circle cx="-25" cy="25" r="8" class="sun-ray"/>
+        <circle cx="-35" cy="0" r="8" class="sun-ray"/>
+        <!-- Smiley -->
+        <path d="M -12,-5 Q -8,-12 0,-8 Q 8,-12 12,-5" stroke="#ff6b6b" stroke-width="2" fill="none"/>
+        <circle cx="-8" cy="-2" r="2" fill="#ff6b6b"/>
+        <circle cx="8" cy="-2" r="2" fill="#ff6b6b"/>
+      </g>
+      
+      <!-- Ribbon -->
+      <path id="ribbon" d="M 100 100 L 100 100"/>
+    </svg>
+    <div class="instruction">Drag the ribbon</div>
+  </div>
+
+  <script>
+    const svg = document.getElementById('scene');
+    const ribbon = document.getElementById('ribbon');
+    const sun = document.getElementById('sun');
+    const sunCore = document.getElementById('sun-core');
+    const instruction = document.querySelector('.instruction');
+
+    let isDragging = false;
+    let ribbonPath = [{x: 100, y: 100}, {x: 100, y: 100}];
+    let vibrationActive = false;
+    let lastVibrateTime = 0;
+    const muRhythmFrequency = 10; // Hz
+    const muRhythmInterval = 1000 / muRhythmFrequency;
+
+    // Create audio context for ambient tone
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 220;
+    gainNode.gain.value = 0;
+    oscillator.start();
+
+    // Update ribbon path
+    function updateRibbon() {
+      let pathData = `M ${ribbonPath[0].x} ${ribbonPath[0].y}`;
+      for (let i = 1; i < ribbonPath.length; i++) {
+        pathData += ` L ${ribbonPath[i].x} ${ribbonPath[i].y}`;
+      }
+      ribbon.setAttribute('d', pathData);
+    }
+
+    // Generate wobbly ribbon points
+    function generateWobblyPoints(start, end, segments = 20) {
+      const points = [];
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const x = start.x + (end.x - start.x) * t;
+        const y = start.y + (end.y - start.y) * t;
+        // Add some wobble
+        const wobbleX = Math.sin(t * Math.PI * 8) * 5 * (1 - t);
+        const wobbleY = Math.cos(t * Math.PI * 6) * 5 * (1 - t);
+        points.push({x: x + wobbleX, y: y + wobbleY});
+      }
+      return points;
+    }
+
+    // Start drag
+    function startDrag(e) {
+      isDragging = true;
+      instruction.style.opacity = '0';
+      ribbonPath = [{x: 100, y: 100}, getEventPosition(e)];
+      ribbonPath = generateWobblyPoints(ribbonPath[0], ribbonPath[1]);
+      updateRibbon();
+      updateGlowAndVibration(true);
+    }
+
+    // End drag
+    function endDrag() {
+      if (!isDragging) return;
+      isDragging = false;
+      updateGlowAndVibration(false);
+
+      // Animate ribbon back
+      const startTime = Date.now();
+      const duration = 800;
+      const startPoints = [...ribbonPath];
+      const endPoints = generateWobblyPoints({x: 100, y: 100}, {x: 100, y: 100}, startPoints.length - 1);
+
+      function animate() {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        ribbonPath = startPoints.map((point, i) => {
+          return {
+            x: point.x + (endPoints[i].x - point.x) * progress,
+            y: point.y + (endPoints[i].y - point.y) * progress
+          };
+        });
+        
+        updateRibbon();
+        
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        }
+      }
+      
+      animate();
+    }
+
+    // Update during drag
+    function updateDrag(e) {
+      if (!isDragging) return;
+      const pos = getEventPosition(e);
+      ribbonPath = generateWobblyPoints({x: 100, y: 100}, pos);
+      updateRibbon();
+      
+      // Make sun jiggle
+      const distance = Math.sqrt(Math.pow(pos.x - 100, 2) + Math.pow(pos.y - 100, 2));
+      const jiggle = Math.min(distance / 20, 5);
+      sun.setAttribute('transform', `translate(100, 100) rotate(${jiggle * Math.sin(Date.now() / 100)})`);
+      
+      // Update smile
+      const smilePath = document.querySelector('#sun path');
+      const smileWidth = 12 + (distance / 50);
+      smilePath.setAttribute('d', `M -${smileWidth},-5 Q -${smileWidth/1.5},-${12 + (distance/100)} 0,-${8 + (distance/100)} Q ${smileWidth/1.5},-${12 + (distance/100)} ${smileWidth},-5`);
+    }
+
+    // Get event position relative to SVG
+    function getEventPosition(e) {
+      const rect = svg.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      return {
+        x: (x / rect.width) * 800,
+        y: (y / rect.height) * 600
+      };
+    }
+
+    // Update glow and vibration
+    function updateGlowAndVibration(active) {
+      if (active) {
+        ribbon.style.filter = 'drop-shadow(0 0 8px rgba(255, 235, 59, 0.7))';
+        sunCore.style.filter = 'drop-shadow(0 0 6px rgba(255, 235, 59, 0.7))';
+        
+        // Start audio
+        gainNode.gain.value = 0.1;
+        
+        // Start vibration pattern
+        if (!vibrationActive) {
+          vibrationActive = true;
+          lastVibrateTime = Date.now();
+          vibratePattern();
+        }
+      } else {
+        ribbon.style.filter = 'drop-shadow(0 0 2px rgba(255, 107, 107, 0.5))';
+        sunCore.style.filter = 'none';
+        
+        // Stop audio
+        gainNode.gain.value = 0;
+        
+        // Reset sun
+        sun.setAttribute('transform', 'translate(100, 100)');
+        const smilePath = document.querySelector('#sun path');
+        smilePath.setAttribute('d', 'M -12,-5 Q -8,-12 0,-8 Q 8,-12 12,-5');
+        
+        vibrationActive = false;
+      }
+    }
+
+    // Mu-rhythm vibration pattern
+    function vibratePattern() {
+      if (!vibrationActive) return;
+      
+      const now = Date.now();
+      if (now - lastVibrateTime >= muRhythmInterval) {
+        if (window.navigator.vibrate) {
+          window.navigator.vibrate(30);
+        }
+        
+        // Pulse audio frequency
+        const distance = Math.sqrt(
+          Math.pow(ribbonPath[ribbonPath.length-1].x - 100, 2) +
+          Math.pow(ribbonPath[ribbonPath.length-1].y - 100, 2)
+        );
+        oscillator.frequency.value = 220 + (distance / 2);
+        
+        lastVibrateTime = now;
+      }
+      
+      requestAnimationFrame(vibratePattern);
+    }
+
+    // Event listeners
+    svg.addEventListener('mousedown', startDrag);
+    svg.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      startDrag(e);
+    });
+    
+    window.addEventListener('mousemove', updateDrag);
+    window.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      updateDrag(e);
+    });
+    
+    window.addEventListener('mouseup', endDrag);
+    window.addEventListener('touchend', endDrag);
+    
+    // Initialize
+    updateRibbon();
+  </script>
+</body>
+</html>
