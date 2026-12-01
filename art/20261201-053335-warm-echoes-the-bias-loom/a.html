@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Warm Echoes: The Bias Loom</title>
+<style>
+    body,html{margin:0;height:100%;background:#2c1e0f;color:#fff;font-family:sans-serif;overflow:hidden;}
+    #canvas{display:block;width:100%;height:100%;}
+    #prompt{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(255,240,220,0.85);color:#2c1e0f;padding:10px 20px;border-radius:8px;max-width:90%;font-size:14px;display:none;pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="prompt"></div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+let audioCtx=null, oscillator=null, gainNode=null;
+let isPressing=false, pressure=0, startY=0;
+function startTone(){
+    if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();}
+    oscillator=audioCtx.createOscillator();
+    gainNode=audioCtx.createGain();
+    oscillator.type='sine';
+    oscillator.frequency.setValueAtTime(6000,audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(0,audioCtx.currentTime);
+    oscillator.connect(gainNode).connect(audioCtx.destination);
+    oscillator.start();
+}
+function stopTone(){
+    if(oscillator){oscillator.stop();oscillator.disconnect();gainNode.disconnect();oscillator=null;gainNode=null;}
+}
+function updateTone(){
+    if(gainNode){gainNode.gain.setTargetAtTime(pressure*0.3,audioCtx.currentTime,0.01);}
+}
+canvas.addEventListener('pointerdown',e=>{
+    isPressing=true; startY=e.clientY; startTone(); updatePressure(e);
+});
+canvas.addEventListener('pointermove',e=>{if(isPressing){updatePressure(e);} });
+canvas.addEventListener('pointerup',()=>{isPressing=false; pressure=0; updateTone(); stopTone();});
+canvas.addEventListener('pointercancel',()=>{isPressing=false; pressure=0; updateTone(); stopTone();});
+function updatePressure(e){
+    let dy=startY-e.clientY; // upward movement = more pressure
+    let maxDy=200;
+    pressure=Math.min(Math.max(dy/maxDy,0),1);
+    updateTone();
+}
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // warm gradient background
+    let bgGrad=ctx.createLinearGradient(0,0,0,canvas.height);
+    bgGrad.addColorStop(0,'#4b2e0c');
+    bgGrad.addColorStop(1,'#2c1e0f');
+    ctx.fillStyle=bgGrad;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    // ribbon parameters
+    let ribbonY=canvas.height*0.6;
+    let maxWidth=canvas.width*0.8;
+    let width=pressure*maxWidth;
+    let centerX=canvas.width/2;
+    let points=60;
+    ctx.save();
+    ctx.translate(centerX,ribbonY);
+    ctx.beginPath();
+    for(let i=0;i<=points;i++){
+        let x=-width/2 + (i/points)*width;
+        let offset=Math.sin(i*0.3+Date.now()*0.002)*5;
+        ctx.lineTo(x, offset);
+    }
+    for(let i=points;i>=0;i--){
+        let x=-width/2 + (i/points)*width;
+        let offset=Math.sin(i*0.3+Date.now()*0.002+Math.PI)*5;
+        ctx.lineTo(x, offset+10);
+    }
+    ctx.closePath();
+    let ribbonGrad=ctx.createLinearGradient(-width/2,0,width/2,0);
+    ribbonGrad.addColorStop(0,'rgba(255,180,80,0.6)');
+    ribbonGrad.addColorStop(0.5,'rgba(255,140,60,0.8)');
+    ribbonGrad.addColorStop(1,'rgba(255,200,120,0.5)');
+    ctx.fillStyle=ribbonGrad;
+    ctx.fill();
+    // subtle rain‑like texture
+    for(let i=0;i<200;i++){
+        let rx=Math.random()*width - width/2;
+        let ry=Math.random()*15-5;
+        ctx.beginPath();
+        ctx.arc(rx, ry+5, Math.random()*1.5,0,Math.PI*2);
+        ctx.fillStyle='rgba(255,255,255,0.07)';
+        ctx.fill();
+    }
+    ctx.restore();
+    requestAnimationFrame(draw);
+}
+draw();
+function showPrompt(){
+    const prompts=[
+        'Your hidden patterns ripple like warm light.',
+        'Press deeper, listen to the quiet chord of bias.',
+        'Each touch uncovers a shade of self‑knowledge.',
+        'Feel the ribbon breathe; let it guide reflection.'
+    ];
+    const el=document.getElementById('prompt');
+    el.textContent=prompts[Math.floor(Math.random()*prompts.length)];
+    el.style.display='block';
+    setTimeout(()=>{el.style.display='none';},8000);
+}
+canvas.addEventListener('pointerup',()=>{if(pressure>0.2){showPrompt();}});
+</script>
+</body>
+</html>

@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+  <title>Warm Echoes: The Bias Loom</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #f5e6d3;
+      font-family: 'Georgia', serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    
+    .alcove {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #d4a574 0%, #e8c4a0 50%, #f0d5b5 100%);
+      clip-path: polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%);
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.1);
+    }
+    
+    .wood-panel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 20%;
+      background: repeating-linear-gradient(
+        45deg,
+        #8b5a2b,
+        #8b5a2b 10px,
+        #a0522d 10px,
+        #a0522d 20px
+      );
+    }
+    
+    .sensor-pad {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #e8a87c, #c27d5a);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+      z-index: 10;
+    }
+    
+    .sensor-pad:active {
+      transform: scale(0.95);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    }
+    
+    .sensor-pad::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ffd4a3, #ffb366);
+    }
+    
+    .ribbon-container {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 80%;
+      height: 60%;
+      z-index: 5;
+    }
+    
+    .ribbon {
+      position: absolute;
+      bottom: 20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 20px;
+      height: 200px;
+      background: linear-gradient(to top, #ff9a8b 0%, #fecfef 50%, #fecfef 100%);
+      box-shadow: 0 0 15px rgba(255, 154, 139, 0.5);
+      border-radius: 10px;
+      transition: all 0.3s ease;
+      opacity: 0;
+    }
+    
+    .ripple {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(255, 255, 255, 0.3) 3px,
+        rgba(255, 255, 255, 0.3) 6px
+      );
+      animation: ripple 2s infinite;
+      opacity: 0;
+    }
+    
+    @keyframes ripple {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-100%); }
+    }
+    
+    .silhouette {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80%;
+      height: 40%;
+      background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><path d="M20,60 Q30,40 50,45 Q70,40 80,60 Z" fill="%238b5a2b" opacity="0.3"/></svg>');
+      background-size: cover;
+      opacity: 0.1;
+    }
+    
+    .prompt {
+      position: absolute;
+      bottom: 10%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.8);
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 14px;
+      color: #5a3e2b;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 1s;
+      max-width: 80%;
+    }
+    
+    @media (max-width: 768px) {
+      .sensor-pad {
+        width: 100px;
+        height: 100px;
+      }
+      
+      .ribbon {
+        height: 150px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class='alcove'></div>
+  <div class='wood-panel'></div>
+  <div class='silhouette'></div>
+  
+  <div class='sensor-pad' id='sensor'></div>
+  
+  <div class='ribbon-container'>
+    <div class='ribbon' id='ribbon'>
+      <div class='ripple' id='ripple'></div>
+    </div>
+  </div>
+  
+  <div class='prompt' id='prompt'>
+    A warmth unfurls where thought hides. Press again to begin anew.
+  </div>
+  
+  <audio id='sound' preload='auto'>
+    <source src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='>
+  </audio>
+  
+  <script>
+    const sensor = document.getElementById('sensor');
+    const ribbon = document.getElementById('ribbon');
+    const ripple = document.getElementById('ripple');
+    const prompt = document.getElementById('prompt');
+    const sound = document.getElementById('sound');
+    
+    // Web Audio API for dynamic sound
+    let audioContext;
+    let oscillator;
+    let gainNode;
+    
+    try {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      console.log('Web Audio API not supported');
+    }
+    
+    const startSound = (pressure) => {
+      if (!audioContext) return;
+      
+      if (oscillator) {
+        oscillator.stop();
+      }
+      
+      oscillator = audioContext.createOscillator();
+      gainNode = audioContext.createGain();
+      
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 440 + pressure * 200;
+      gainNode.gain.value = 0.01 + pressure * 0.2;
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      oscillator.start();
+    };
+    
+    const stopSound = () => {
+      if (oscillator) {
+        oscillator.stop();
+      }
+    };
+    
+    let isActive = false;
+    let pressure = 0;
+    const maxPressure = 50;
+    const minWidth = 20;
+    const maxWidth = 200;
+    
+    const updateRibbon = () => {
+      const width = minWidth + (maxWidth - minWidth) * (pressure / maxPressure);
+      const height = 200 + 100 * (pressure / maxPressure);
+      ribbon.style.width = `${width}px`;
+      ribbon.style.height = `${height}px`;
+      ribbon.style.opacity = pressure / maxPressure;
+      ripple.style.opacity = pressure / maxPressure;
+      ribbon.style.boxShadow = `0 0 ${15 + 20 * (pressure / maxPressure)}px rgba(255, 154, 139, 0.5)`;
+    };
+    
+    const showPrompt = () => {
+      prompt.style.opacity = '1';
+      setTimeout(() => {
+        prompt.style.opacity = '0';
+      }, 5000);
+    };
+    
+    const reset = () => {
+      pressure = 0;
+      updateRibbon();
+      stopSound();
+      ribbon.style.opacity = '0';
+      ripple.style.opacity = '0';
+      prompt.style.opacity = '0';
+      isActive = false;
+    };
+    
+    sensor.addEventListener('pointerdown', (e) => {
+      if (!isActive) {
+        ribbon.style.opacity = '1';
+        ripple.style.opacity = '0.5';
+        isActive = true;
+      }
+      
+      const rect = sensor.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // Simulate pressure based on click position (more pressure near center)
+      pressure = Math.min(maxPressure, pressure + 2);
+      updateRibbon();
+      startSound(pressure / maxPressure);
+    });
+    
+    sensor.addEventListener('pointermove', (e) => {
+      if (!isActive) return;
+      
+      const rect = sensor.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // Simulate pressure based on distance from center
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      const distance = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
+      pressure = Math.min(maxPressure, maxPressure * (1 - distance / (rect.width / 2)));
+      
+      updateRibbon();
+      startSound(pressure / maxPressure);
+    });
+    
+    sensor.addEventListener('pointerup', () => {
+      if (pressure > 30) {
+        showPrompt();
+      }
+      setTimeout(reset, 3000);
+    });
+    
+    sensor.addEventListener('pointerleave', () => {
+      if (isActive) {
+        setTimeout(reset, 3000);
+      }
+    });
+    
+    // Touch support
+    sensor.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      const event = new MouseEvent('pointerdown', {
+        clientX: touch.clientX,
+        clientY: touch.clientY
+      });
+      sensor.dispatchEvent(event);
+    });
+    
+    sensor.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const touch = e.touches[0];
+      const event = new MouseEvent('pointermove', {
+        clientX: touch.clientX,
+        clientY: touch.clientY
+      });
+      sensor.dispatchEvent(event);
+    });
+    
+    sensor.addEventListener('touchend', (e) => {
+      e.preventDefault();
+      sensor.dispatchEvent(new Event('pointerup'));
+    });
+  </script>
+</body>
+</html>
