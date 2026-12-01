@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tillamook Tactile Tides</title>
+<style>
+body{margin:0;background:#111;color:#eee;font-family:sans-serif;overflow:hidden}
+#canvas{display:block}
+#info{position:absolute;top:10px;left:10px;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="info">Touch / click to stir the tides</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let cols=80, rows=12;
+let cellW, cellH;
+let grid, next;
+function init(){
+  resize();
+  grid=new Float32Array(cols*rows);
+  next=new Float32Array(cols*rows);
+  for(let i=0;i<grid.length;i++)grid[i]=0;
+}
+function resize(){
+  canvas.width=window.innerWidth;
+  canvas.height=window.innerHeight;
+  cellW=canvas.width/cols;
+  cellH=canvas.height/rows;
+}
+window.addEventListener('resize',()=>{resize();});
+function index(x,y){return y*cols+x;}
+function step(){
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+      let sum=0, count=0;
+      if(x>0){sum+=grid[index(x-1,y)];count++;}
+      if(x<cols-1){sum+=grid[index(x+1,y)];count++;}
+      if(y>0){sum+=grid[index(x,y-1)];count++;}
+      if(y<rows-1){sum+=grid[index(x,y+1)];count++;}
+      next[index(x,y)]=sum/count;
+    }
+  }
+  let tmp=grid;grid=next;next=tmp;
+}
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<cols;x++){
+      let v=grid[index(x,y)];
+      let hue=200;
+      let sat=80;
+      let light=20+v*60;
+      ctx.fillStyle=`hsl(${hue},${sat}%,${light}%)`;;
+      let cx=x*cellW+cellW/2;
+      let cy=y*cellH+cellH/2;
+      let len=cellH*0.8;
+      ctx.beginPath();
+      ctx.moveTo(cx,cy-len/2);
+      ctx.lineTo(cx,cy+len/2);
+      ctx.lineWidth=cellW*0.6;
+      ctx.strokeStyle=ctx.fillStyle;
+      ctx.stroke();
+    }
+  }
+}
+function loop(){
+  step();
+  draw();
+  updateAudio();
+  requestAnimationFrame(loop);
+}
+let audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+let gainNode=audioCtx.createGain();
+gainNode.gain.value=0;
+let osc=audioCtx.createOscillator();
+osc.type='sine';
+osc.frequency.value=30;
+osc.connect(gainNode).connect(audioCtx.destination);
+osc.start();
+function updateAudio(){
+  let avg=0;
+  for(let i=0;i<grid.length;i++)avg+=grid[i];
+  avg/=grid.length;
+  gainNode.gain.setTargetAtTime(avg*0.3, audioCtx.currentTime, 0.05);
+}
+function interact(e){
+  let rect=canvas.getBoundingClientRect();
+  let x=Math.floor((e.clientX-rect.left)/cellW);
+  let y=Math.floor((e.clientY-rect.top)/cellH);
+  if(x>=0&&x<cols&&y>=0&&y<rows){
+    grid[index(x,y)]=1;
+  }
+}
+canvas.addEventListener('pointerdown',interact);
+canvas.addEventListener('pointermove',e=>{if(e.buttons){interact(e)}});
+init();
+loop();
+</script>
+</body>
+</html>

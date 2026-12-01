@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tillamook Tactile Tides</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f8f5f0;
+            font-family: 'Helvetica Neue', sans-serif;
+            cursor: pointer;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 1000px;
+        }
+        
+        #bay-map {
+            position: relative;
+            width: 90%;
+            height: 80%;
+            display: grid;
+            grid-template-columns: repeat(40, 1fr);
+            grid-template-rows: repeat(30, 1fr);
+            gap: 2px;
+        }
+        
+        .rod {
+            width: 100%;
+            height: 100%;
+            background-color: #d4c4a8;
+            border-radius: 2px;
+            transition: transform 0.1s ease, background-color 0.2s ease;
+            transform-origin: bottom center;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .water {
+            background-color: transparent;
+            pointer-events: none;
+        }
+        
+        .led {
+            position: absolute;
+            bottom: -10px;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background-color: rgba(100, 200, 255, 0.3);
+            transition: background-color 0.2s ease;
+        }
+        
+        #ambient-sound {
+            position: absolute;
+            opacity: 0;
+        }
+        
+        .coastline {
+            position: absolute;
+            bottom: 10px;
+            left: 5%;
+            width: 90%;
+            height: 2px;
+            background-color: #8b7d6b;
+            z-index: 10;
+        }
+        
+        .instruction {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #8b7d6b;
+            font-size: 12px;
+            text-align: center;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="bay-map"></div>
+        <div class="coastline"></div>
+        <div class="instruction">Walk barefoot — tap or click to feel the tide</div>
+        <audio id="ambient-sound" loop>
+            <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+        </audio>
+    </div>
+    
+    <script>
+        const bayMap = document.getElementById('bay-map');
+        const container = document.getElementById('container');
+        const ambientSound = document.getElementById('ambient-sound');
+        
+        // Simple Tillamook Bay coastline outline (orthogonal)
+        const coastline = [
+            0,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,3,3,3,3,4,4,4,4,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,
+            1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,3,0,0,0,0,0,0,0,0,0
+        ];
+        
+        const rows = 30;
+        const cols = 40;
+        const rods = [];
+        const intensities = [];
+        const leds = [];
+        
+        // Initialize the grid
+        for (let i = 0; i < rows; i++) {
+            rods[i] = [];
+            intensities[i] = [];
+            leds[i] = [];
+            for (let j = 0; j < cols; j++) {
+                const rod = document.createElement('div');
+                rod.className = 'rod';
+                
+                if (coastline[i * cols + j] === 0) {
+                    rod.classList.add('water');
+                }
+                
+                const led = document.createElement('div');
+                led.className = 'led';
+                rod.appendChild(led);
+                
+                bayMap.appendChild(rod);
+                rods[i][j] = rod;
+                leds[i][j] = led;
+                intensities[i][j] = 0;
+            }
+        }
+        
+        // Cellular automaton rule for vibration propagation
+        function updateIntensities() {
+            const newIntensities = intensities.map(row => [...row]);
+            
+            for (let i = 0; i < rows; i++) {
+                for (let j = 0; j < cols; j++) {
+                    if (rods[i][j].classList.contains('water')) continue;
+                    
+                    const neighbors = [
+                        intensities[i-1]?.[j] || 0,
+                        intensities[i+1]?.[j] || 0,
+                        intensities[i]?.[j-1] || 0,
+                        intensities[i]?.[j+1] || 0
+                    ];
+                    
+                    newIntensities[i][j] = neighbors.reduce((a, b) => a + b, 0) / 4;
+                    newIntensities[i][j] *= 0.95; // Damping
+                    
+                    // Update visual feedback
+                    const intensity = newIntensities[i][j];
+                    rods[i][j].style.transform = `scaleY(${1 + intensity * 0.1})`;
+                    rods[i][j].style.backgroundColor = `hsl(30, 30%, ${85 - intensity * 20}%);`;
+                    leds[i][j].style.backgroundColor = `rgba(100, 200, 255, ${intensity * 0.5})`;
+                }
+            }
+            
+            intensities.forEach((row, i) => row.forEach((_, j) => {
+                intensities[i][j] = newIntensities[i][j];
+            }));
+        }
+        
+        // Trigger ripple effect on interaction
+        function triggerRipple(x, y) {
+            const rect = bayMap.getBoundingClientRect();
+            const col = Math.floor(((x - rect.left) / rect.width) * cols);
+            const row = Math.floor(((y - rect.top) / rect.height) * rows);
+            
+            if (row >= 0 && row < rows && col >= 0 && col < cols && !rods[row][col].classList.contains('water')) {
+                intensities[row][col] = 2;
+            }
+        }
+        
+        // Handle interaction
+        container.addEventListener('click', (e) => {
+            triggerRipple(e.clientX, e.clientY);
+        });
+        
+        container.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1) {
+                triggerRipple(e.clientX, e.clientY);
+            }
+        });
+        
+        container.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            triggerRipple(touch.clientX, touch.clientY);
+        });
+        
+        // Start ambient sound
+        ambientSound.volume = 0.3;
+        ambientSound.play();
+        
+        // Animation loop
+        function animate() {
+            updateIntensities();
+            
+            // Adjust ambient sound based on collective intensity
+            const totalIntensity = intensities.flat().reduce((a, b) => a + b, 0);
+            ambientSound.volume = 0.1 + totalIntensity * 0.0005;
+            
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+    </script>
+</body>
+</html>

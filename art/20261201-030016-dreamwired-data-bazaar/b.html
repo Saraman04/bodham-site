@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dreamwired Data Bazaar</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: linear-gradient(135deg, #e8f4f8, #d1e7dd);
+      font-family: 'Courier New', monospace;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100vh;
+    }
+    #info {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      color: rgba(0, 0, 0, 0.6);
+      font-size: 10px;
+      z-index: 10;
+    }
+    @keyframes pulse {
+      0% { opacity: 0.8; }
+      50% { opacity: 1; }
+      100% { opacity: 0.8; }
+    }
+    .node {
+      animation: pulse 2s infinite;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bazaar"></canvas>
+  <div id="info">Dreamwired Data Bazaar | Click/tap to spawn data transactions</div>
+  
+  <script>
+    const canvas = document.getElementById('bazaar');
+    const ctx = canvas.getContext('2d');
+    const info = document.getElementById('info');
+    
+    // Set canvas size
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    
+    // Audio context
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const bass = audioCtx.createOscillator();
+    const bassGain = audioCtx.createGain();
+    bass.type = 'square';
+    bass.frequency.value = 80;
+    bassGain.gain.value = 0.1;
+    bass.connect(bassGain);
+    bassGain.connect(audioCtx.destination);
+    bass.start();
+    
+    // Glitch effect
+    const glitchGain = audioCtx.createGain();
+    glitchGain.gain.value = 0;
+    const glitchOsc = audioCtx.createOscillator();
+    glitchOsc.type = 'sawtooth';
+    glitchOsc.frequency.value = 1000;
+    glitchOsc.connect(glitchGain);
+    glitchGain.connect(audioCtx.destination);
+    glitchOsc.start();
+    
+    // Nodes
+    let nodes = [];
+    let links = [];
+    let transactionCount = 0;
+    const brokenNodeId = 'broken-sync';
+    
+    // Create a node
+    function createNode(x, y, isBroken = false) {
+      const id = isBroken ? brokenNodeId : `node-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      const node = {
+        id,
+        x,
+        y,
+        radius: isBroken ? 12 : 6 + Math.random() * 4,
+        color: isBroken ? 'rgba(255, 50, 50, 0.8)' : `hsl(${Math.random() * 60 + 180}, 80%, 60%)`,
+        velocity: {
+          x: (Math.random() - 0.5) * 2,
+          y: (Math.random() - 0.5) * 2
+        },
+        isBroken,
+        dataValue: Math.random() * 100
+      };
+      nodes.push(node);
+      return node;
+    }
+    
+    // Create initial nodes
+    for (let i = 0; i < 20; i++) {
+      createNode(Math.random() * canvas.width, Math.random() * canvas.height);
+    }
+    createNode(canvas.width / 2, canvas.height / 2, true); // Broken node
+    
+    // Create links between nodes
+    function createLinks() {
+      links = [];
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const distance = Math.sqrt((nodes[i].x - nodes[j].x) ** 2 + (nodes[i].y - nodes[j].y) ** 2);
+          if (distance < 150) {
+            links.push({
+              source: nodes[i],
+              target: nodes[j],
+              distance,
+              opacity: 0.2 + (1 - distance / 150) * 0.6
+            });
+          }
+        }
+      }
+    }
+    
+    // Animation loop
+    function animate() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      
+      // Update and draw nodes
+      nodes.forEach(node => {
+        // Boundary check
+        if (node.x < 0 || node.x > canvas.width) node.velocity.x *= -1;
+        if (node.y < 0 || node.y > canvas.height) node.velocity.y *= -1;
+        
+        node.x += node.velocity.x;
+        node.y += node.velocity.y;
+        
+        // Draw node
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+        ctx.fillStyle = node.color;
+        ctx.shadowColor = node.color;
+        ctx.shadowBlur = 15;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        
+        if (node.isBroken) {
+          // Draw cracks
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.lineWidth = 1;
+          for (let i = 0; i < 3; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const length = node.radius * (1 + Math.random());
+            ctx.moveTo(node.x, node.y);
+            ctx.lineTo(node.x + Math.cos(angle) * length, node.y + Math.sin(angle) * length);
+          }
+          ctx.stroke();
+        }
+      });
+      
+      // Draw links
+      createLinks();
+      links.forEach(link => {
+        ctx.beginPath();
+        ctx.moveTo(link.source.x, link.source.y);
+        ctx.lineTo(link.target.x, link.target.y);
+        ctx.strokeStyle = `rgba(50, 150, 200, ${link.opacity})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+      
+      // Audio reactivity
+      const baseFreq = 80 + (transactionCount % 10) * 2;
+      bass.frequency.value = baseFreq;
+      
+      requestAnimationFrame(animate);
+    }
+    
+    // Interaction
+    function handleInteraction(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX || e.touches[0].clientX) - rect.left;
+      const y = (e.clientY || e.touches[0].clientY) - rect.top;
+      
+      // Create a new node
+      createNode(x, y);
+      transactionCount++;
+      
+      // Glitch effect if interacting near broken node
+      const brokenNode = nodes.find(n => n.isBroken);
+      if (brokenNode) {
+        const distance = Math.sqrt((x - brokenNode.x) ** 2 + (y - brokenNode.y) ** 2);
+        if (distance < 100) {
+          glitchGain.gain.value = 0.5;
+          setTimeout(() => {
+            glitchGain.gain.value = 0;
+          }, 200);
+          
+          // Visual glitch
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        }
+      }
+    }
+    
+    canvas.addEventListener('click', handleInteraction);
+    canvas.addEventListener('touchstart', handleInteraction);
+    
+    // Start animation
+    animate();
+  </script>
+</body>
+</html>

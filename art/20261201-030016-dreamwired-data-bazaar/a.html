@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Dreamwired Data Bazaar</title>
+<style>
+body,html{margin:0;padding:0;overflow:hidden;background:#111;color:#eee;font-family:sans-serif;}
+#info{position:absolute;top:10px;left:10px;z-index:10;font-size:14px;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<div id="info">click/tap to generate data‑transactions</div>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+let nodes=[];
+const broken={x:canvas.width/2,y:canvas.height/2,r:30,broken:true};
+let transactions=[]; // moving dots toward broken node
+let clickTimes=[];
+
+// ---- Audio ----
+const AudioCtx=window.AudioContext||window.webkitAudioContext;
+const audio=new AudioCtx();
+let masterGain=audio.createGain();
+masterGain.gain.value=0.3;
+masterGain.connect(audio.destination);
+let osc=audio.createOscillator();
+osc.type='sawtooth';
+osc.frequency.value=55;
+osc.start();
+let gainNode=audio.createGain();
+gainNode.gain.value=0;
+osc.connect(gainNode);
+gainNode.connect(masterGain);
+let tempo=120; // BPM base
+function scheduleBeat(){
+  const interval=60000/tempo;
+  gainNode.gain.setTargetAtTime(1, audio.currentTime, 0.01);
+  gainNode.gain.setTargetAtTime(0, audio.currentTime+0.1, 0.02);
+  setTimeout(scheduleBeat, interval);
+}
+scheduleBeat();
+
+function updateTempo(){
+  const now=Date.now();
+  clickTimes=clickTimes.filter(t=>now-t<5000);
+  const rate=clickTimes.length/5; // clicks per sec avg over 5 s
+  tempo=120+rate*200; // up to ~320 BPM
+}
+
+function addNode(x,y){
+  nodes.push({x,y,r:8});
+  clickTimes.push(Date.now());
+  transactions.push({x,y,reached:false});
+}
+
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  addNode(x,y);
+});
+
+function drawBroken(){
+  ctx.save();
+  ctx.translate(broken.x,broken.y);
+  ctx.beginPath();
+  ctx.arc(0,0,broken.r,0,Math.PI*2);
+  ctx.fillStyle='#440';
+  ctx.fill();
+  // jagged texture
+  ctx.strokeStyle='#ff5555';
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  for(let i=0;i<12;i++){
+    const ang=i*Math.PI/6;
+    const rad=broken.r + (i%2? -5:5);
+    ctx.moveTo(Math.cos(ang)*(rad-5),Math.sin(ang)*(rad-5));
+    ctx.lineTo(Math.cos(ang)*(rad+5),Math.sin(ang)*(rad+5));
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+let glitchTimeout=0;
+function triggerGlitch(){
+  // audio silence
+  gainNode.gain.cancelScheduledValues(audio.currentTime);
+  gainNode.gain.setValueAtTime(0,audio.currentTime);
+  // visual glitch – invert random pixels
+  const img=ctx.getImageData(0,0,canvas.width,canvas.height);
+  const d=img.data;
+  for(let i=0;i<12000;i++){
+    const idx=Math.floor(Math.random()*d.length/4)*4;
+    d[idx]=255-d[idx];
+    d[idx+1]=255-d[idx+1];
+    d[idx+2]=255-d[idx+2];
+  }
+  ctx.putImageData(img,0,0);
+  if(glitchTimeout) clearTimeout(glitchTimeout);
+  glitchTimeout=setTimeout(()=>{},200);
+}
+
+function render(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // connections between nearby nodes
+  ctx.strokeStyle='rgba(100,200,255,0.3)';
+  ctx.lineWidth=1;
+  for(let i=0;i<nodes.length;i++){
+    for(let j=i+1;j<nodes.length;j++){
+      const a=nodes[i], b=nodes[j];
+      const d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<150){
+        ctx.beginPath();
+        ctx.moveTo(a.x,a.y);
+        ctx.lineTo(b.x,b.y);
+        ctx.stroke();
+      }
+    }
+  }
+  // draw nodes
+  for(const n of nodes){
+    ctx.beginPath();
+    ctx.arc(n.x,n.y,n.r,0,Math.PI*2);
+    ctx.fillStyle='#0ff';
+    ctx.fill();
+  }
+  // move transactions toward broken node
+  for(const t of transactions){
+    const dx=broken.x-t.x, dy=broken.y-t.y;
+    const len=Math.hypot(dx,dy);
+    const speed=2;
+    if(len>speed){
+      t.x+=dx/len*speed;
+      t.y+=dy/len*speed;
+    }else{
+      triggerGlitch();
+      t.reached=true;
+    }
+  }
+  transactions=transactions.filter(t=>!t.reached);
+  // draw moving dots
+  ctx.fillStyle='#ff0';
+  for(const t of transactions){
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,4,0,Math.PI*2);
+    ctx.fill();
+  }
+  drawBroken();
+  requestAnimationFrame(render);
+}
+
+setInterval(updateTempo,1000);
+render();
+</script>
+</body>
+</html>
