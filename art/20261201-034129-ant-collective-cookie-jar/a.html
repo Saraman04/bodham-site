@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ant‑Collective Cookie Jar</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1e2a;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+// colors palette
+const palette={sky:'#0b1e2a',indigo:'#1a274b',teal:'#186c7c',brown:'#4b3b2a',gold:'#a68c45',ant:'#fffa'};
+const chamberCount=7;
+const chambers=[];
+const chamberSize=120;
+for(let i=0;i<chamberCount;i++){
+  const angle=i*2*Math.PI/chamberCount;
+  const r=200;
+  chambers.push({x:canvas.width/2+r*Math.cos(angle),y:canvas.height/2+r*Math.sin(angle),w:chamberSize,h:chamberSize,open:true});
+}
+
+// ants
+const antCount=150;
+const ants=[];
+for(let i=0;i<antCount;i++){
+  ants.push({x:Math.random()*canvas.width,y:Math.random()*canvas.height,dx:0,dy:0});
+}
+
+// dragging
+let drag=null;
+canvas.addEventListener('mousedown',e=>{
+  const mx=e.offsetX,my=e.offsetY;
+  for(const ch of chambers){
+    if(mx>ch.x-ch.w/2 && mx<ch.x+ch.w/2 && my>ch.y-ch.h/2 && my<ch.y+ch.h/2){
+      drag={ch,ox:mx-ch.x,oy:my-ch.y};
+      break;
+    }
+  }
+});
+canvas.addEventListener('mousemove',e=>{
+  if(drag){
+    drag.ch.x=e.offsetX-drag.ox;
+    drag.ch.y=e.offsetY-drag.oy;
+  }
+});
+canvas.addEventListener('mouseup',()=>{drag=null;});
+canvas.addEventListener('mouseleave',()=>{drag=null;});
+
+// simple Φ approximation: average speed alignment
+function computePhi(){
+  let sum=0;
+  for(const a of ants){
+    const speed=Math.hypot(a.dx,a.dy);
+    sum+=speed;
+  }
+  const avg=sum/ants.length;
+  return Math.min(1, avg/1.5);
+}
+
+// audio
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function rain(){
+  const bufferSize=4096;
+  const node=audioCtx.createScriptProcessor(bufferSize,1,1);
+  node.onaudioprocess=e=>{
+    const out=e.outputBuffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++){
+      out[i]=(Math.random()*2-1)*0.02;
+    }
+  };
+  const filter=audioCtx.createBiquadFilter();
+  filter.type='highpass';
+  filter.frequency.value=2000;
+  node.connect(filter).connect(audioCtx.destination);
+}
+function thunder(){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sawtooth';
+  osc.frequency.value=60;
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.4,audioCtx.currentTime+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+1);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+1);
+}
+function insect(){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='triangle';
+  osc.frequency.value=8000+Math.random()*2000;
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.03,audioCtx.currentTime+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.2);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.2);
+}
+rain();
+setInterval(()=>{if(Math.random()<0.02) thunder();},3000);
+setInterval(()=>{if(Math.random()<0.1) insect();},800);
+
+// main loop
+function step(){
+  ctx.fillStyle=palette.sky;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  
+  // draw chambers
+  ctx.strokeStyle=palette.indigo;
+  ctx.lineWidth=2;
+  for(const ch of chambers){
+    ctx.save();
+    ctx.translate(ch.x,ch.y);
+    ctx.globalAlpha=ch.open?0.6:0.2;
+    ctx.fillStyle=palette.brown;
+    ctx.beginPath();
+    ctx.rect(-ch.w/2,-ch.h/2,ch.w,ch.h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  
+  // move ants
+  for(const a of ants){
+    let ax=0,ay=0;
+    for(const ch of chambers){
+      if(ch.open){
+        const dx=ch.x-a.x, dy=ch.y-a.y;
+        const d=Math.hypot(dx,dy);
+        if(d<200){
+          const w=1/(d+20);
+          ax+=dx*w; ay+=dy*w;
+        }
+      }
+    }
+    a.dx+= (ax+ (Math.random()-0.5))*0.02;
+    a.dy+= (ay+ (Math.random()-0.5))*0.02;
+    const speed=Math.hypot(a.dx,a.dy);
+    const max=1.2;
+    if(speed>max){a.dx*=max/speed;a.dy*=max/speed;}
+    a.x+=a.dx; a.y+=a.dy;
+    if(a.x<0)a.x+=canvas.width;
+    if(a.x>canvas.width)a.x-=canvas.width;
+    if(a.y<0)a.y+=canvas.height;
+    if(a.y>canvas.height)a.y-=canvas.height;
+  }
+  
+  // draw ants
+  ctx.fillStyle=palette.ant;
+  for(const a of ants){
+    ctx.beginPath();
+    ctx.arc(a.x,a.y,2,0,2*Math.PI);
+    ctx.fill();
+  }
+  
+  // compute Φ and draw lattice
+  const phi=computePhi();
+  ctx.strokeStyle=`rgba(166,140,69,${0.2+0.6*phi})`;
+  ctx.lineWidth=3;
+  for(let i=0;i<chambers.length;i++){
+    for(let j=i+1;j<chambers.length;j++){
+      ctx.beginPath();
+      ctx.moveTo(chambers[i].x,chambers[i].y);
+      ctx.lineTo(chambers[j].x,chambers[j].y);
+      ctx.stroke();
+    }
+  }
+  
+  // toggle chambers on ant entry
+  for(const a of ants){
+    for(const ch of chambers){
+      if(Math.abs(a.x-ch.x)<ch.w/2 && Math.abs(a.y-ch.y)<ch.h/2){
+        ch.open=!ch.open;
+      }
+    }
+  }
+  
+  requestAnimationFrame(step);
+}
+step();
+</script>
+</body>
+</html>

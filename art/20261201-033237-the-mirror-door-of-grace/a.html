@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mirror Door of Grace</title>
+<style>
+body,html{margin:0;height:100%;overflow:hidden;background:#f5f0e6;font-family:sans-serif;display:flex;justify-content:center;align-items:center;}
+#scene{position:relative;width:300px;height:600px;}
+#door{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:200px;height:500px;background:#8b5a2b;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.4);overflow:hidden;display:flex;}
+.panel{flex:1;background:rgba(255,255,255,0.2);border-left:2px solid rgba(255,255,255,0.5);border-right:2px solid rgba(255,255,255,0.5);overflow:hidden;position:relative;transition:transform 0.3s;}
+.panel:first-child{border-left:none;}
+.panel:last-child{border-right:none;}
+canvas{width:100%;height:100%;display:block;}
+#floor{position:absolute;bottom:-80px;left:0;width:100%;height:80px;background:#d1c2a3;transition:background 0.5s;}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="door">
+    <div class="panel"><canvas></canvas></div>
+    <div class="panel"><canvas></canvas></div>
+    <div class="panel"><canvas></canvas></div>
+    <div class="panel"><canvas></canvas></div>
+  </div>
+  <div id="floor"></div>
+</div>
+<script>
+const panelCanvases = document.querySelectorAll('.panel canvas');
+panelCanvases.forEach(setupCanvas);
+function setupCanvas(c){
+  c.width = c.clientWidth;
+  c.height = c.clientHeight;
+  const ctx = c.getContext('2d');
+  let t = 0;
+  function draw(){
+    t += 0.01;
+    ctx.clearRect(0,0,c.width,c.height);
+    for(let i=0;i<30;i++){
+      const hue = (t*20 + i*12) % 360;
+      ctx.strokeStyle = `hsla(${hue},80%,60%,0.6)`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const radius = (c.width/2) * (0.3 + 0.2*Math.sin(t+i));
+      const angle = t*2 + i;
+      const x = c.width/2 + radius*Math.cos(angle);
+      const y = c.height/2 + radius*Math.sin(angle);
+      ctx.moveTo(c.width/2, c.height/2);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+let openness = 0; // 0 = closed, 1 = fully open
+let lastPos = null;
+let lastTime = 0;
+function handleMove(e){
+  const now = performance.now();
+  let x, y;
+  if(e.touches){
+    x = e.touches[0].clientX;
+    y = e.touches[0].clientY;
+  } else {
+    x = e.clientX;
+    y = e.clientY;
+  }
+  if(lastPos){
+    const dx = x - lastPos.x;
+    const dy = y - lastPos.y;
+    const dt = now - lastTime;
+    const speed = Math.hypot(dx, dy) / dt; // px per ms
+    if(speed > 0.3){ // fast movement simulates µ‑rhythm suppression
+      openness = Math.min(1, openness + 0.02);
+    } else {
+      openness = Math.max(0, openness - 0.01);
+    }
+    update();
+  }
+  lastPos = {x, y};
+  lastTime = now;
+}
+function update(){
+  const panels = document.querySelectorAll('.panel');
+  panels.forEach((p, i) => {
+    const direction = (i < 2) ? -1 : 1; // left panels move left, right panels move right
+    const offset = direction * openness * 40; // px outward
+    p.style.transform = `translateX(${offset}px)`;
+  });
+  // warm floor colour
+  const floor = document.getElementById('floor');
+  const base = {r:209,g:194,b:163};
+  const warm = {
+    r: base.r + 46*openness,
+    g: base.g + 46*openness,
+    b: base.b + 46*openness
+  };
+  floor.style.background = `rgb(${Math.round(warm.r)},${Math.round(warm.g)},${Math.round(warm.b)})`;
+  // chime when fully open
+  if(openness > 0.95 && !window.chimePlayed){
+    playChime();
+    window.chimePlayed = true;
+  }
+}
+function playChime(){
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.5);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + 1.6);
+}
+window.addEventListener('pointermove', handleMove);
+window.addEventListener('touchmove', handleMove);
+// click resets the experience
+window.addEventListener('click', () => {
+  openness = 0;
+  window.chimePlayed = false;
+  update();
+});
+update();
+</script>
+</body>
+</html>

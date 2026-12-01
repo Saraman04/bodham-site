@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Mirror Door of Grace</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            background: #f5e6d3;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Georgia', serif;
+            cursor: pointer;
+            user-select: none;
+        }
+        #door {
+            width: 300px;
+            height: 500px;
+            background: #8b6f47;
+            border-radius: 10px;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transform-origin: center;
+            transition: transform 0.5s ease;
+        }
+        #door.open {
+            transform: perspective(1000px) rotateY(-30deg);
+        }
+        .panel {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            box-sizing: border-box;
+            transition: all 1.5s ease;
+        }
+        #panel1 { top: 20px; left: 20px; width: 60px; height: 200px; }
+        #panel2 { top: 20px; right: 20px; width: 60px; height: 200px; }
+        #panel3 { bottom: 20px; left: 20px; width: 60px; height: 200px; }
+        #panel4 { bottom: 20px; right: 20px; width: 60px; height: 200px; }
+        .pattern {
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at var(--x), var(--color1), var(--color2));
+            transition: background 0.3s ease;
+            opacity: 0.7;
+        }
+        #floor {
+            position: absolute;
+            bottom: -50px;
+            left: -50px;
+            width: 400px;
+            height: 100px;
+            background: #d4c4a8;
+            border-radius: 5px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.2);
+            transition: background 1s ease;
+        }
+        #chime {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            color: #555;
+            text-align: center;
+            width: 100%;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        #scent {
+            position: absolute;
+            bottom: 0;
+            font-size: 10px;
+            color: #888;
+            text-align: center;
+            width: 100%;
+            opacity: 0;
+            transition: opacity 2s ease;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="door">
+        <div class="panel" id="panel1">
+            <div class="pattern" style="--x: 70% 30%; --color1: #ff9a9e; --color2: #fecfef"></div>
+        </div>
+        <div class="panel" id="panel2">
+            <div class="pattern" style="--x: 30% 70%; --color1: #a1c4fd; --color2: #c2e9fb"></div>
+        </div>
+        <div class="panel" id="panel3">
+            <div class="pattern" style="--x: 50% 50%; --color1: #ffecd2; --color2: #fcb69f"></div>
+        </div>
+        <div class="panel" id="panel4">
+            <div class="pattern" style="--x: 20% 80%; --color1: #84fab0; --color2: #8fd3f4"></div>
+        </div>
+        <div id="floor"></div>
+    </div>
+    <div id="chime">Soft chime of church bells...</div>
+    <div id="scent">A faint scent of incense lingers</div>
+
+    <audio id="bellSound" class="hidden">
+        <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+    </audio>
+    
+    <script>
+        const door = document.getElementById('door');
+        const panels = document.querySelectorAll('.panel');
+        const floor = document.getElementById('floor');
+        const chime = document.getElementById('chime');
+        const scent = document.getElementById('scent');
+        const bellSound = document.getElementById('bellSound');
+        
+        let isOpen = false;
+        let engagement = 0;
+        const maxEngagement = 10;
+        
+        // Simulate EEG-like engagement with interaction
+        document.addEventListener('click', (e) => {
+            engagement = Math.min(engagement + 1, maxEngagement);
+            updateDoor();
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (!isOpen) return;
+            const x = e.clientX / window.innerWidth;
+            const y = e.clientY / window.innerHeight;
+            
+            panels.forEach((panel, i) => {
+                const pattern = panel.querySelector('.pattern');
+                const colors = [
+                    ['#ff9a9e', '#fecfef'],
+                    ['#a1c4fd', '#c2e9fb'],
+                    ['#ffecd2', '#fcb69f'],
+                    ['#84fab0', '#8fd3f4']
+                ][i];
+                pattern.style.setProperty('--x', `${x * 100}% ${y * 100}%`);
+                pattern.style.setProperty('--color1', colors[0]);
+                pattern.style.setProperty('--color2', colors[1]);
+            });
+        });
+        
+        function updateDoor() {
+            const progress = engagement / maxEngagement;
+            
+            panels.forEach((panel, i) => {
+                const offset = 10 + (progress * 30);
+                switch(i) {
+                    case 0: panel.style.left = `${20 + offset}px`; break;
+                    case 1: panel.style.right = `${20 + offset}px`; break;
+                    case 2: panel.style.left = `${20 + offset}px`; break;
+                    case 3: panel.style.right = `${20 + offset}px`; break;
+                }
+                panel.style.opacity = 0.7 + (progress * 0.3);
+            });
+            
+            floor.style.background = `rgba(212, 196, 168, ${0.7 + (progress * 0.3)})`;
+            
+            if (progress > 0.7 && !isOpen) {
+                isOpen = true;
+                door.classList.add('open');
+                chime.style.opacity = '1';
+                scent.style.opacity = '1';
+                bellSound.currentTime = 0;
+                bellSound.play();
+            }
+        }
+        
+        // Generate simple bell sound
+        function generateBellSound() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+            const channelData = buffer.getChannelData(0);
+            
+            for (let i = 0; i < channelData.length; i++) {
+                const time = i / audioContext.sampleRate;
+                const freq = 440 * Math.pow(2, (i % 500) / 500 * 0.5);
+                channelData[i] = Math.sin(time * freq * Math.PI * 2) * Math.exp(-time * 2) * 0.3;
+            }
+            
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioContext.destination);
+            
+            const dummySound = {
+                currentTime: 0,
+                play: () => source.start(),
+                pause: () => source.stop()
+            };
+            return dummySound;
+        }
+        
+        // Initialize
+        bellSound = generateBellSound();
+    </script>
+</body>
+</html>
