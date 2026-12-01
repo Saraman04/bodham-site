@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Purrformance Funnel</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #f8f9fa, #e9ecef);
+            font-family: 'Arial', sans-serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 8px;
+            border-radius: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        button {
+            background: #4a90e2;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            font-size: 18px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #357ab8;
+        }
+        .clv-label {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #333;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 4px 12px;
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="clv-label">Customer Lifetime Value (CLV)</div>
+    <canvas id="canvas"></canvas>
+    <div id="controls">
+        <button id="rewind">⏪</button>
+        <button id="pause">⏸️</button>
+        <button id="play">▶️</button>
+        <button id="fast">⏩</button>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Funnel parameters
+        const funnel = {
+            topWidth: canvas.width * 0.6,
+            bottomWidth: canvas.width * 0.2,
+            height: canvas.height * 0.7,
+            y: canvas.height * 0.15,
+            color: 'rgba(74, 144, 226, 0.3)',
+            borderColor: 'rgba(74, 144, 226, 0.8)',
+            rippleColor: 'rgba(74, 144, 226, 0.5)',
+            clvColor: '#f5a623'
+        };
+        
+        // Cat parameters
+        const cat = {
+            x: canvas.width / 2,
+            y: funnel.y + funnel.height / 2,
+            size: canvas.width * 0.1,
+            color: '#f8c8dc',
+            pawColor: '#f0b0c0',
+            eyeColor: '#333',
+            speed: 1,
+            direction: Math.random() * Math.PI * 2,
+            paws: [],
+            walking: true,
+            physics: {
+                velocity: { x: 0, y: 0 },
+                acceleration: 0.05,
+                friction: 0.95
+            }
+        };
+        
+        // Ripple parameters
+        const ripples = [];
+        const clvPoints = [];
+        let clvValue = 0;
+        let isPaused = false;
+        let animationSpeed = 1;
+        
+        // Audio setup
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const purrOscillator = audioContext.createOscillator();
+        const purrGain = audioContext.createGain();
+        purrOscillator.type = 'sine';
+        purrOscillator.frequency.value = 220;
+        purrGain.gain.value = 0.1;
+        purrOscillator.connect(purrGain);
+        purrGain.connect(audioContext.destination);
+        purrOscillator.start();
+        
+        // Control buttons
+        document.getElementById('pause').addEventListener('click', () => {
+            isPaused = true;
+        });
+        
+        document.getElementById('play').addEventListener('click', () => {
+            isPaused = false;
+        });
+        
+        document.getElementById('rewind').addEventListener('click', () => {
+            ripples.length = 0;
+            clvPoints.length = 0;
+            clvValue = 0;
+            cat.x = canvas.width / 2;
+            cat.y = funnel.y + funnel.height / 2;
+        });
+        
+        document.getElementById('fast').addEventListener('click', () => {
+            animationSpeed = animationSpeed === 1 ? 2 : 1;
+        });
+        
+        // Initialize cat paws
+        function initCat() {
+            for (let i = 0; i < 4; i++) {
+                cat.paws.push({
+                    x: cat.x + (Math.random() - 0.5) * cat.size * 0.8,
+                    y: cat.y + cat.size * 0.3,
+                    size: cat.size * 0.2,
+                    phase: Math.random() * Math.PI * 2,
+                    targetY: cat.y + cat.size * 0.3
+                });
+            }
+        }
+        initCat();
+        
+        // Draw funnel
+        function drawFunnel() {
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2 - funnel.topWidth / 2, funnel.y);
+            ctx.lineTo(canvas.width / 2 + funnel.topWidth / 2, funnel.y);
+            ctx.lineTo(canvas.width / 2 + funnel.bottomWidth / 2, funnel.y + funnel.height);
+            ctx.lineTo(canvas.width / 2 - funnel.bottomWidth / 2, funnel.y + funnel.height);
+            ctx.closePath();
+            
+            ctx.fillStyle = funnel.color;
+            ctx.fill();
+            
+            ctx.strokeStyle = funnel.borderColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+        
+        // Draw cat
+        function drawCat() {
+            // Body
+            ctx.beginPath();
+            ctx.ellipse(cat.x, cat.y, cat.size * 0.4, cat.size * 0.3, 0, 0, Math.PI * 2);
+            ctx.fillStyle = cat.color;
+            ctx.fill();
+            
+            // Head
+            ctx.beginPath();
+            ctx.ellipse(cat.x, cat.y - cat.size * 0.2, cat.size * 0.25, cat.size * 0.2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Ears
+            ctx.beginPath();
+            ctx.moveTo(cat.x - cat.size * 0.15, cat.y - cat.size * 0.35);
+            ctx.lineTo(cat.x - cat.size * 0.3, cat.y - cat.size * 0.5);
+            ctx.lineTo(cat.x - cat.size * 0.1, cat.y - cat.size * 0.3);
+            ctx.closePath();
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.moveTo(cat.x + cat.size * 0.15, cat.y - cat.size * 0.35);
+            ctx.lineTo(cat.x + cat.size * 0.3, cat.y - cat.size * 0.5);
+            ctx.lineTo(cat.x + cat.size * 0.1, cat.y - cat.size * 0.3);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Eyes
+            ctx.beginPath();
+            ctx.ellipse(cat.x - cat.size * 0.08, cat.y - cat.size * 0.25, cat.size * 0.03, cat.size * 0.05, 0, 0, Math.PI * 2);
+            ctx.fillStyle = cat.eyeColor;
+            ctx.fill();
+            
+            ctx.beginPath();
+            ctx.ellipse(cat.x + cat.size * 0.08, cat.y - cat.size * 0.25, cat.size * 0.03, cat.size * 0.05, 0, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Nose
+            ctx.beginPath();
+            ctx.moveTo(cat.x, cat.y - cat.size * 0.18);
+            ctx.lineTo(cat.x - cat.size * 0.05, cat.y - cat.size * 0.15);
+            ctx.lineTo(cat.x + cat.size * 0.05, cat.y - cat.size * 0.15);
+            ctx.closePath();
+            ctx.fillStyle = '#ff9999';
+            ctx.fill();
+            
+            // Paws
+            cat.paws.forEach(paw => {
+                ctx.beginPath();
+                ctx.ellipse(paw.x, paw.y, paw.size, paw.size * 0.6, 0, 0, Math.PI * 2);
+                ctx.fillStyle = cat.pawColor;
+                ctx.fill();
+            });
+        }
+        
+        // Update cat position
+        function updateCat() {
+            if (isPaused) return;
+            
+            // Physics-based movement
+            cat.physics.velocity.x += Math.cos(cat.direction) * cat.physics.acceleration * animationSpeed;
+            cat.physics.velocity.y += Math.sin(cat.direction) * cat.physics.acceleration * animationSpeed;
+            cat.physics.velocity.x *= cat.physics.friction;
+            cat.physics.velocity.y *= cat.physics.friction;
+            
+            cat.x += cat.physics.velocity.x;
+            cat.y += cat.physics.velocity.y;
+            
+            // Bounce off funnel walls
+            const funnelLeft = canvas.width / 2 - funnel.topWidth / 2 + (funnel.topWidth - funnel.bottomWidth) * (cat.y - funnel.y) / funnel.height;
+            const funnelRight = canvas.width / 2 + funnel.topWidth / 2 - (funnel.topWidth - funnel.bottomWidth) * (cat.y - funnel.y) / funnel.height;
+            
+            if (cat.x < funnelLeft) {
+                cat.x = funnelLeft;
+                cat.physics.velocity.x *= -0.5;
+                cat.direction = Math.PI - cat.direction;
+            } else if (cat.x > funnelRight) {
+                cat.x = funnelRight;
+                cat.physics.velocity.x *= -0.5;
+                cat.direction = Math.PI - cat.direction;
+            }
+            
+            if (cat.y < funnel.y) {
+                cat.y = funnel.y;
+                cat.physics.velocity.y *= -0.5;
+                cat.direction = -cat.direction;
+            } else if (cat.y > funnel.y + funnel.height) {
+                cat.y = funnel.y + funnel.height;
+                cat.physics.velocity.y *= -0.5;
+                cat.direction = -cat.direction;
+            }
+            
+            // Random direction change
+            if (Math.random() < 0.02 * animationSpeed) {
+                cat.direction += (Math.random() - 0.5) * Math.PI * 0.4;
+            }
+            
+            // Update paws
+            cat.paws.forEach((paw, index) => {
+                paw.phase += 0.1 * animationSpeed;
+                paw.targetY = cat.y + cat.size * 0.3 + Math.sin(paw.phase) * cat.size * 0.1;
+                
+                // Simple physics for paws
+                paw.y += (paw.targetY - paw.y) * 0.1 * animationSpeed;
+                paw.x = cat.x + (index % 2 === 0 ? -1 : 1) * cat.size * 0.2;
+            });
+            
+            // Check for paw taps on funnel
+            cat.paws.forEach(paw => {
+                if (Math.random() < 0.01 * animationSpeed) {  // Random tap chance
+                    const tapX = paw.x;
+                    const tapY = paw.y;
+                    
+                    // Check if tap is inside funnel
+                    const funnelLeft = canvas.width / 2 - funnel.topWidth / 2 + (funnel.topWidth - funnel.bottomWidth) * (tapY - funnel.y) / funnel.height;
+                    const funnelRight = canvas.width / 2 + funnel.topWidth / 2 - (funnel.topWidth - funnel.bottomWidth) * (tapY - funnel.y) / funnel.height;
+                    
+                    if (tapX >= funnelLeft && tapX <= funnelRight) {
+                        createRipple(tapX, tapY);
+                    }
+                }
+            });
+        }
+        
+        // Create ripple effect
+        function createRipple(x, y) {
+            ripples.push({
+                x: x,
+                y: y,
+                radius: 5,
+                maxRadius: Math.min(canvas.width, canvas.height) * 0.1,
+                alpha: 0.7,
+                value: Math.floor(Math.random() * 100) + 50
+            });
+            
+            // Update CLV
+            const incrementalCLV = (Math.random() * 20 + 10) * (1 - (y - funnel.y) / funnel.height);
+            clvValue += incrementalCLV;
+            clvPoints.push({
+                x: x,
+                y: y,
+                value: incrementalCLV
+            });
+            
+            // Update purr sound
+            purrOscillator.frequency.value = 220 + clvValue * 0.5;
+        }
+        
+        // Draw ripples
+        function drawRipples() {
+            ripples.forEach((ripple, index) => {
+                ctx.beginPath();
+                ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+                const gradient = ctx.createRadialGradient(ripple.x, ripple.y, 0, ripple.x, ripple.y, ripple.radius);
+                gradient.addColorStop(0, funnel.rippleColor);
+                gradient.addColorStop(1, 'rgba(74, 144, 226, 0)');
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw value bubble
+                ctx.fillStyle = funnel.clvColor;
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(`+$${ripple.value}`, ripple.x, ripple.y - ripple.radius - 10);
+                
+                // Update ripple
+                ripple.radius += 2 * animationSpeed;
+                ripple.alpha -= 0.01 * animationSpeed;
+                
+                if (ripple.radius > ripple.maxRadius) {
+                    ripples.splice(index, 1);
+                }
+            });
+        }
+        
+        // Draw CLV curve
+        function drawCLVCurve() {
+            if (clvPoints.length < 2) return;
+            
+            ctx.beginPath();
+            ctx.moveTo(clvPoints[0].x, clvPoints[0].y);
+            
+            for (let i = 1; i < clvPoints.length; i++) {
+                const x = clvPoints[i].x;
+                const y = clvPoints[i].y;
+                const prevX = clvPoints[i-1].x;
+                const prevY = clvPoints[i-1].y;
+                
+                const cpX1 = prevX + (x - prevX) * 0.3;
+                const cpY1 = prevY;
+                const cpX2 = x - (x - prevX) * 0.3;
+                const cpY2 = y;
+                
+                ctx.bezierCurveTo(cpX1, cpY1, cpX2, cpY2, x, y);
+            }
+            
+            ctx.strokeStyle = funnel.clvColor;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            // Draw current CLV value
+            ctx.fillStyle = funnel.clvColor;
+            ctx.font = '16px Arial';
+            ctx.textAlign = 'right';
+            ctx.fillText(`CLV: $${Math.floor(clvValue)}`, canvas.width - 20, 50);
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawFunnel();
+            updateCat();
+            drawCat();
+            drawRipples();
+            drawCLVCurve();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Check if click is inside funnel
+            const funnelLeft = canvas.width / 2 - funnel.topWidth / 2 + (funnel.topWidth - funnel.bottomWidth) * (y - funnel.y) / funnel.height;
+            const funnelRight = canvas.width / 2 + funnel.topWidth / 2 - (funnel.topWidth - funnel.bottomWidth) * (y - funnel.y) / funnel.height;
+            
+            if (x >= funnelLeft && x <= funnelRight && y >= funnel.y && y <= funnel.y + funnel.height) {
+                createRipple(x, y);
+                cat.x = x;
+                cat.y = y;
+            }
+        });
+        
+        // Touch support
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+            
+            // Check if touch is inside funnel
+            const funnelLeft = canvas.width / 2 - funnel.topWidth / 2 + (funnel.topWidth - funnel.bottomWidth) * (y - funnel.y) / funnel.height;
+            const funnelRight = canvas.width / 2 + funnel.topWidth / 2 - (funnel.topWidth - funnel.bottomWidth) * (y - funnel.y) / funnel.height;
+            
+            if (x >= funnelLeft && x <= funnelRight && y >= funnel.y && y <= funnel.y + funnel.height) {
+                createRipple(x, y);
+                cat.x = x;
+                cat.y = y;
+            }
+        });
+        
+        animate();
+    </script>
+</body>
+</html>

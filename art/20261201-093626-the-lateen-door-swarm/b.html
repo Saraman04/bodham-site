@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Lateen Door Swarm</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f5f1eb 0%, #e8ddd4 100%);
+            font-family: 'Georgia', serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: manipulation;
+        }
+        
+        #canvas {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #3a3a3a;
+            text-align: center;
+            max-width: 80%;
+        }
+        
+        @media (max-width: 600px) {
+            #info {
+                font-size: 12px;
+                padding: 8px 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info">Click, tap, or move to join the swarm. The door opens when intention aligns.</div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas to full window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Lateen door properties
+        const door = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            width: Math.min(canvas.width, canvas.height) * 0.6,
+            height: Math.min(canvas.width, canvas.height) * 0.8,
+            angle: 0,
+            targetAngle: 0,
+            hingeX: canvas.width / 2,
+            hingeY: canvas.height / 2,
+            ribs: [],
+            gradient: null,
+            maxAngle: 90 * (Math.PI / 180),
+            integration: 0,
+            threshold: 0.7
+        };
+        
+        // Generate ribs for the door
+        function generateRibs() {
+            door.ribs = [];
+            const ribCount = 12;
+            const ribWidth = door.width / ribCount;
+            
+            for (let i = 0; i < ribCount; i++) {
+                door.ribs.push({
+                    x1: door.hingeX,
+                    y1: door.hingeY - door.height / 2,
+                    x2: door.hingeX + door.width * (i / (ribCount - 1)) * Math.cos(door.angle),
+                    y2: door.hingeY + door.width * (i / (ribCount - 1)) * Math.sin(door.angle) - door.height / 2,
+                    progress: 0
+                });
+            }
+        }
+        
+        // Swarm nodes
+        const nodes = [];
+        const nodeCount = 150;
+        const nodeTypes = ['cat', 'ant', 'human'];
+        
+        function createNodes() {
+            nodes.length = 0;
+            for (let i = 0; i < nodeCount; i++) {
+                nodes.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    radius: 2 + Math.random() * 4,
+                    type: nodeTypes[Math.floor(Math.random() * nodeTypes.length)],
+                    vx: (Math.random() - 0.5) * 2,
+                    vy: (Math.random() - 0.5) * 2,
+                    targetX: null,
+                    targetY: null,
+                    active: false,
+                    pulseTime: 0
+                });
+            }
+        }
+        
+        // Create initial state
+        generateRibs();
+        createNodes();
+        
+        // Colors
+        const colors = {
+            cat: '#d4a574',
+            ant: '#3a3a3a',
+            human: '#6b8e9e',
+            door: '#8b7d6b',
+            glow: '#f5d76e',
+            activeGlow: '#ffcc00'
+        };
+        
+        // Update door gradient
+        function updateDoorGradient() {
+            const gradient = ctx.createLinearGradient(
+                door.hingeX,
+                door.hingeY - door.height / 2,
+                door.hingeX + door.width * Math.cos(door.angle),
+                door.hingeY + door.width * Math.sin(door.angle) - door.height / 2
+            );
+            
+            gradient.addColorStop(0, '#8b7d6b');
+            gradient.addColorStop(0.5, `rgba(245, 215, 110, ${0.2 + door.integration * 0.8})`);
+            gradient.addColorStop(1, '#8b7d6b');
+            
+            door.gradient = gradient;
+        }
+        
+        // Audio context
+        let audioCtx;
+        let windGain;
+        let windOsc;
+        let chordOscs = [];
+        
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // Wind sound
+                windOsc = audioCtx.createOscillator();
+                windOsc.frequency.value = 80;
+                windOsc.type = 'sine';
+                
+                windGain = audioCtx.createGain();
+                windGain.gain.value = 0;
+                
+                windOsc.connect(windGain);
+                windGain.connect(audioCtx.destination);
+                windOsc.start();
+                
+                // Chord for when door opens
+                const frequencies = [261.63, 329.63, 392.00]; // C4, E4, G4
+                chordOscs = frequencies.map(freq => {
+                    const osc = audioCtx.createOscillator();
+                    osc.frequency.value = freq;
+                    osc.type = 'sine';
+                    
+                    const gain = audioCtx.createGain();
+                    gain.gain.value = 0;
+                    
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    
+                    return { osc, gain };
+                });
+            }
+        }
+        
+        // Haptic feedback
+        function triggerHaptic() {
+            if (navigator.vibrate) {
+                navigator.vibrate(20);
+            }
+        }
+        
+        // Event listeners
+        function setupEventListeners() {
+            const events = ['click', 'touchstart', 'mousemove', 'touchmove'];
+            
+            events.forEach(event => {
+                window.addEventListener(event, (e) => {
+                    if (event.includes('touch')) {
+                        e.preventDefault();
+                    }
+                    
+                    const x = event.includes('touch') ? e.touches[0].clientX : e.clientX;
+                    const y = event.includes('touch') ? e.touches[0].clientY : e.clientY;
+                    
+                    handleInteraction(x, y);
+                });
+            });
+        }
+        
+        let interactionTimeout;
+        function handleInteraction(x, y) {
+            // Find closest inactive node
+            let closestNode = null;
+            let closestDistance = Infinity;
+            
+            nodes.forEach(node => {
+                if (!node.active) {
+                    const distance = Math.sqrt(Math.pow(x - node.x, 2) + Math.pow(y - node.y, 2));
+                    if (distance < closestDistance) {
+                        closestDistance = distance;
+                        closestNode = node;
+                    }
+                }
+            });
+            
+            if (closestNode) {
+                closestNode.active = true;
+                closestNode.targetX = door.hingeX + (Math.random() - 0.5) * door.width * 0.8;
+                closestNode.targetY = door.hingeY - door.height / 2 + (Math.random() - 0.5) * door.height * 0.3;
+                closestNode.pulseTime = Date.now();
+                
+                // Update integration
+                door.integration = Math.min(1, door.integration + 0.02 + Math.random() * 0.01);
+                
+                // Update target angle
+                door.targetAngle = door.maxAngle * door.integration;
+                
+                // Audio feedback
+                if (audioCtx) {
+                    windGain.gain.value = 0.1 + door.integration * 0.3;
+                }
+                
+                // Haptic feedback
+                triggerHaptic();
+                
+                // Reset interaction timeout
+                clearTimeout(interactionTimeout);
+                interactionTimeout = setTimeout(() => {
+                    door.targetAngle = door.maxAngle * door.integration;
+                }, 3000);
+            }
+        }
+        
+        // Update nodes
+        function updateNodes() {
+            let activeCount = 0;
+            
+            nodes.forEach(node => {
+                if (node.active) {
+                    activeCount++;
+                    
+                    // Move toward target
+                    if (node.targetX !== null) {
+                        node.x += (node.targetX - node.x) * 0.05;
+                        node.y += (node.targetY - node.y) * 0.05;
+                        
+                        // If close to target, stop
+                        if (Math.abs(node.x - node.targetX) < 1 && Math.abs(node.y - node.targetY) < 1) {
+                            node.targetX = node.targetY = null;
+                        }
+                    }
+                    
+                    // Pulse effect
+                    const pulseAge = (Date.now() - node.pulseTime) / 1000;
+                    node.radius = 2 + Math.sin(pulseAge * Math.PI) * 3;
+                } else {
+                    // Random movement
+                    node.x += node.vx;
+                    node.y += node.vy;
+                    
+                    // Bounce off edges
+                    if (node.x < 0 || node.x > canvas.width) node.vx *= -1;
+                    if (node.y < 0 || node.y > canvas.height) node.vy *= -1;
+                }
+            });
+            
+            return activeCount;
+        }
+        
+        // Update door
+        function updateDoor() {
+            // Smooth angle transition
+            door.angle += (door.targetAngle - door.angle) * 0.05;
+            
+            // Update ribs
+            const ribCount = door.ribs.length;
+            door.ribs.forEach((rib, i) => {
+                rib.x2 = door.hingeX + door.width * (i / (ribCount - 1)) * Math.cos(door.angle);
+                rib.y2 = door.hingeY + door.width * (i / (ribCount - 1)) * Math.sin(door.angle) - door.height / 2;
+                rib.progress = door.integration * (i / (ribCount - 1));
+            });
+            
+            // Check if door should open fully
+            if (!door.opened && door.integration >= door.threshold) {
+                door.opened = true;
+                
+                // Play chord
+                if (audioCtx) {
+                    chordOscs.forEach((osc, i) => {
+                        osc.gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                        osc.gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 2);
+                    });
+                }
+                
+                // Create opening effect
+                setTimeout(() => {
+                    door.angle = door.maxAngle;
+                    door.integration = 1;
+                }, 500);
+            }
+        }
+        
+        // Draw door
+        function drawDoor() {
+            // Draw sail
+            ctx.save();
+            ctx.translate(door.hingeX, door.hingeY);
+            ctx.rotate(door.angle);
+            
+            // Draw ribs
+            door.ribs.forEach(rib => {
+                const alpha = rib.progress * 0.6 + 0.1;
+                const ribColor = `rgba(245, 215, 110, ${alpha})`;
+                
+                ctx.beginPath();
+                ctx.moveTo(rib.x1 - door.hingeX, rib.y1 - door.hingeY);
+                ctx.lineTo(rib.x2 - door.hingeX, rib.y2 - door.hingeY);
+                ctx.lineWidth = 2 + rib.progress * 4;
+                ctx.strokeStyle = ribColor;
+                ctx.stroke();
+            });
+            
+            // Draw sail surface
+            if (door.gradient) {
+                ctx.fillStyle = door.gradient;
+                ctx.beginPath();
+                ctx.moveTo(0, -door.height / 2);
+                ctx.lineTo(door.width, -door.height / 2);
+                ctx.lineTo(door.width, door.height / 2);
+                ctx.lineTo(0, door.height / 2);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            ctx.restore();
+            
+            // Draw hinge
+            ctx.beginPath();
+            ctx.arc(door.hingeX, door.hingeY, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#5a4a3a';
+            ctx.fill();
+        }
+        
+        // Draw nodes
+        function drawNodes() {
+            nodes.forEach(node => {
+                const alpha = node.active ? 0.8 : 0.3;
+                const glowAlpha = node.active ? 0.5 : 0.1;
+                
+                // Glow
+                const gradient = ctx.createRadialGradient(
+                    node.x, node.y, 0,
+                    node.x, node.y, node.radius * 3
+                );
+                gradient.addColorStop(0, node.active ? colors.activeGlow : colors.glow);
+                gradient.addColorStop(1, `rgba(245, 215, 110, 0)`);
+                
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius * 3, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+                
+                // Node
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+                ctx.fillStyle = colors[node.type];
+                ctx.globalAlpha = alpha;
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+        }
+        
+        // Draw opening effect
+        function drawOpeningEffect() {
+            if (door.opened) {
+                const elapsed = (Date.now() - door.openingTime) / 1000;
+                if (elapsed < 2) {
+                    const radius = 50 + elapsed * 200;
+                    const alpha = 1 - elapsed / 2;
+                    
+                    const gradient = ctx.createRadialGradient(
+                        door.hingeX, door.hingeY, 0,
+                        door.hingeX, door.hingeY, radius
+                    );
+                    gradient.addColorStop(0, 'rgba(255, 220, 120, 0.8)');
+                    gradient.addColorStop(1, 'rgba(245, 215, 110, 0)');
+                    
+                    ctx.beginPath();
+                    ctx.arc(door.hingeX, door.hingeY, radius, 0, Math.PI * 2);
+                    ctx.fillStyle = gradient;
+                    ctx.globalAlpha = alpha;
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                }
+            }
+        }
+        
+        // Main animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const activeCount = updateNodes();
+            updateDoor();
+            updateDoorGradient();
+            
+            drawDoor();
+            drawNodes();
+            drawOpeningEffect();
+            
+            // Update info text
+            if (door.integration >= door.threshold) {
+                info.textContent = "The door is open. Step through the threshold of aligned intention.";
+            } else {
+                info.textContent = `Click, tap, or move to join the swarm. ${Math.round(door.integration * 100)}% aligned.`;
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Initialize
+        initAudio();
+        setupEventListeners();
+        animate();
+        
+        // Handle door opening
+        door.openingTime = Date.now();
+    </script>
+</body>
+</html>

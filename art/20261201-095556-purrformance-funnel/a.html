@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Purrformance Funnel</title>
+<style>
+body,html{margin:0;padding:0;height:100%;background:#f0f8ff;overflow:hidden;display:flex;justify-content:center;align-items:center;}
+#canvas{background:transparent;touch-action:manipulation;}
+#ui{position:absolute;top:10px;right:10px;display:flex;gap:5px;}
+button{padding:5px 10px;font-size:14px;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+<button id="pause">Pause</button>
+<button id="speed">1x</button>
+</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let w,h;
+function resize(){w=canvas.width=window.innerWidth;h=canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const funnelTop=0.2*h;
+const funnelBottom=0.9*h;
+const funnelWidthTop=0.6*w;
+const funnelWidthBottom=0.2*w;
+const funnelXCenter=w/2;
+
+function drawFunnel(){
+  const grad=ctx.createLinearGradient(0,funnelTop,0,funnelBottom);
+  grad.addColorStop(0,'rgba(70,130,180,0.2)');
+  grad.addColorStop(1,'rgba(135,206,250,0.1)');
+  ctx.fillStyle=grad;
+  ctx.beginPath();
+  ctx.moveTo(funnelXCenter-funnelWidthTop/2,funnelTop);
+  ctx.lineTo(funnelXCenter+funnelWidthTop/2,funnelTop);
+  ctx.lineTo(funnelXCenter+funnelWidthBottom/2,funnelBottom);
+  ctx.lineTo(funnelXCenter-funnelWidthBottom/2,funnelBottom);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle='rgba(70,130,180,0.4)';
+  ctx.lineWidth=2;
+  ctx.stroke();
+}
+
+// cat representation
+let catPos={x:funnelXCenter, y:funnelTop-40};
+let catVel={x:0, y:0};
+function drawCat(){
+  ctx.save();
+  ctx.translate(catPos.x,catPos.y);
+  // body
+  ctx.fillStyle='#cfa';
+  ctx.beginPath();
+  ctx.ellipse(0,0,30,20,0,0,Math.PI*2);
+  ctx.fill();
+  // head
+  ctx.beginPath();
+  ctx.arc(0,-25,15,0,Math.PI*2);
+  ctx.fill();
+  // ears
+  ctx.beginPath();
+  ctx.moveTo(-8,-38);
+  ctx.lineTo(-2,-48);
+  ctx.lineTo(4,-38);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(8,-38);
+  ctx.lineTo(14,-48);
+  ctx.lineTo(20,-38);
+  ctx.fill();
+  // paw
+  ctx.fillStyle='#a86';
+  ctx.beginPath();
+  ctx.arc(0,10,8,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// ripple objects
+let ripples=[];
+function addRipple(x,y){
+  const value=(Math.random()*5+1).toFixed(2); // CLV increment
+  ripples.push({x,y,r:0,alpha:1,value});
+  playTone();
+  const t = (y - funnelTop)/(funnelBottom - funnelTop);
+  const clv = (dataPoints.length?dataPoints[dataPoints.length-1].clv:0)+parseFloat(value);
+  dataPoints.push({t,clv});
+}
+function drawRipples(){
+  for(let i=ripples.length-1;i>=0;i--){
+    const r=ripples[i];
+    ctx.save();
+    ctx.globalAlpha=r.alpha;
+    const grad=ctx.createRadialGradient(r.x,r.y,0,r.x,r.y,r.r);
+    grad.addColorStop(0,'rgba(255,215,0,0.6)');
+    grad.addColorStop(1,'rgba(255,215,0,0)');
+    ctx.fillStyle=grad;
+    ctx.beginPath();
+    ctx.arc(r.x,r.y,r.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='#000';
+    ctx.font='12px sans-serif';
+    ctx.fillText('+$'+r.value, r.x+ r.r+2, r.y);
+    ctx.restore();
+    r.r+=2;
+    r.alpha-=0.02;
+    if(r.alpha<=0) ripples.splice(i,1);
+  }
+}
+
+// CLV curve data
+let dataPoints=[];
+function drawCLV(){
+  if(dataPoints.length<2) return;
+  ctx.save();
+  ctx.strokeStyle='gold';
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  dataPoints.forEach((pt,i)=>{
+    const x = funnelXCenter + (funnelWidthBottom/2)*(pt.t) - funnelWidthBottom/2;
+    const y = funnelBottom - (funnelBottom-funnelTop)*pt.t;
+    if(i===0) ctx.moveTo(x,y);
+    else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+  ctx.restore();
+}
+
+// animation loop
+let paused=false;
+let speed=1;
+function loop(){
+  if(!paused){
+    ctx.clearRect(0,0,w,h);
+    drawFunnel();
+    drawCLV();
+    drawRipples();
+    drawCat();
+    catPos.y+=0.2*speed;
+    if(catPos.y>funnelBottom-30){
+      catPos.y=funnelTop-40;
+      dataPoints=[];
+    }
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+
+// interaction
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  const left = funnelXCenter - (funnelWidthTop/2) - (funnelWidthTop - funnelWidthBottom)*( (y-funnelTop)/(funnelBottom-funnelTop) )/2;
+  const right = funnelXCenter + (funnelWidthTop/2) + (funnelWidthTop - funnelWidthBottom)*( (y-funnelTop)/(funnelBottom-funnelTop) )/2;
+  if(y>=funnelTop && y<=funnelBottom && x>=left && x<=right){
+    addRipple(x,y);
+  }
+});
+
+function playTone(){
+  const ctxAudio = new (window.AudioContext||window.webkitAudioContext)();
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
+  osc.type='sine';
+  const baseFreq=200;
+  const freq=baseFreq + dataPoints.length*20;
+  osc.frequency.setValueAtTime(freq,ctxAudio.currentTime);
+  gain.gain.setValueAtTime(0.001,ctxAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.05,ctxAudio.currentTime+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.15);
+  osc.connect(gain).connect(ctxAudio.destination);
+  osc.start();
+  osc.stop(ctxAudio.currentTime+0.2);
+}
+
+// UI
+document.getElementById('pause').onclick=()=>{paused=!paused;};
+document.getElementById('speed').onclick=()=>{
+  speed = speed===1?2: speed===2?0.5:1;
+  const txt = speed===1?'1x':speed===2?'2x':'0.5x';
+  document.getElementById('speed').textContent=txt;
+};
+</script>
+</body>
+</html>
