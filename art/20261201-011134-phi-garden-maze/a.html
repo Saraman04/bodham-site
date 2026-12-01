@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Phi Garden Maze</title>
+<style>
+body,html{margin:0;padding:0;height:100%;background:#e0f7da;overflow:hidden;font-family:sans-serif;}
+#garden{position:relative;width:100%;height:100%;}
+.fountain{position:absolute;width:6px;background:#4caf50;bottom:0;transform-origin:bottom center;transition:height .5s,background .5s;}
+.fountain .label{position:absolute;top:-18px;left:-12px;width:30px;text-align:center;font-size:10px;color:#333;pointer-events:none;}
+.statue{position:absolute;width:80px;height:80px;bottom:10%;left:50%;transform:translateX(-50%);}
+.fragment{position:absolute;width:30px;height:30px;background:#c0c0c0;clip-path:polygon(0 0,100% 0,0 100%);cursor:pointer;transition:background .3s,opacity .3s;opacity:0.8;}
+.fragment.repaired{background:#ffd700;opacity:1;}
+</style>
+</head>
+<body>
+<div id="garden"></div>
+<script>
+const garden=document.getElementById('garden');
+const cols=5, rows=4;
+const fountains=[];
+function randPhi(){return Math.random();}
+function createFountain(xPerc,yPerc){
+  const f=document.createElement('div');
+  f.className='fountain';
+  f.style.left=`${xPerc}%`;
+  f.style.bottom=`${yPerc}%`;
+  const lbl=document.createElement('div');
+  lbl.className='label';
+  f.appendChild(lbl);
+  garden.appendChild(f);
+  return {el:f,label:lbl,phi:0,x:xPerc,y:yPerc};
+}
+for(let i=0;i<cols;i++){
+  for(let j=0;j<rows;j++){
+    fountains.push(createFountain(i*100/(cols-1), j*100/(rows-1)));
+  }
+}
+let statueRepaired=false;
+function createStatue(){
+  const stat=document.createElement('div');
+  stat.className='statue';
+  garden.appendChild(stat);
+  const fragPos=[[0,0],[40,0],[20,30]]; // percentages inside statue box
+  const fragments=[];
+  fragPos.forEach((p,i)=>{
+    const fr=document.createElement('div');
+    fr.className='fragment';
+    fr.style.left=`${p[0]}%`;
+    fr.style.top=`${p[1]}%`;
+    fr.dataset.idx=i;
+    fr.addEventListener('click',()=>toggleFragment(i));
+    stat.appendChild(fr);
+    fragments.push(fr);
+  });
+  function toggleFragment(idx){
+    fragments[idx].classList.toggle('repaired');
+    statueRepaired = fragments.every(f=>f.classList.contains('repaired'));
+    updateFountains();
+  }
+}
+createStatue();
+function updateFountains(){
+  fountains.forEach(f=>{
+    let base = randPhi();
+    // simple influence: if statue repaired and fountain near centre, boost phi
+    let boost = 0;
+    if(statueRepaired){
+      const dx = Math.abs(f.x-50);
+      const dy = Math.abs(f.y-50);
+      const dist = Math.hypot(dx,dy);
+      if(dist<30) boost = 0.25; // nearby gets extra integration
+    }
+    f.phi = Math.min(1, base+boost);
+    const height = 20 + f.phi*120; // 20-140px
+    f.el.style.height = height + 'px';
+    const hue = (1-f.phi)*120; // green to red
+    f.el.style.background = `hsl(${hue},70%,50%)`;
+    f.label.textContent = f.phi.toFixed(2);
+  });
+}
+updateFountains();
+setInterval(updateFountains,2500);
+// pointer interaction for subtle highlight
+garden.addEventListener('pointermove', e=>{
+  const rect = garden.getBoundingClientRect();
+  const x = (e.clientX-rect.left)/rect.width*100;
+  const y = (e.clientY-rect.top)/rect.height*100;
+  fountains.forEach(f=>{
+    const d = Math.hypot(x-f.x, y-f.y);
+    if(d<8){
+      f.el.style.filter = 'brightness(1.5)';
+    } else {
+      f.el.style.filter = 'none';
+    }
+  });
+});
+</script>
+</body>
+</html>
