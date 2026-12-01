@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="600" height="600" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <linearGradient id="seatGradientLow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a8c8ec" />
+      <stop offset="100%" stop-color="#7fa8d3" />
+    </linearGradient>
+    <linearGradient id="seatGradientMid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8c471" />
+      <stop offset="100%" stop-color="#f39c12" />
+    </linearGradient>
+    <linearGradient id="seatGradientHigh" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f9e79f" />
+      <stop offset="100%" stop-color="#f4d03f" />
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <mask id="privacyMask">
+      <rect width="600" height="600" fill="white" />
+      <circle cx="300" cy="300" r="280" fill="black" />
+      <circle cx="300" cy="300" r="200" fill="white" />
+      <circle cx="300" cy="300" r="120" fill="black" />
+    </mask>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="600" height="600" fill="#f8f9fa" />
+  
+  <!-- Stadium arcs -->
+  <g mask="url(#privacyMask)">
+    <g id="stadium">
+      <!-- Seats -->
+      <script type="application/ecmascript">
+        <![CDATA[
+          const centerX = 300;
+          const centerY = 300;
+          const maxRadius = 280;
+          const minRadius = 20;
+          const seatWidth = 4;
+          const seatHeight = 2;
+          const rows = 15;
+          const seatsPerRow = 60;
+          
+          for (let i = 0; i < rows; i++) {
+            const radius = minRadius + (maxRadius - minRadius) * (i / rows);
+            const circumference = 2 * Math.PI * radius;
+            const seatCount = Math.floor(circumference / (seatWidth + 1));
+            
+            for (let j = 0; j < seatCount; j++) {
+              const angle = (j / seatCount) * 2 * Math.PI;
+              const x = centerX + radius * Math.cos(angle);
+              const y = centerY + radius * Math.sin(angle);
+              
+              // Activity level (0-1)
+              const activity = Math.random(); // Replace with actual data in implementation
+              let fill;
+              if (activity < 0.33) {
+                fill = 'url(#seatGradientLow)';
+              } else if (activity < 0.66) {
+                fill = 'url(#seatGradientMid)';
+              } else {
+                fill = 'url(#seatGradientHigh)';
+              }
+              
+              // Create seat
+              const seat = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+              seat.setAttribute('x', x - seatWidth / 2);
+              seat.setAttribute('y', y - seatHeight / 2);
+              seat.setAttribute('width', seatWidth);
+              seat.setAttribute('height', seatHeight);
+              seat.setAttribute('rx', '0.5');
+              seat.setAttribute('ry', '0.5');
+              seat.setAttribute('fill', fill);
+              seat.setAttribute('transform', `rotate(${angle * 180 / Math.PI + 90}, ${x}, ${y})`);
+              seat.setAttribute('filter', 'url(#glow)');
+              
+              // Add hover effect (audio would need JS outside SVG)
+              seat.setAttribute('onmouseover', `this.setAttribute('opacity', '0.8');`);
+              seat.setAttribute('onmouseout', `this.setAttribute('opacity', '1');`);
+              
+              document.getElementById('stadium').appendChild(seat);
+            }
+          }
+        ]]>
+      </script>
+    </g>
+    
+    <!-- Privacy boundaries -->
+    <circle cx="300" cy="300" r="280" fill="none" stroke="#e8f4f8" stroke-width="1" stroke-opacity="0.3" />
+    <circle cx="300" cy="300" r="200" fill="none" stroke="#e8f4f8" stroke-width="1" stroke-opacity="0.5" />
+    <circle cx="300" cy="300" r="120" fill="none" stroke="#e8f4f8" stroke-width="1" stroke-opacity="0.7" />
+  </g>
+  
+  <!-- Title -->
+  <text x="300" y="580" font-family="Arial, sans-serif" font-size="12" fill="#555" text-anchor="middle">Feline Cognition Stadium Map</text>
+  
+  <!-- Legend -->
+  <g>
+    <rect x="20" y="540" width="15" height="8" fill="url(#seatGradientLow)" rx="0.5" ry="0.5" />
+    <text x="40" y="548" font-family="Arial, sans-serif" font-size="10" fill="#555">Low activity</text>
+    
+    <rect x="120" y="540" width="15" height="8" fill="url(#seatGradientMid)" rx="0.5" ry="0.5" />
+    <text x="140" y="548" font-family="Arial, sans-serif" font-size="10" fill="#555">Medium activity</text>
+    
+    <rect x="240" y="540" width="15" height="8" fill="url(#seatGradientHigh)" rx="0.5" ry="0.5" />
+    <text x="260" y="548" font-family="Arial, sans-serif" font-size="10" fill="#555">High activity</text>
+  </g>
+</svg>

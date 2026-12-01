@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Li Xiaogong’s Whispering Tunnel</title>
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #f0f4ff;
+  font-family: 'Georgia', serif;
+  touch-action: none;
+}
+#tunnel {
+  width: 100vw;
+  height: 100vh;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+#info {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  font-size: 12px;
+  color: #444;
+  opacity: 0.7;
+  max-width: 200px;
+  text-align: right;
+}
+@media (max-width: 600px) {
+  #info {
+    font-size: 10px;
+    bottom: 10px;
+    right: 10px;
+    max-width: 150px;
+  }
+}
+</style>
+</head>
+<body>
+<canvas id='tunnel'></canvas>
+<div id='info'>Move your pointer or tap to advance. Collective pulse fades in.</div>
+
+<script>
+const canvas = document.getElementById('tunnel');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+
+let width = canvas.width = window.innerWidth;
+let height = canvas.height = window.innerHeight;
+
+const centerX = width / 2;
+const centerY = height / 2;
+const maxDepth = 50;
+const segments = 30;
+const segmentLength = 80;
+const panelWidth = 120;
+const panelGap = 8;
+const panelCount = 12;
+
+let pointerX = centerX;
+let pointerY = centerY;
+let progress = 0;
+let pulse = 0;
+let hue = 210;
+let collectiveData = 0.5;
+let orders = ['Advance', 'Hold', 'Unite', 'March', 'Breathe', 'Listen'];
+let currentOrder = '';
+let orderAlpha = 0;
+let orderTimeout = null;
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const drum = audioCtx.createOscillator();
+drum.type = 'sine';
+drum.frequency.value = 60;
+const drumGain = audioCtx.createGain();
+drumGain.gain.value = 0;
+drum.connect(drumGain).connect(audioCtx.destination);
+drum.start();
+
+const reverb = audioCtx.createConvolver();
+const reverbGain = audioCtx.createGain();
+reverbGain.gain.value = 0.3;
+const impulse = audioCtx.createBuffer(1, 44100, 44100);
+const impulseData = impulse.getChannelData(0);
+for (let i = 0; i < 44100; i++) {
+  impulseData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / 44100, 3);
+}
+reverb.buffer = impulse;
+drumGain.connect(reverb).connect(reverbGain).connect(audioCtx.destination);
+
+function updateCollectiveData() {
+  collectiveData = (Math.sin(Date.now() * 0.0003) * 0.3 + 0.7) * 0.8 + collectiveData * 0.2;
+  const targetHue = 210 + collectiveData * 30;
+  hue += (targetHue - hue) * 0.01;
+  const targetReverb = collectiveData * 0.8;
+  reverbGain.gain.value += (targetReverb - reverbGain.gain.value) * 0.02;
+}
+
+function drawPanel(x, y, z, panelIndex) {
+  const scale = 1 - z / maxDepth;
+  const panelHeight = segmentLength * scale;
+  const panelLeft = x - panelWidth * scale / 2;
+  const panelRight = x + panelWidth * scale / 2;
+  const panelTop = y - panelHeight / 2;
+  const panelBottom = y + panelHeight / 2;
+
+  const panelPulse = Math.sin(pulse * 0.05 + panelIndex * 0.3 + z * 0.1) * 0.5 + 0.5;
+  const panelBrightness = 0.6 + panelPulse * 0.4 * collectiveData;
+  const panelSaturation = 70 + collectiveData * 30;
+  const panelLightness = 50 + collectiveData * 20;
+  const panelColor = `hsl(${hue}, ${panelSaturation}%, ${panelLightness}%)`;
+
+  ctx.fillStyle = panelColor;
+  ctx.globalAlpha = 0.8 * scale;
+  ctx.beginPath();
+  ctx.moveTo(panelLeft, panelTop);
+  ctx.lineTo(panelRight, panelTop);
+  ctx.lineTo(panelRight, panelBottom);
+  ctx.lineTo(panelLeft, panelBottom);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalAlpha = 1;
+}
+
+function drawOrder() {
+  if (orderAlpha > 0) {
+    ctx.fillStyle = `hsla(${hue}, 50%, 10%, ${orderAlpha})`;
+    ctx.font = `bold ${Math.min(30, width * 0.05)}px Georgia`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(currentOrder, centerX, centerY - 50);
+    orderAlpha -= 0.005;
+  }
+}
+
+function drawTunnel() {
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.translate(centerX, centerY);
+
+  for (let z = 0; z < maxDepth; z++) {
+    const scale = 1 - z / maxDepth;
+    const tunnelRadius = 200 * scale;
+    const tunnelLeft = -tunnelRadius;
+    const tunnelRight = tunnelRadius;
+    const segmentProgress = (progress - z * 0.1) % 1;
+
+    for (let i = 0; i < panelCount; i++) {
+      const panelAngle = (i / panelCount) * Math.PI * 2 + segmentProgress * 0.2;
+      const panelX = Math.cos(panelAngle) * tunnelRadius;
+      const panelY = Math.sin(panelAngle) * tunnelRadius;
+      drawPanel(panelX, panelY, z, i);
+    }
+  }
+
+  ctx.restore();
+  drawOrder();
+}
+
+function update() {
+  progress += 0.005;
+  pulse += 0.02;
+
+  const dx = pointerX - centerX;
+  const dy = pointerY - centerY;
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  const moveSpeed = distance * 0.0005;
+  progress += moveSpeed;
+
+  updateCollectiveData();
+
+  const drumPulse = Math.sin(pulse * 0.1) * 0.5 + 0.5;
+  drumGain.gain.value = drumPulse * 0.1 * collectiveData;
+
+  if (Math.random() < 0.005 * collectiveData) {
+    currentOrder = orders[Math.floor(Math.random() * orders.length)];
+    orderAlpha = 1;
+    if (orderTimeout) clearTimeout(orderTimeout);
+    orderTimeout = setTimeout(() => orderAlpha = 0, 2000);
+  }
+
+  drawTunnel();
+  requestAnimationFrame(update);
+}
+
+function handlePointerMove(e) {
+  pointerX = e.clientX || e.touches[0].clientX;
+  pointerY = e.clientY || e.touches[0].clientY;
+}
+
+canvas.addEventListener('mousemove', handlePointerMove);
+canvas.addEventListener('touchmove', handlePointerMove);
+
+window.addEventListener('resize', () => {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+  centerX = width / 2;
+  centerY = height / 2;
+});
+
+update();
+</script>
+</body>
+</html>

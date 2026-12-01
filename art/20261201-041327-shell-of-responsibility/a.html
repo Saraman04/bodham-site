@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Shell of Responsibility</title>
+<style>
+body{margin:0;background:#001e38;overflow:hidden;display:flex;justify-content:center;align-items:center;height:100vh;color:#fff;font-family:sans-serif}
+#canvas{background:rgba(255,255,255,0.02);border-radius:50%;}
+#counter{position:absolute;top:20px;left:20px;font-size:2rem;pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="canvas" width="600" height="600"></canvas>
+<div id="counter">Φ: 0.00</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const w=canvas.width, h=canvas.height;
+const cx=w/2, cy=h/2;
+let phi=0;
+let pulses=[];
+let particles=[];
+let lastEdgeTime=0;
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+const humOsc=audioCtx.createOscillator();
+const humGain=audioCtx.createGain();
+humOsc.type='sine';
+humOsc.connect(humGain).connect(audioCtx.destination);
+humGain.gain.value=0.001;
+humOsc.start();
+function updateHum(){ humOsc.frequency.setValueAtTime(200+phi*5, audioCtx.currentTime); }
+function playChime(){ const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain(); osc.type='square'; osc.frequency.setValueAtTime(400, audioCtx.currentTime); gain.gain.setValueAtTime(0.002, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime+0.2); osc.connect(gain).connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime+0.2);}
+function drawSpiral(){ ctx.clearRect(0,0,w,h);
+ // draw snail shell
+ ctx.beginPath();
+ const a=2, b=4;
+ for(let t=0; t<12*Math.PI; t+=0.1){
+   const r=a+b*t;
+   const x=cx+r*Math.cos(t);
+   const y=cy+r*Math.sin(t);
+   if(t===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+ }
+ ctx.strokeStyle='rgba(255,200,150,0.4)';
+ ctx.lineWidth=8;
+ ctx.stroke();
+ // pulses
+ pulses.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,2*Math.PI); ctx.strokeStyle=`rgba(255,165,0,${p.a})`; ctx.lineWidth=4; ctx.stroke(); });
+ // particles
+ particles.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,2,0,2*Math.PI); ctx.fillStyle=`rgba(200,200,255,${p.a})`; ctx.fill(); });
+ // edge flash
+ if(Date.now()-lastEdgeTime<200){
+   ctx.save();
+   ctx.strokeStyle='rgba(100,200,255,0.7)';
+   ctx.lineWidth=6;
+   ctx.beginPath(); ctx.arc(cx,cy,250,0,2*Math.PI); ctx.stroke();
+   ctx.restore();
+ }
+}
+function animate(){ drawSpiral();
+ // update pulses
+ pulses.forEach(p=>{ p.r+=2; p.a*=0.96; });
+ pulses=pulses.filter(p=>p.a>0.02);
+ // update particles
+ particles.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.a*=0.97; });
+ particles=particles.filter(p=>p.a>0.02);
+ requestAnimationFrame(animate);
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(audioCtx.state==='suspended') audioCtx.resume();
+ const rect=canvas.getBoundingClientRect();
+ const x=e.clientX-rect.left;
+ const y=e.clientY-rect.top;
+ // distance to spiral (approx)
+ let minDist=Infinity;
+ const a=2,b=4;
+ for(let t=0; t<12*Math.PI; t+=0.2){
+   const r=a+b*t;
+   const sx=cx+r*Math.cos(t);
+   const sy=cy+r*Math.sin(t);
+   const d=Math.hypot(x-sx,y-sy);
+   if(d<minDist) minDist=d;
+ }
+ if(minDist<15){
+   phi+=0.5;
+   document.getElementById('counter').textContent='Φ: '+phi.toFixed(2);
+   pulses.push({x,y,r:5,a:0.8});
+   humGain.gain.setTargetAtTime(0.003, audioCtx.currentTime, 0.05);
+   updateHum();
+   // spawn particles
+   for(let i=0;i<5;i++){
+     const angle=Math.random()*2*Math.PI;
+     const speed=0.5+Math.random()*1.0;
+     particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,a:0.6});
+   }
+ }else{
+   humGain.gain.setTargetAtTime(0.001, audioCtx.currentTime,0.05);
+ }
+});
+canvas.addEventListener('pointermove',e=>{
+ const rect=canvas.getBoundingClientRect();
+ const x=e.clientX-rect.left;
+ const y=e.clientY-rect.top;
+ const d=Math.hypot(x-cx,y-cy);
+ if(d>250){
+   if(Date.now()-lastEdgeTime>500){
+     lastEdgeTime=Date.now();
+     phi=Math.max(0,phi-1);
+     document.getElementById('counter').textContent='Φ: '+phi.toFixed(2);
+     playChime();
+   }
+ }
+});
+animate();
+</script>
+</body>
+</html>
