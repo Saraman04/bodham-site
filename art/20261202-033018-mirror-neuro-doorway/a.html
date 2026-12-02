@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mirror-Neuro Doorway</title>
+<style>
+body,html{margin:0;height:100%;overflow:hidden;background:#f0e5d8;font-family:sans-serif;}
+#scene{position:relative;width:100%;height:100%;perspective:1200px;display:flex;align-items:center;justify-content:center;}
+#door{width:300px;height:500px;background:#c19a6b;transform-style:preserve-3d;transform-origin:left;transition:transform .8s;cursor:pointer;}
+#door.open{transform:rotateY(-120deg);}
+#inner{position:absolute;top:0;left:100%;width:300px;height:500px;pointer-events:none;}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+#veil{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIj48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSI1IiBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMiIvPjxjaXJjbGUgY3g9IjcwIiBjeT0iNDAiIHI9IjgiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4xNSkiLz48L3N2Zz4=') repeat;opacity:0.4;animation:drift 20s linear infinite;}
+@keyframes drift{0%{background-position:0 0;}100%{background-position:200px 200px;}}
+#ui{position:absolute;bottom:10px;left:10px;color:#fff;background:rgba(0,0,0,0.4);padding:5px 10px;border-radius:4px;font-size:14px;pointer-events:none;}
+audio{display:none;}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="door"></div>
+  <div id="inner">
+    <canvas id="mesh"></canvas>
+    <div id="veil"></div>
+    <div id="ui">Initializing…</div>
+  </div>
+</div>
+<video id="video" autoplay muted playsinline style="display:none;"></video>
+<audio id="ambient" loop></audio>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/handpose@0.0.7/dist/handpose.js"></script>
+<script>
+// Door interaction
+const door=document.getElementById('door');
+door.addEventListener('click',()=>door.classList.toggle('open'));
+
+// Webcam setup
+const video=document.getElementById('video');
+navigator.mediaDevices.getUserMedia({video:true}).then(stream=>{video.srcObject=stream;});
+
+let modelPromise = handpose.load();
+
+// Canvas setup
+const canvas=document.getElementById('mesh');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const ui=document.getElementById('ui');
+
+async function render(){
+  const model = await modelPromise;
+  if(video.readyState !== 4){requestAnimationFrame(render);return;}
+  const predictions = await model.estimateHands(video);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(predictions.length>0){
+    const hand = predictions[0];
+    const points = hand.landmarks;
+    ctx.strokeStyle='rgba(255,200,0,0.6)';
+    ctx.lineWidth=2;
+    for(let i=0;i<points.length-1;i++){
+      const [x1,y1]=points[i];
+      const [x2,y2]=points[i+1];
+      ctx.beginPath();
+      ctx.moveTo(x1/video.videoWidth*canvas.width, y1/video.videoHeight*canvas.height);
+      ctx.lineTo(x2/video.videoWidth*canvas.width, y2/video.videoHeight*canvas.height);
+      ctx.stroke();
+    }
+    ctx.fillStyle='rgba(255,255,255,0.8)';
+    points.forEach(p=>{
+      ctx.beginPath();
+      ctx.arc(p[0]/video.videoWidth*canvas.width, p[1]/video.videoHeight*canvas.height, 4,0,Math.PI*2);
+      ctx.fill();
+    });
+    ui.textContent='I am aligning my grip to your hand';
+  } else {
+    ui.textContent='Show your hand to the mirror‑neuron mesh';
+  }
+  requestAnimationFrame(render);
+}
+render();
+
+// Ambient sound (soft rustle placeholder)
+const audio=document.getElementById('ambient');
+audio.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQgAAAAA';
+audio.play();
+</script>
+</body>
+</html>

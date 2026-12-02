@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mirror-Neuro Doorway</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #f5e6d3;
+            font-family: 'Georgia', serif;
+            height: 100vh;
+            touch-action: manipulation;
+        }
+        #door {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+                <rect width="1000" height="1000" fill="%23d4a574"/>
+                <path d="M100,100 Q200,80 300,100 Q400,120 500,100 Q600,80 700,100 Q800,120 900,100 L900,900 Q800,880 700,900 Q600,920 500,900 Q400,880 300,900 Q200,920 100,900 Z" fill="%23c49660" stroke="%238b6b47" stroke-width="5"/>
+                <circle cx="500" cy="500" r="30" fill="%238b6b47"/>
+                <path d="M100,100 L900,100 L900,900 L100,900 Z" stroke="%238b6b47" stroke-width="3" fill="none"/>
+                <path d="M300,100 Q300,200 300,500 Q300,800 300,900" stroke="%238b6b47" stroke-width="2" fill="none"/>
+                <path d="M500,100 Q500,200 500,500 Q500,800 500,900" stroke="%238b6b47" stroke-width="2" fill="none"/>
+                <path d="M700,100 Q700,200 700,500 Q700,800 700,900" stroke="%238b6b47" stroke-width="2" fill="none"/>
+            </svg>') no-repeat center center;
+            background-size: cover;
+            cursor: grab;
+            transform-origin: left center;
+            transition: transform 0.5s ease;
+            z-index: 10;
+        }
+        #door.open {
+            transform: perspective(1200px) rotateY(-120deg);
+            cursor: default;
+        }
+        #neuron-mesh {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            transition: opacity 1s ease;
+            pointer-events: none;
+            z-index: 5;
+        }
+        #neuron-mesh.active {
+            opacity: 1;
+        }
+        .neuron-node {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 200, 150, 0.8);
+            border-radius: 50%;
+            filter: drop-shadow(0 0 3px rgba(255, 200, 150, 0.7));
+        }
+        .neuron-connection {
+            position: absolute;
+            background: rgba(255, 200, 150, 0.3);
+            height: 1px;
+            transform-origin: left center;
+        }
+        #intent-display {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(245, 230, 211, 0.8);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 16px;
+            color: #5a4a3a;
+            text-align: center;
+            border: 1px solid rgba(139, 107, 71, 0.3);
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+            z-index: 15;
+            max-width: 80%;
+        }
+        #moth-wings {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 7;
+            opacity: 0;
+            transition: opacity 1.5s ease;
+        }
+        .wing {
+            position: absolute;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+                <path d="M20,50 Q40,20 80,20 Q120,20 140,50 Q120,80 80,80 Q40,80 20,50 Z" fill="rgba(200,180,150,0.3)" stroke="rgba(150,130,100,0.4)" stroke-width="0.5"/>
+                <path d="M0,30 Q10,20 20,30 Q30,40 20,50 Q10,60 0,70" fill="rgba(200,180,150,0.2)" stroke="rgba(150,130,100,0.3)" stroke-width="0.3"/>
+                <path d="M160,30 Q170,20 180,30 Q190,40 180,50 Q170,60 160,70" fill="rgba(200,180,150,0.2)" stroke="rgba(150,130,100,0.3)" stroke-width="0.3"/>
+            </svg>') no-repeat center center;
+            background-size: contain;
+            opacity: 0.7;
+        }
+        #sketch-lines {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 3;
+        }
+        .sketch-line {
+            position: absolute;
+            background: rgba(100, 80, 60, 0.1);
+            height: 1px;
+            transform-origin: left center;
+        }
+        @media (hover: hover) {
+            #intent-display {
+                top: 30%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="door"></div>
+    <div id="neuron-mesh">
+        <div id="intent-display">I am aligning my motion to yours</div>
+    </div>
+    <div id="moth-wings"></div>
+    <div id="sketch-lines"></div>
+    
+    <audio id="door-sound" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=" preload="auto"></audio>
+    <audio id="moth-sound" loop>
+        <source src="data:audio/mp3;base64,SUQzBAAAAAAAF1RTU0UAAAAHAAADY29tbWVudAAAAAAAAAAAAAAAAGRhdGEAAAAAAA==" type="audio/mp3">
+    </audio>
+    <audio id="leaf-sound" loop>
+        <source src="data:audio/mp3;base64,SUQzBAAAAAAAF1RTU0UAAAAHAAADY29tbWVudAAAAAAAAAAAAAAAAGRhdGEAAAAAAA==" type="audio/mp3">
+    </audio>
+    
+    <script>
+        const door = document.getElementById('door');
+        const neuronMesh = document.getElementById('neuron-mesh');
+        const intentDisplay = document.getElementById('intent-display');
+        const mothWings = document.getElementById('moth-wings');
+        const sketchLines = document.getElementById('sketch-lines');
+        const doorSound = document.getElementById('door-sound');
+        const mothSound = document.getElementById('moth-sound');
+        const leafSound = document.getElementById('leaf-sound');
+        
+        let isOpen = false;
+        let isDragging = false;
+        let startX = 0;
+        let startAngle = 0;
+        let nodes = [];
+        let connections = [];
+        let wings = [];
+        let sketchLineCount = 0;
+        
+        // Create moth wings
+        function createWings() {
+            for (let i = 0; i < 15; i++) {
+                const wing = document.createElement('div');
+                wing.className = 'wing';
+                wing.style.width = `${Math.random() * 150 + 50}px`;
+                wing.style.height = `${Math.random() * 100 + 30}px`;
+                wing.style.left = `${Math.random() * 100}%`;
+                wing.style.top = `${Math.random() * 100}%`;
+                wing.style.transform = `rotate(${Math.random() * 360}deg)`;
+                wing.style.opacity = Math.random() * 0.5 + 0.2;
+                mothWings.appendChild(wing);
+                wings.push({
+                    element: wing,
+                    x: Math.random() * 100,
+                    y: Math.random() * 100,
+                    speedX: (Math.random() - 0.5) * 0.2,
+                    speedY: (Math.random() - 0.5) * 0.2,
+                    rotation: Math.random() * 360
+                });
+            }
+        }
+        
+        // Create neuron mesh
+        function createNeuronMesh() {
+            const nodeCount = 40;
+            for (let i = 0; i < nodeCount; i++) {
+                const node = document.createElement('div');
+                node.className = 'neuron-node';
+                node.style.left = `${Math.random() * 80 + 10}%`;
+                node.style.top = `${Math.random() * 80 + 10}%`;
+                neuronMesh.appendChild(node);
+                nodes.push({
+                    element: node,
+                    x: Math.random() * 80 + 10,
+                    y: Math.random() * 80 + 10,
+                    connections: []
+                });
+            }
+            
+            // Create connections
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < Math.min(i + 4, nodes.length); j++) {
+                    const connection = document.createElement('div');
+                    connection.className = 'neuron-connection';
+                    const length = Math.sqrt(
+                        Math.pow(nodes[j].x - nodes[i].x, 2) +
+                        Math.pow(nodes[j].y - nodes[i].y, 2)
+                    ) * 10;
+                    connection.style.width = `${length}px`;
+                    connection.style.left = `${nodes[i].x}%`;
+                    connection.style.top = `${nodes[i].y}%`;
+                    const angle = Math.atan2(
+                        nodes[j].y - nodes[i].y,
+                        nodes[j].x - nodes[i].x
+                    ) * 180 / Math.PI;
+                    connection.style.transform = `rotate(${angle}deg)`;
+                    neuronMesh.appendChild(connection);
+                    nodes[i].connections.push({ element: connection, to: j });
+                    nodes[j].connections.push({ element: connection, to: i });
+                    connections.push(connection);
+                }
+            }
+        }
+        
+        // Create sketch lines
+        function createSketchLines() {
+            for (let i = 0; i < 200; i++) {
+                const line = document.createElement('div');
+                line.className = 'sketch-line';
+                const length = Math.random() * 50 + 20;
+                line.style.width = `${length}px`;
+                line.style.left = `${Math.random() * 100}%`;
+                line.style.top = `${Math.random() * 100}%`;
+                line.style.transform = `rotate(${Math.random() * 360}deg)`;
+                line.style.opacity = Math.random() * 0.1;
+                sketchLines.appendChild(line);
+                sketchLineCount++;
+            }
+        }
+        
+        // Update neuron mesh based on pointer position
+        function updateNeuronMesh(x, y) {
+            const centerX = x / window.innerWidth * 100;
+            const centerY = y / window.innerHeight * 100;
+            
+            nodes.forEach((node, index) => {
+                const dx = centerX - node.x;
+                const dy = centerY - node.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < 30) {
+                    const force = 1 - distance / 30;
+                    node.x += dx * force * 0.1;
+                    node.y += dy * force * 0.1;
+                    
+                    node.element.style.left = `${node.x}%`;
+                    node.element.style.top = `${node.y}%`;
+                    
+                    // Update connections
+                    node.connections.forEach(conn => {
+                        const toNode = nodes[conn.to];
+                        const length = Math.sqrt(
+                            Math.pow(toNode.x - node.x, 2) +
+                            Math.pow(toNode.y - node.y, 2)
+                        ) * 10;
+                        conn.element.style.width = `${length}px`;
+                        const angle = Math.atan2(
+                            toNode.y - node.y,
+                            toNode.x - node.x
+                        ) * 180 / Math.PI;
+                        conn.element.style.left = `${node.x}%`;
+                        conn.element.style.top = `${node.y}%`;
+                        conn.element.style.transform = `rotate(${angle}deg)`;
+                    });
+                }
+            });
+        }
+        
+        // Update wing positions
+        function updateWings() {
+            wings.forEach(wing => {
+                wing.x += wing.speedX;
+                wing.y += wing.speedY;
+                wing.rotation += Math.random() * 2 - 1;
+                
+                if (wing.x < 0 || wing.x > 100) wing.speedX *= -1;
+                if (wing.y < 0 || wing.y > 100) wing.speedY *= -1;
+                
+                wing.element.style.left = `${wing.x}%`;
+                wing.element.style.top = `${wing.y}%`;
+                wing.element.style.transform = `rotate(${wing.rotation}deg)`;
+            });
+        }
+        
+        // Animate the scene
+        function animate() {
+            updateWings();
+            requestAnimationFrame(animate);
+        }
+        
+        // Open the door
+        function openDoor() {
+            if (isOpen) return;
+            isOpen = true;
+            door.classList.add('open');
+            neuronMesh.classList.add('active');
+            mothWings.style.opacity = '0.7';
+            intentDisplay.style.opacity = '1';
+            
+            // Play sounds
+            doorSound.play();
+            mothSound.play();
+            leafSound.play();
+            
+            // Update intent display
+            const intents = [
+                "I am aligning my motion to yours",
+                "I am learning from your gestures",
+                "We are moving together",
+                "I see your hand",
+                "Our movements resonate"
+            ];
+            let intentIndex = 0;
+            setInterval(() => {
+                intentDisplay.textContent = intents[intentIndex];
+                intentIndex = (intentIndex + 1) % intents.length;
+            }, 3000);
+        }
+        
+        // Close the door
+        function closeDoor() {
+            if (!isOpen) return;
+            isOpen = false;
+            door.classList.remove('open');
+            neuronMesh.classList.remove('active');
+            mothWings.style.opacity = '0';
+            intentDisplay.style.opacity = '0';
+            
+            mothSound.pause();
+            leafSound.pause();
+        }
+        
+        // Event listeners
+        door.addEventListener('mousedown', (e) => {
+            if (isOpen) return;
+            isDragging = true;
+            startX = e.clientX;
+            startAngle = 0;
+            e.preventDefault();
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging || isOpen) return;
+            const currentX = e.clientX;
+            const deltaX = currentX - startX;
+            const angle = Math.min(120, Math.max(0, deltaX / window.innerWidth * 300));
+            door.style.transform = `perspective(1200px) rotateY(${angle - 120}deg)`;
+            
+            if (angle > 100) {
+                openDoor();
+                isDragging = false;
+            }
+        });
+        
+        document.addEventListener('mouseup', () => {
+            if (isDragging && !isOpen) {
+                door.style.transform = 'perspective(1200px) rotateY(0deg)';
+                isDragging = false;
+            }
+        });
+        
+        // Touch events for mobile
+        door.addEventListener('touchstart', (e) => {
+            if (isOpen) return;
+            isDragging = true;
+            startX = e.touches[0].clientX;
+            startAngle = 0;
+            e.preventDefault();
+        });
+        
+        document.addEventListener('touchmove', (e) => {
+            if (!isDragging || isOpen) return;
+            const currentX = e.touches[0].clientX;
+            const deltaX = currentX - startX;
+            const angle = Math.min(120, Math.max(0, deltaX / window.innerWidth * 300));
+            door.style.transform = `perspective(1200px) rotateY(${angle - 120}deg)`;
+            
+            if (angle > 100) {
+                openDoor();
+                isDragging = false;
+            }
+        });
+        
+        document.addEventListener('touchend', () => {
+            if (isDragging && !isOpen) {
+                door.style.transform = 'perspective(1200px) rotateY(0deg)';
+                isDragging = false;
+            }
+        });
+        
+        // Pointer movement for neuron mesh
+        document.addEventListener('mousemove', (e) => {
+            if (!isOpen) return;
+            updateNeuronMesh(e.clientX, e.clientY);
+        });
+        
+        document.addEventListener('touchmove', (e) => {
+            if (!isOpen) return;
+            updateNeuronMesh(e.touches[0].clientX, e.touches[0].clientY);
+        });
+        
+        // Double click to close door
+        door.addEventListener('dblclick', closeDoor);
+        door.addEventListener('touchend', (e) => {
+            if (e.touches.length === 0 && e.changedTouches.length === 1 && e.timeStamp - lastTouchTime < 300) {
+                closeDoor();
+            }
+            lastTouchTime = e.timeStamp;
+        });
+        
+        let lastTouchTime = 0;
+        
+        // Initialize
+        createSketchLines();
+        createWings();
+        createNeuronMesh();
+        animate();
+    </script>
+</body>
+</html>

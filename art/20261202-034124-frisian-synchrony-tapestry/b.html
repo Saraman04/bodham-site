@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frisian Synchrony Tapestry</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f5f0e8;
+            font-family: 'Georgia', serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        #tapestry {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><defs><pattern id="linen" patternUnits="userSpaceOnUse" width="20" height="20"><path d="M0 20 L20 0" stroke="%23d4c9b0" stroke-width="0.5" opacity="0.3"/><path d="M-5 15 L15 -5" stroke="%23d4c9b0" stroke-width="0.5" opacity="0.2"/></pattern></defs><rect width="100" height="100" fill="url(%23linen)"/></svg>');
+            cursor: pointer;
+        }
+        .thread {
+            position: absolute;
+            stroke-linecap: round;
+            stroke-width: 2;
+            fill: none;
+            pointer-events: stroke;
+            transition: stroke 0.3s ease;
+        }
+        .thread:hover {
+            stroke-width: 3;
+            animation: ripple 1.5s infinite ease-out;
+        }
+        @keyframes ripple {
+            0% { stroke-opacity: 1; }
+            50% { stroke-opacity: 0.7; }
+            100% { stroke-opacity: 1; }
+        }
+        .policy-popup {
+            position: absolute;
+            background-color: rgba(245, 240, 232, 0.95);
+            border: 1px solid #8b7d6b;
+            padding: 15px;
+            border-radius: 5px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            max-width: 250px;
+            z-index: 10;
+            font-size: 14px;
+            line-height: 1.4;
+            display: none;
+        }
+        .policy-popup::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: 20px;
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-bottom: 10px solid rgba(245, 240, 232, 0.95);
+        }
+        .policy-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #5a4a3a;
+        }
+        .policy-summary {
+            margin-bottom: 10px;
+            color: #6b5b47;
+        }
+        .waveform {
+            width: 100%;
+            height: 40px;
+            background-color: rgba(212, 201, 176, 0.3);
+            margin-top: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+        .wave-path {
+            position: absolute;
+            bottom: 20px;
+            stroke: #8b7d6b;
+            stroke-width: 2;
+            fill: none;
+            animation: wave 2s infinite ease-in-out;
+        }
+        @keyframes wave {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        .close-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: none;
+            border: none;
+            font-size: 16px;
+            cursor: pointer;
+            color: #8b7d6b;
+        }
+    </style>
+</head>
+<body>
+    <div id="tapestry"></div>
+
+    <script>
+        const policies = [
+            {
+                name: "Water Management",
+                color: "#8b7355",
+                band: "theta",
+                path: "M100,100 Q300,50 500,150 Q700,250 900,100",
+                summary: "Long-term dike reinforcement and canal maintenance programs, ensuring flood protection for centuries.",
+                frequency: 4
+            },
+            {
+                name: "Education Funding",
+                color: "#6b5b47",
+                band: "alpha",
+                path: "M50,200 Q250,150 450,250 Q650,350 850,200",
+                summary: "Standardized curriculum and teacher salaries across Frisian schools, reducing rural-urban disparities.",
+                frequency: 8
+            },
+            {
+                name: "Land Reform",
+                color: "#a0937d",
+                band: "low-beta",
+                path: "M200,50 Q400,100 600,50 Q800,100 1000,50",
+                summary: "Redistribution of communal grazing lands to balance economic opportunity and traditional rights.",
+                frequency: 12
+            },
+            {
+                name: "Trade Regulations",
+                color: "#7d6e5b",
+                band: "high-beta",
+                path: "M150,300 Q350,250 550,350 Q750,250 950,300",
+                summary: "Seasonal tariff adjustments to protect local textile production from Hanseatic competition.",
+                frequency: 20
+            },
+            {
+                name: "Militia Training",
+                color: "#5a4a3a",
+                band: "gamma",
+                path: "M300,50 Q500,100 700,50 Q900,100 1100,50",
+                summary: "Mandatory drilling schedules for all able-bodied men, creating a responsive defense network.",
+                frequency: 30
+            }
+        ];
+
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let activeOscillators = {};
+
+        function createOscillator(frequency) {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.value = frequency;
+            gainNode.gain.value = 0.1;
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.start();
+            return { oscillator, gainNode };
+        }
+
+        function stopOscillator(key) {
+            if (activeOscillators[key]) {
+                activeOscillators[key].oscillator.stop();
+                delete activeOscillators[key];
+            }
+        }
+
+        function generateWavePath(frequency, width, height) {
+            let path = `M0,${height/2} `;
+            for (let i = 1; i <= width; i++) {
+                const y = height/2 + Math.sin((i * frequency * Math.PI * 2) / width) * (height/3);
+                path += `L${i},${y} `;
+            }
+            return path;
+        }
+
+        function createTapestry() {
+            const tapestry = document.getElementById('tapestry');
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('width', '100%');
+            svg.setAttribute('height', '100%');
+            svg.setAttribute('viewBox', '0 0 1000 400');
+
+            // Add subtle cross-hatch pattern
+            const pattern = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+            pattern.setAttribute('id', 'crosshatch');
+            pattern.setAttribute('patternUnits', 'userSpaceOnUse');
+            pattern.setAttribute('width', '20');
+            pattern.setAttribute('height', '20');
+            const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path1.setAttribute('d', 'M0,0 L20,20');
+            path1.setAttribute('stroke', '#d4c9b0');
+            path1.setAttribute('stroke-width', '0.3');
+            path1.setAttribute('opacity', '0.2');
+            const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path2.setAttribute('d', 'M0,20 L20,0');
+            path2.setAttribute('stroke', '#d4c9b0');
+            path2.setAttribute('stroke-width', '0.3');
+            path2.setAttribute('opacity', '0.1');
+            pattern.appendChild(path1);
+            pattern.appendChild(path2);
+            svg.appendChild(pattern);
+
+            // Add threads
+            policies.forEach((policy, index) => {
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                path.setAttribute('d', policy.path);
+                path.setAttribute('class', 'thread');
+                path.setAttribute('stroke', policy.color);
+                path.setAttribute('data-name', policy.name);
+                path.setAttribute('data-color', policy.color);
+                path.setAttribute('data-band', policy.band);
+                path.setAttribute('data-summary', policy.summary);
+                path.setAttribute('data-frequency', policy.frequency);
+                svg.appendChild(path);
+
+                // Add label
+                const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                const pathLength = path.getTotalLength();
+                const point = path.getPointAtLength(pathLength * 0.5);
+                label.setAttribute('x', point.x);
+                label.setAttribute('y', point.y - 10);
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('fill', '#5a4a3a');
+                label.setAttribute('font-size', '12');
+                label.setAttribute('font-family', 'Georgia, serif');
+                label.textContent = policy.name;
+                svg.appendChild(label);
+            });
+
+            tapestry.appendChild(svg);
+
+            // Create policy popups
+            policies.forEach(policy => {
+                const popup = document.createElement('div');
+                popup.className = 'policy-popup';
+                popup.innerHTML = `
+                    <button class="close-btn">×</button>
+                    <div class="policy-title">${policy.name}</div>
+                    <div class="policy-summary">${policy.summary}</div>
+                    <div class="waveform">
+                        <svg width="100%" height="100%" viewBox="0 0 200 40">
+                            <path class="wave-path" d="${generateWavePath(policy.frequency, 200, 40)}" />
+                        </svg>
+                    </div>
+                `;
+                document.body.appendChild(popup);
+            });
+
+            // Add event listeners
+            const threads = document.querySelectorAll('.thread');
+            const popups = document.querySelectorAll('.policy-popup');
+
+            threads.forEach((thread, index) => {
+                thread.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const popup = popups[index];
+                    const rect = thread.getBoundingClientRect();
+                    const pathLength = thread.getTotalLength();
+                    const point = thread.getPointAtLength(pathLength * 0.5);
+
+                    popup.style.display = 'block';
+                    popup.style.left = `${point.x + rect.left}px`;
+                    popup.style.top = `${point.y + rect.top}px`;
+
+                    // Start oscillator
+                    const key = policy.name;
+                    stopOscillator(key);
+                    activeOscillators[key] = createOscillator(policies[index].frequency);
+                });
+            });
+
+            popups.forEach(popup => {
+                popup.querySelector('.close-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    popup.style.display = 'none';
+                    // Stop oscillator
+                    const key = popup.querySelector('.policy-title').textContent;
+                    stopOscillator(key);
+                });
+            });
+
+            // Close popups when clicking elsewhere
+            document.addEventListener('click', () => {
+                popups.forEach(popup => {
+                    popup.style.display = 'none';
+                });
+                // Stop all oscillators
+                Object.keys(activeOscillators).forEach(key => {
+                    stopOscillator(key);
+                });
+            });
+
+            // Add subtle color shift based on active threads
+            let activeThreads = 0;
+            threads.forEach(thread => {
+                thread.addEventListener('mouseenter', () => {
+                    activeThreads++;
+                    updateBackground();
+                });
+                thread.addEventListener('mouseleave', () => {
+                    activeThreads--;
+                    updateBackground();
+                });
+            });
+
+            function updateBackground() {
+                const hueShift = activeThreads * 2;
+                document.body.style.backgroundColor = `hsl(30, 25%, ${90 - activeThreads}%)`;
+            }
+        }
+
+        // Initialize
+        window.addEventListener('load', createTapestry);
+        window.addEventListener('click', () => {
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        });
+    </script>
+</body>
+</html>

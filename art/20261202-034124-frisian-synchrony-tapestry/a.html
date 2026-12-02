@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Frisian Synchrony Tapestry</title>
+<style>
+  html,body{margin:0;height:100%;background:#f2e9d7;overflow:hidden;font-family:sans-serif;}
+  #canvas{display:block;width:100%;height:100%;background:url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTIiIGhlaWdodD0iMTIiIHZpZXdCb3g9IjAgMCAxMiAxMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0ic2t5IiB3aWR0aD0iNCIgaGVpZ2h0PSI0IiB0eXBlPSJ1cmwiIHJlc2l6ZT0iY3JvcCIvPjwvZGVmcz48ZmlsdGVyIGlkPSJmaWxsU2t5Ij48dXNlIHJlc291cmNlPSJ1cmwoI3NreSIvPjwvZmlsdGVyPjwvc3ZnPg==') repeat;
+    background-size: 40px 40px;}
+  .thread{stroke-width:2;stroke-linecap:round;}
+  .modal{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:#f5e8c7;box-shadow:0 0 15px rgba(0,0,0,0.3);
+    padding:20px;max-width:90vw;max-height:80vh;overflow:auto;
+    border:2px solid #8b7355;z-index:10;display:none;
+    font-size:14px;line-height:1.4;
+  }
+  .modal h2{margin-top:0;font-family:serif;}
+  .close{position:absolute;top:5px;right:8px;cursor:pointer;font-weight:bold;}
+  .wave{width:100%;height:80px;display:block;margin-top:10px;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="modal" class="modal">
+  <span class="close" onclick="hideModal()">✖</span>
+  <h2 id="policyTitle"></h2>
+  <p id="policyDesc"></p>
+  <canvas id="wave" class="wave"></canvas>
+</div>
+<script>
+const policies=[
+  {name:'Water Management',type:'theta',desc:'Regulation of dykes, canals and flood‑prevention infrastructure.'},
+  {name:'Education Funding',type:'theta',desc:'Long‑term investment in schools, teacher training and curricula.'},
+  {name:'Tourism Promotion',type:'beta',desc:'Seasonal campaigns and rapid‑response marketing.'},
+  {name:'Digital Infrastructure',type:'beta',desc:'Fast rollout of broadband and public Wi‑Fi hotspots.'},
+  {name:'Agricultural Subsidies',type:'theta',desc:'Support for sustainable farming and livestock health.'},
+  {name:'Emergency Services',type:'beta',desc:'Rapid deployment of rescue teams during storms.'}
+];
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let width,height;
+function resize(){width=canvas.width=window.innerWidth;height=canvas.height=window.innerHeight;drawThreads();}
+window.addEventListener('resize',resize);
+resize();
+// compute thread geometry
+const margin=80; // border from edges
+policies.forEach((p,i)=>{
+  const angle=Math.PI*2*i/policies.length;
+  p.x1=margin+Math.random()* (width-2*margin);
+  p.y1=margin+Math.random()* (height-2*margin);
+  const len=200+Math.random()*100;
+  p.x2=p.x1+len*Math.cos(angle);
+  p.y2=p.y1+len*Math.sin(angle);
+  p.color=i%2===0?'#7b5a3c':'#8b7355';
+});
+function drawThreads(){
+  ctx.clearRect(0,0,width,height);
+  policies.forEach(p=>{
+    ctx.strokeStyle=p.color;
+    ctx.beginPath();
+    ctx.moveTo(p.x1,p.y1);
+    ctx.lineTo(p.x2,p.y2);
+    ctx.stroke();
+  });
+}
+let hoverThread=null;
+let rippleProgress=0;
+function distanceToSegment(px,py,x1,y1,x2,y2){
+  const A=px-x1, B=py-y1, C=x2-x1, D=y2-y1;
+  const dot=A*C+B*D;
+  const lenSq=C*C+D*D;
+  let param=-1;
+  if(lenSq!==0) param=dot/lenSq;
+  let xx,yy;
+  if(param<0){xx=x1;yy=y1;}
+  else if(param>1){xx=x2;yy=y2;}
+  else{xx=x1+param*C; yy=y1+param*D;}
+  const dx=px-xx, dy=py-yy;
+  return Math.sqrt(dx*dx+dy*dy);
+}
+function handleMove(e){
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX||e.touches?.[0].clientX)-rect.left;
+  const y=(e.clientY||e.touches?.[0].clientY)-rect.top;
+  let nearest=null, mindist=20;
+  for(const p of policies){
+    const d=distanceToSegment(x,y,p.x1,p.y1,p.x2,p.y2);
+    if(d<mindist){mindist=d;nearest=p;}
+  }
+  if(nearest!==hoverThread){hoverThread=nearest; rippleProgress=0;}
+}
+canvas.addEventListener('mousemove',handleMove);
+canvas.addEventListener('touchmove',handleMove);
+canvas.addEventListener('click',e=>{if(hoverThread) openModal(hoverThread);});
+canvas.addEventListener('touchend',e=>{if(hoverThread) openModal(hoverThread);});
+// audio
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function playTone(type){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  const base=type==='theta'?5:20; // Hz centre
+  const spread=type==='theta'?3:10;
+  const freq=base+Math.random()*spread;
+  osc.frequency.value=freq;
+  osc.type='sine';
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2,audioCtx.currentTime+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.4);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.5);
+}
+function animate(){
+  drawThreads();
+  if(hoverThread){
+    // highlight
+    ctx.strokeStyle='#c6b9a5';
+    ctx.lineWidth=4;
+    ctx.beginPath();
+    ctx.moveTo(hoverThread.x1,hoverThread.y1);
+    ctx.lineTo(hoverThread.x2,hoverThread.y2);
+    ctx.stroke();
+    ctx.lineWidth=2;
+    // ripple
+    rippleProgress+=0.02;
+    const t=rippleProgress%1;
+    const rx=hoverThread.x1+(hoverThread.x2-hoverThread.x1)*t;
+    const ry=hoverThread.y1+(hoverThread.y2-hoverThread.y1)*t;
+    ctx.fillStyle='rgba(200,180,150,0.7)';
+    ctx.beginPath();
+    ctx.arc(rx,ry,6,0,Math.PI*2);
+    ctx.fill();
+    // play tone continuously but not too often
+    if(Math.random()<0.02) playTone(hoverThread.type);
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+// modal handling
+function openModal(p){
+  document.getElementById('policyTitle').textContent=p.name;
+  document.getElementById('policyDesc').textContent=p.desc;
+  drawWave(p.type);
+  document.getElementById('modal').style.display='block';
+}
+function hideModal(){document.getElementById('modal').style.display='none';}
+function drawWave(type){
+  const c=document.getElementById('wave');
+  const ctxw=c.getContext('2d');
+  const w=c.width=c.offsetWidth;
+  const h=c.height=c.offsetHeight;
+  ctxw.clearRect(0,0,w,h);
+  ctxw.strokeStyle='#8b7355';
+  ctxw.lineWidth=2;
+  const base=type==='theta'?5:20;
+  const amp=type==='theta'?10:30;
+  ctxw.beginPath();
+  for(let i=0;i<w;i++){
+    const x=i;
+    const y=h/2+ Math.sin(i*0.03)*amp;
+    if(i===0) ctxw.moveTo(x,y); else ctxw.lineTo(x,y);
+  }
+  ctxw.stroke();
+}
+</script>
+</body>
+</html>
