@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mirrored Wings of Bias</title>
+<style>
+  body,html{margin:0;padding:0;height:100%;background:#faf8f0;overflow:hidden;}
+  canvas{display:block;}
+  /* simple linen texture using a tiny data‑uri PNG */
+  body{background-image:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO2W3qwAAAAASUVORK5CYII=');background-repeat:repeat;}
+</style>
+</head>
+<body>
+<canvas id="sketch"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('sketch');
+  const ctx = canvas.getContext('2d');
+  const audio = new (window.AudioContext||window.webkitAudioContext)();
+  let lastCloud = null;
+
+  function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // ---- Plane ----
+  const plane = {
+    x: canvas.width/2,
+    y: canvas.height/2,
+    size: 70,
+    baseRudder: 5,
+    rudder: 5,
+    angle: 0
+  };
+
+  // ---- Clouds (metadata) ----
+  const clouds = [];
+  const metaSamples = [
+    "size: 2.3M\nsource: Flickr\nts: 2023‑04‑12",
+    "size: 12K\nsource: WikiImages\nts: 2022‑11‑08",
+    "size: 500K\nsource: Private\nts: 2024‑01‑19",
+    "size: 8M\nsource: OpenImages\nts: 2023‑07‑22",
+    "size: 1.1M\nsource: Synthetic\nts: 2024‑03‑05"
+  ];
+  for(let i=0;i<5;i++){
+    const r = 80 + Math.random()*60;
+    clouds.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height,
+      r,
+      bias: Math.random(), // 0‑1 strength
+      text: metaSamples[i]
+    });
+  }
+
+  // ---- Audio helpers ----
+  function playRustle(){
+    const bufferSize = audio.sampleRate * 0.2;
+    const buffer = audio.createBuffer(1, bufferSize, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1)*0.02;
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.start();
+  }
+  function playChirp(pitch){
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pitch, audio.currentTime);
+    gain.gain.setValueAtTime(0, audio.currentTime);
+    gain.gain.linearRampToValueAtTime(0.15, audio.currentTime+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime+0.2);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime+0.2);
+  }
+
+  // ---- Drawing helpers ----
+  function jitter(val){return val + (Math.random()-0.5)*2;}
+  function drawPlane(){
+    ctx.save();
+    ctx.translate(plane.x, plane.y);
+    ctx.rotate(plane.angle);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#222';
+    ctx.beginPath();
+    // fuselage – simple hand‑drawn line
+    ctx.moveTo(jitter(-plane.size*0.3), jitter(0));
+    ctx.lineTo(jitter(plane.size*0.3), jitter(0));
+    // wings – crooked
+    ctx.moveTo(jitter(-plane.size*0.15), jitter(0));
+    ctx.lineTo(jitter(-plane.size*0.5), jitter(-plane.size*0.2));
+    ctx.moveTo(jitter(-plane.size*0.15), jitter(0));
+    ctx.lineTo(jitter(-plane.size*0.5), jitter(plane.size*0.2));
+    ctx.moveTo(jitter(plane.size*0.15), jitter(0));
+    ctx.lineTo(jitter(plane.size*0.5), jitter(-plane.size*0.2));
+    ctx.moveTo(jitter(plane.size*0.15), jitter(0));
+    ctx.lineTo(jitter(plane.size*0.5), jitter(plane.size*0.2));
+    // tail rudder – variable width
+    ctx.moveTo(jitter(-plane.size*0.3), jitter(0));
+    ctx.lineTo(jitter(-plane.size*0.45), jitter(-plane.rudder));
+    ctx.moveTo(jitter(-plane.size*0.3), jitter(0));
+    ctx.lineTo(jitter(-plane.size*0.45), jitter(plane.rudder));
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawCloud(c){
+    const grad = ctx.createRadialGradient(c.x, c.y, c.r*0.2, c.x, c.y, c.r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(1, 'rgba(200,200,200,0.4)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI*2);
+    ctx.fill();
+    // text
+    ctx.fillStyle = '#333';
+    ctx.font = '12px monospace';
+    ctx.textAlign = 'center';
+    const lines = c.text.split('\n');
+    lines.forEach((ln,i)=>{
+      ctx.fillText(ln, c.x, c.y + (i-1)*14);
+    });
+    // subtle glitch flicker based on bias
+    if(Math.random()<c.bias*0.02){
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.globalCompositeOperation = 'xor';
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(c.x-c.r, c.y-c.r, c.r*2, c.r*2);
+      ctx.restore();
+    }
+  }
+
+  function update(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // background sky gradient
+    const sky = ctx.createLinearGradient(0,0,0,canvas.height);
+    sky.addColorStop(0, '#e0eafc');
+    sky.addColorStop(1, '#cfdef3');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    clouds.forEach(drawCloud);
+    drawPlane();
+  }
+
+  // ---- Interaction ----
+  function setPlanePos(x,y){
+    plane.x = x;
+    plane.y = y;
+    // keep within bounds
+    plane.x = Math.max(0, Math.min(canvas.width, plane.x));
+    plane.y = Math.max(0, Math.min(canvas.height, plane.y));
+    // angle based on movement direction (simple)
+    const dx = x - canvas.width/2;
+    const dy = y - canvas.height/2;
+    plane.angle = Math.atan2(dy, dx) * 0.1;
+
+    // collision detection
+    let collided = null;
+    for(const c of clouds){
+      const d = Math.hypot(plane.x - c.x, plane.y - c.y);
+      if(d < c.r){
+        collided = c; break;
+      }
+    }
+    if(collided){
+      plane.rudder = plane.baseRudder + collided.bias*12;
+      if(lastCloud !== collided){
+        playRustle();
+        const pitch = 200 + collided.bias*800; // higher pitch for stronger bias
+        playChirp(pitch);
+        lastCloud = collided;
+      }
+    }else{
+      plane.rudder = plane.baseRudder;
+      lastCloud = null;
+    }
+    update();
+  }
+
+  // pointer events for mouse & touch
+  canvas.addEventListener('pointermove', e=>{
+    setPlanePos(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointerdown', e=>{
+    setPlanePos(e.clientX, e.clientY);
+  });
+  // initial draw
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mirrored Wings of Bias</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #f8f5f0;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #e6f0ff, #f0e6ff);
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><filter id="noise"><feTurbulence baseFrequency="0.9" numOctaves="4" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noise)" opacity="0.05"/></svg>');
+        }
+        .metadata {
+            position: absolute;
+            color: rgba(0, 0, 0, 0.3);
+            font-size: 10px;
+            text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
+            pointer-events: none;
+        }
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(0, 0, 0, 0.5);
+            font-size: 12px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <canvas></canvas>
+    <div class="controls">Tilt to fly | Metadata clouds reveal bias</div>
+    <script>
+        const canvas = document.querySelector('canvas');
+        const ctx = canvas.getContext('2d');
+        const metadataContainer = document.createElement('div');
+        metadataContainer.className = 'metadata';
+        document.body.appendChild(metadataContainer);
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+        let plane = {
+            x: width / 2,
+            y: height / 2,
+            angle: 0,
+            rudder: 0,
+            speed: 0,
+            maxSpeed: 2,
+            rotationSpeed: 0.05
+        };
+        let clouds = [];
+        let lastTime = 0;
+        let tiltX = 0;
+        let tiltY = 0;
+        let audioContext;
+        let chirpBuffers = [];
+        let isMobile = /Mobi|Android/i.test(navigator.userAgent);
+
+        // Device orientation for mobile
+        if (isMobile) {
+            window.addEventListener('deviceorientation', (e) => {
+                tiltX = e.gamma / 90; // Left-right tilt
+                tiltY = e.beta / 90;  // Forward-back tilt
+            });
+        } else {
+            window.addEventListener('mousemove', (e) => {
+                tiltX = (e.clientX - width / 2) / (width / 2);
+                tiltY = (e.clientY - height / 2) / (height / 2);
+            });
+        }
+
+        // Initialize audio
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            for (let i = 0; i < 5; i++) {
+                const buffer = audioContext.createBuffer(1, 44100, 44100);
+                const data = buffer.getChannelData(0);
+                for (let j = 0; j < 44100; j++) {
+                    data[j] = Math.random() * 2 - 1;
+                }
+                chirpBuffers.push(buffer);
+            }
+        }
+
+        // Play chirp sound
+        function playChirp(pitch) {
+            if (!audioContext) initAudio();
+            const source = audioContext.createBufferSource();
+            source.buffer = chirpBuffers[Math.floor(Math.random() * chirpBuffers.length)];
+            source.playbackRate.value = 0.5 + pitch * 1.5;
+            source.connect(audioContext.destination);
+            source.start();
+        }
+
+        // Generate metadata
+        function generateMetadata() {
+            const sets = [
+                {size: '12K', source: 'Flickr FacesHQ', date: '2019-02-14'},
+                {size: '8K', source: 'IMDb-Wiki', date: '2018-06-21'},
+                {size: '45K', source: 'CelebA', date: '2015-03-17'},
+                {size: '3M', source: 'LAION-5B', date: '2022-08-09'},
+                {size: '500K', source: 'FairFace', date: '2020-05-03'}
+            ];
+            return sets[Math.floor(Math.random() * sets.length)];
+        }
+
+        // Create clouds
+        function createClouds() {
+            for (let i = 0; i < 15; i++) {
+                const metadata = generateMetadata();
+                clouds.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    size: 50 + Math.random() * 100,
+                    metadata: metadata,
+                    biasStrength: Math.random() * 0.5 + 0.1,
+                    individuals: 5 + Math.floor(Math.random() * 10)
+                });
+            }
+        }
+
+        // Draw hand-drawn plane
+        function drawPlane() {
+            ctx.save();
+            ctx.translate(plane.x, plane.y);
+            ctx.rotate(plane.angle);
+
+            // Body
+            ctx.beginPath();
+            ctx.moveTo(0, -10);
+            ctx.lineTo(30, -5);
+            ctx.lineTo(40, 0);
+            ctx.lineTo(30, 5);
+            ctx.lineTo(0, 10);
+            ctx.lineTo(-10, 0);
+            ctx.closePath();
+            ctx.fillStyle = '#3a3a3a';
+            ctx.fill();
+
+            // Wings
+            ctx.beginPath();
+            ctx.moveTo(-5, -15);
+            ctx.lineTo(-30, -20);
+            ctx.lineTo(-30, 20);
+            ctx.lineTo(-5, 15);
+            ctx.closePath();
+            ctx.fillStyle = '#4a4a4a';
+            ctx.fill();
+
+            // Rudder (affected by bias)
+            ctx.beginPath();
+            ctx.moveTo(40, 0);
+            ctx.lineTo(50, -5 - plane.rudder * 10);
+            ctx.lineTo(50, 5 + plane.rudder * 10);
+            ctx.closePath();
+            ctx.fillStyle = '#5a5a5a';
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Draw clouds
+        function drawClouds() {
+            clouds.forEach(cloud => {
+                ctx.save();
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = '#d0c8b8';
+
+                // Irregular cloud shape
+                ctx.beginPath();
+                const points = 10 + Math.floor(Math.random() * 5);
+                for (let i = 0; i < points; i++) {
+                    const angle = (i / points) * Math.PI * 2;
+                    const radius = cloud.size * (0.7 + Math.random() * 0.3);
+                    const x = cloud.x + Math.cos(angle) * radius;
+                    const y = cloud.y + Math.sin(angle) * radius;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                // Metadata text
+                if (ctx.globalAlpha > 0.2) {
+                    const metaDiv = document.createElement('div');
+                    metaDiv.className = 'metadata';
+                    metaDiv.textContent = `
+                        ${cloud.metadata.size} images
+                        ${cloud.metadata.source}
+                        ${cloud.metadata.date}
+                    `;
+                    metaDiv.style.left = `${cloud.x - 50}px`;
+                    metaDiv.style.top = `${cloud.y - 30}px`;
+                    metaDiv.style.display = 'block';
+                    metadataContainer.appendChild(metaDiv);
+                }
+
+                ctx.restore();
+            });
+        }
+
+        // Check cloud collisions
+        function checkCloudCollisions() {
+            clouds.forEach(cloud => {
+                const dx = plane.x - cloud.x;
+                const dy = plane.y - cloud.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < cloud.size) {
+                    // Plane hit cloud
+                    plane.rudder = cloud.biasStrength * (Math.random() > 0.5 ? 1 : -1);
+                    const pitch = cloud.biasStrength * 0.5 + 0.5;
+                    playChirp(pitch);
+
+                    // Visual turbulence
+                    if (Math.random() > 0.7) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.05;
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath();
+                        ctx.arc(cloud.x, cloud.y, cloud.size * 0.8, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }
+            });
+        }
+
+        // Update plane position
+        function updatePlane(deltaTime) {
+            plane.speed = tiltY * plane.maxSpeed;
+            plane.angle += tiltX * plane.rotationSpeed;
+
+            plane.x += Math.cos(plane.angle) * plane.speed;
+            plane.y += Math.sin(plane.angle) * plane.speed;
+
+            // Wrap around edges
+            if (plane.x < 0) plane.x = width;
+            if (plane.x > width) plane.x = 0;
+            if (plane.y < 0) plane.y = height;
+            if (plane.y > height) plane.y = 0;
+
+            // Rudder returns to neutral
+            plane.rudder *= 0.95;
+        }
+
+        // Main animation loop
+        function animate(time) {
+            if (!lastTime) lastTime = time;
+            const deltaTime = (time - lastTime) / 16; // Normalize to ~60fps
+            lastTime = time;
+
+            // Clear canvas
+            ctx.clearRect(0, 0, width, height);
+            metadataContainer.innerHTML = '';
+
+            // Update and draw
+            updatePlane(deltaTime);
+            drawClouds();
+            drawPlane();
+            checkCloudCollisions();
+
+            requestAnimationFrame(animate);
+        }
+
+        // Handle resize
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        });
+
+        // Start
+        createClouds();
+        animate(0);
+    </script>
+</body>
+</html>
