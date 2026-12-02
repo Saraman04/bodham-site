@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Vanishing Stall</title>
+<style>
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#faf3e0;display:flex;height:100vh;overflow:hidden;}
+  .grid{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px;padding:20px;overflow:auto;}
+  .card{background:#fff8dc;border:4px solid #c9a66b;border-radius:8px;padding:10px;box-sizing:border-box;cursor:pointer;transition:transform 2s ease,opacity 2s ease,filter 2s ease;position:relative;}
+  .card img{width:100%;height:auto;display:block;border-radius:4px;}
+  .card .title{text-align:center;margin-top:5px;font-size:0.9em;color:#5a4635;}
+  .card.vanish{filter:blur(5px);opacity:0;transform:translateX(-150%);}
+  .archive{width:200px;background:#ece5d8;padding:10px;overflow-y:auto;box-sizing:border-box;}
+  .archive h2{margin:0 0 10px 0;font-size:1em;color:#5a4635;}
+  .archived{opacity:0.5;margin-bottom:10px;filter:none;transform:none;}
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2EyZDVmMicvPjwvc3ZnPg=="><div class="title">Item 1</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2JiY2I2OCcvPjwvc3ZnPg=="><div class="title">Item 2</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2U1YzFmNicvPjwvc3ZnPg=="><div class="title">Item 3</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2ZmYjQyNicvPjwvc3ZnPg=="><div class="title">Item 4</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2U1ZGIyNycvPjwvc3ZnPg=="><div class="title">Item 5</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2ZmY2U1OCcvPjwvc3ZnPg=="><div class="title">Item 6</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2NmY2ZmZicvPjwvc3ZnPg=="><div class="title">Item 7</div></div>
+  <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxMDAgMTAwJz48cmVjdCB3aWR0aD0nMTAwJyBoZWlnaHQ9JzEwMCcgZmlsbD0nI2RkZmJlZicvPjwvc3ZnPg=="><div class="title">Item 8</div></div>
+</div>
+<div class="archive"><h2>Archive</h2></div>
+<script>
+function playChime(){
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = 800;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  const now = ctx.currentTime;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.2, now+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, now+0.3);
+  osc.start(now);
+  osc.stop(now+0.3);
+}
+
+function init(){
+  const archive = document.querySelector('.archive');
+  document.querySelectorAll('.card').forEach(card=>{
+    let vanished = false;
+    const start = (e)=>{
+      e.preventDefault();
+      if(vanished) return;
+      vanished = true;
+      card.classList.add('vanish');
+      playChime();
+    };
+    card.addEventListener('pointerenter', start);
+    card.addEventListener('touchstart', start);
+    card.addEventListener('transitionend', e=>{
+      if(e.propertyName !== 'transform') return;
+      // move to archive
+      const clone = card.cloneNode(true);
+      clone.classList.remove('vanish');
+      clone.classList.add('archived');
+      // detach interaction from the archived copy
+      clone.replaceWith(clone);
+      archive.appendChild(clone);
+      card.remove();
+    });
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>
