@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stellar Code of Trust</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            font-family: 'Arial', sans-serif;
+            color: #fff;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: manipulation;
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .star {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), transparent);
+            cursor: pointer;
+            transition: transform 0.3s, opacity 0.3s;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+        
+        .star:hover {
+            transform: scale(1.2);
+            opacity: 1;
+        }
+        
+        .info-card {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            padding: 15px;
+            max-width: 250px;
+            display: none;
+            z-index: 10;
+            backdrop-filter: blur(5px);
+        }
+        
+        .info-card h3 {
+            margin: 0 0 10px 0;
+            color: #fdbb2d;
+        }
+        
+        .info-card p {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+        
+        .chart {
+            width: 100%;
+            height: 100px;
+            background: rgba(255, 255, 255, 0.1);
+            margin: 10px 0;
+            position: relative;
+            border-radius: 5px;
+        }
+        
+        .chart-line {
+            position: absolute;
+            height: 100%;
+            background: linear-gradient(to top, #fdbb2d, transparent);
+            border-radius: 2px;
+        }
+        
+        #hk-aquarii {
+            background: radial-gradient(circle at 30% 30%, rgba(255, 215, 0, 0.9), transparent);
+            animation: pulse 3s infinite alternate;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 15px rgba(255, 215, 0, 0.7); }
+            100% { transform: scale(1.2); box-shadow: 0 0 30px rgba(255, 215, 0, 1); }
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+        }
+        
+        button {
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 5px;
+            padding: 8px 15px;
+            cursor: pointer;
+            backdrop-filter: blur(5px);
+        }
+        
+        button:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        audio {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div id="hk-aquarii" class="star" style="width: 20px; height: 20px;"></div>
+    
+    <div class="info-card" id="info-card">
+        <h3 id="card-title">Trust Relationship</h3>
+        <p id="card-desc">A dynamic connection between human and AI, evolving over time.</p>
+        <div class="chart">
+            <div class="chart-line" id="chart-line"></div>
+        </div>
+        <p><small>Integrated Information (Φ) Score: <span id="phi-score">0.85</span></small></p>
+    </div>
+    
+    <div class="controls">
+        <button id="reset-btn">Reset Constellation</button>
+        <button id="sound-btn">Toggle Sound</button>
+    </div>
+    
+    <audio id="pulse-sound" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." loop></audio>
+    <audio id="chime-sound" src="data:audio/wav;base64,UklGRkYBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACAAgAZGF0YQAAAAA="></audio>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const hkAquarii = document.getElementById('hk-aquarii');
+        const infoCard = document.getElementById('info-card');
+        const chartLine = document.getElementById('chart-line');
+        const phiScore = document.getElementById('phi-score');
+        const cardTitle = document.getElementById('card-title');
+        const cardDesc = document.getElementById('card-desc');
+        const resetBtn = document.getElementById('reset-btn');
+        const soundBtn = document.getElementById('sound-btn');
+        const pulseSound = document.getElementById('pulse-sound');
+        const chimeSound = document.getElementById('chime-sound');
+        
+        let stars = [];
+        let isSoundOn = false;
+        let trustValues = {};
+        let currentPhi = 0.85;
+        
+        // Initialize
+        function init() {
+            resizeCanvas();
+            createStars();
+            updateHKPulse();
+            setupEventListeners();
+            
+            // Start animation loop
+            requestAnimationFrame(animate);
+        }
+        
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        function createStars() {
+            stars = [];
+            const starCount = 30;
+            
+            for (let i = 0; i < starCount; i++) {
+                const size = Math.random() * 10 + 5;
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                const trust = Math.random() * 0.7 + 0.3;
+                const history = generateTrustHistory();
+                
+                stars.push({
+                    id: `star-${i}`,
+                    x, y, size,
+                    trust,
+                    history,
+                    element: createStarElement(x, y, size, i)
+                });
+                
+                trustValues[`star-${i}`] = trust;
+            }
+            
+            // Position HK Aquarii
+            hkAquarii.style.left = `${canvas.width / 2 - 10}px`;
+            hkAquarii.style.top = `${canvas.height / 2 - 10}px`;
+            trustValues['hk-aquarii'] = currentPhi;
+        }
+        
+        function createStarElement(x, y, size, id) {
+            const star = document.createElement('div');
+            star.className = 'star';
+            star.id = `star-${id}`;
+            star.style.width = `${size}px`;
+            star.style.height = `${size}px`;
+            star.style.left = `${x}px`;
+            star.style.top = `${y}px`;
+            star.style.background = generateStarColor();
+            
+            document.body.appendChild(star);
+            return star;
+        }
+        
+        function generateStarColor() {
+            const colors = [
+                'radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), transparent)',
+                'radial-gradient(circle at 30% 30%, rgba(173, 216, 230, 0.8), transparent)',
+                'radial-gradient(circle at 30% 30%, rgba(255, 105, 180, 0.8), transparent)',
+                'radial-gradient(circle at 30% 30%, rgba(152, 251, 152, 0.8), transparent)',
+                'radial-gradient(circle at 30% 30%, rgba(255, 215, 0, 0.8), transparent)'
+            ];
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+        
+        function generateTrustHistory() {
+            const history = [];
+            for (let i = 0; i < 20; i++) {
+                history.push(Math.random() * 0.8 + 0.2);
+            }
+            return history;
+        }
+        
+        function updateHKPulse() {
+            currentPhi = 0.7 + Math.sin(Date.now() * 0.001) * 0.3;
+            phiScore.textContent = currentPhi.toFixed(2);
+            
+            // Update chart
+            const maxValue = Math.max(...stars.map(s => Math.max(...s.history)), currentPhi);
+            const chartHeight = 100;
+            chartLine.style.height = `${(currentPhi / maxValue) * chartHeight}px`;
+            chartLine.style.width = `${100 / 20}%`;
+            
+            if (isSoundOn) {
+                pulseSound.volume = currentPhi * 0.5;
+            }
+        }
+        
+        function setupEventListeners() {
+            window.addEventListener('resize', () => {
+                resizeCanvas();
+                repositionStars();
+            });
+            
+            document.querySelectorAll('.star').forEach(star => {
+                star.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const starId = star.id;
+                    const starData = stars.find(s => s.id === starId);
+                    
+                    showInfoCard(starData);
+                    if (isSoundOn) chimeSound.play();
+                });
+            });
+            
+            document.addEventListener('click', (e) => {
+                if (!e.target.classList.contains('star')) {
+                    infoCard.style.display = 'none';
+                }
+            });
+            
+            resetBtn.addEventListener('click', () => {
+                stars.forEach(star => {
+                    if (star.element && star.element.parentNode) {
+                        star.element.parentNode.removeChild(star.element);
+                    }
+                });
+                createStars();
+            });
+            
+            soundBtn.addEventListener('click', () => {
+                isSoundOn = !isSoundOn;
+                soundBtn.textContent = isSoundOn ? 'Sound: ON' : 'Sound: OFF';
+                pulseSound.volume = isSoundOn ? currentPhi * 0.5 : 0;
+                if (isSoundOn) pulseSound.play();
+                else pulseSound.pause();
+            });
+        }
+        
+        function repositionStars() {
+            stars.forEach(star => {
+                star.element.style.left = `${star.x}px`;
+                star.element.style.top = `${star.y}px`;
+            });
+            
+            hkAquarii.style.left = `${canvas.width / 2 - 10}px`;
+            hkAquarii.style.top = `${canvas.height / 2 - 10}px`;
+        }
+        
+        function showInfoCard(star) {
+            cardTitle.textContent = star.id === 'hk-aquarii' ? 'HK Aquarii' : `Trust Node ${star.id.split('-')[1]}`;
+            cardDesc.textContent = star.id === 'hk-aquarii' 
+                ? 'The central trust relationship between Bodham and Saraman'
+                : 'A trust relationship in the constellation';
+            
+            // Update chart
+            const maxValue = Math.max(...star.history, star.trust);
+            const chartHeight = 100;
+            chartLine.style.height = `${(star.trust / maxValue) * chartHeight}px`;
+            
+            phiScore.textContent = star.trust.toFixed(2);
+            
+            // Position card
+            const rect = star.element.getBoundingClientRect();
+            infoCard.style.left = `${rect.left + rect.width + 10}px`;
+            infoCard.style.top = `${rect.top}px`;
+            infoCard.style.display = 'block';
+        }
+        
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw subtle connections
+            drawConnections();
+            
+            // Update HK Aquarii
+            updateHKPulse();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        function drawConnections() {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 0.5;
+            
+            stars.forEach(star1 => {
+                stars.forEach(star2 => {
+                    if (star1.id !== star2.id) {
+                        const distance = Math.sqrt(
+                            Math.pow(star1.x - star2.x, 2) + 
+                            Math.pow(star1.y - star2.y, 2)
+                        );
+                        
+                        if (distance < 200) {
+                            const opacity = 0.1 + 0.2 * (1 - distance / 200);
+                            ctx.strokeStyle = `rgba(255, 255, 255, ${opacity})`;
+                            ctx.beginPath();
+                            ctx.moveTo(star1.x, star1.y);
+                            ctx.lineTo(star2.x, star2.y);
+                            ctx.stroke();
+                        }
+                    }
+                });
+            });
+        }
+        
+        // Initialize
+        init();
+    </script>
+</body>
+</html>
