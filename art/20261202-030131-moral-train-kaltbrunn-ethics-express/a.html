@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Moral Train: Kaltbrunn Ethics Express</title>
+<style>
+body,html{margin:0;height:100%;overflow:hidden;background:#eef2f5;font-family:sans-serif}
+#ui{position:absolute;top:10px;left:10px;background:rgba(255,255,255,0.8);padding:10px;border-radius:8px}
+.toggle{margin:4px 0;}
+canvas{display:block}
+</style>
+</head>
+<body>
+<div id="ui"></div>
+<canvas id="c"></canvas>
+<script>
+const facets=[
+{ name:"Agency", color:"#00bfa5" },
+{ name:"Vulnerability", color:"#ffb300" },
+{ name:"Accountability", color:"#d500f9" },
+{ name:"Transparency", color:"#ff5252" },
+{ name:"Rights", color:"#4caf50" }
+];
+const toggles={};
+const ui=document.getElementById('ui');
+facets.forEach((f,i)=>{
+  const div=document.createElement('div');
+  div.className='toggle';
+  const label=document.createElement('label');
+  const chk=document.createElement('input');
+  chk.type='checkbox';
+  chk.checked=true;
+  chk.onchange=()=>{updateSpeed();};
+  toggles[f.name]=chk;
+  label.appendChild(chk);
+  label.appendChild(document.createTextNode(' '+f.name));
+  div.appendChild(label);
+  ui.appendChild(div);
+});
+
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let W,H;
+function resize(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;buildPath();}
+window.addEventListener('resize',resize);
+resize();
+
+let trainPos=0; // 0..1 along the track
+let speed=0.0005;
+let pathPoints=[];
+function buildPath(){
+  const margin=80;
+  const start={x:margin,y:H/2};
+  const end={x:W-margin,y:H/2};
+  const ctrl1={x:W/3, y:H/2-150};
+  const ctrl2={x:2*W/3, y:H/2+150};
+  pathPoints=[];
+  for(let t=0;t<=1;t+=0.005){
+    const x=bezier(t,start.x,ctrl1.x,ctrl2.x,end.x);
+    const y=bezier(t,start.y,ctrl1.y,ctrl2.y,end.y);
+    pathPoints.push({x,y});
+  }
+}
+function bezier(t,p0,p1,p2,p3){
+  const mt=1-t;
+  return mt*mt*mt*p0 + 3*mt*mt*t*p1 + 3*mt*t*t*p2 + t*t*t*p3;
+}
+
+let audioCtx;
+let masterGain;
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  masterGain=audioCtx.createGain();
+  masterGain.gain.value=0.2;
+  masterGain.connect(audioCtx.destination);
+}
+function playBoom(idx){
+  if(!audioCtx) initAudio();
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sawtooth';
+  osc.frequency.value=80+idx*40;
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.5);
+  osc.connect(gain).connect(masterGain);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.5);
+}
+function updateSpeed(){
+  let factor=1;
+  facets.forEach((f,i)=>{
+    if(!toggles[f.name].checked) factor*=0.6;
+  });
+  speed=0.0005*factor;
+}
+updateSpeed();
+
+let dragging=false;
+canvas.addEventListener('pointerdown',()=>{dragging=true;});
+canvas.addEventListener('pointerup',()=>{dragging=false;});
+canvas.addEventListener('pointermove',e=>{
+  if(!dragging) return;
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  let bestIdx=0, bestDist=Infinity;
+  pathPoints.forEach((p,i)=>{
+    const d=Math.abs(p.x-x);
+    if(d<bestDist){bestDist=d;bestIdx=i;}
+  });
+  trainPos=bestIdx/(pathPoints.length-1);
+});
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // track
+  ctx.strokeStyle='#777';
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  pathPoints.forEach((p,i)=>{i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);});
+  ctx.stroke();
+  // station (Kaltbrunn)
+  const stationIdx=Math.floor(pathPoints.length*0.5);
+  const station=pathPoints[stationIdx];
+  const stationRadius=30;
+  const glow=Math.abs(Math.sin(performance.now()*0.002))*0.5+0.5;
+  ctx.fillStyle=`rgba(255,165,0,${0.5+glow*0.5})`;;
+  ctx.beginPath();ctx.arc(station.x,station.y,stationRadius,0,Math.PI*2);ctx.fill();
+  // moral meter
+  const meterW=150, meterH=20;
+  const score=facets.reduce((s,f)=>s+(toggles[f.name].checked?1:0),0)/facets.length;
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  ctx.fillRect(station.x-meterW/2, station.y-50, meterW, meterH);
+  ctx.fillStyle='#4caf50';
+  ctx.fillRect(station.x-meterW/2, station.y-50, meterW*score, meterH);
+  ctx.strokeStyle='#000';
+  ctx.strokeRect(station.x-meterW/2, station.y-50, meterW, meterH);
+  // train position
+  const idx=Math.floor(trainPos*(pathPoints.length-1));
+  const pos=pathPoints[idx];
+  const next=pathPoints[Math.min(idx+1,pathPoints.length-1)];
+  const angle=Math.atan2(next.y-pos.y, next.x-pos.x);
+  // carriages
+  const carriageW=40, carriageH=30;
+  facets.forEach((f,i)=>{
+    const offset=-(i+1)*(carriageW+5);
+    const cx=pos.x+offset*Math.cos(angle);
+    const cy=pos.y+offset*Math.sin(angle);
+    ctx.fillStyle=f.color;
+    ctx.globalAlpha=toggles[f.name].checked?1:0.4;
+    ctx.fillRect(cx-carriageW/2, cy-carriageH/2, carriageW, carriageH);
+    ctx.globalAlpha=1;
+    ctx.strokeStyle='#333';
+    ctx.strokeRect(cx-carriageW/2, cy-carriageH/2, carriageW, carriageH);
+  });
+  // engine
+  ctx.fillStyle='#555';
+  ctx.fillRect(pos.x-20, pos.y-15, 40, 30);
+  ctx.strokeStyle='#222';
+  ctx.strokeRect(pos.x-20, pos.y-15, 40, 30);
+  // wheels
+  ctx.fillStyle='#222';
+  ctx.beginPath();ctx.arc(pos.x-10, pos.y+15,6,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(pos.x+10, pos.y+15,6,0,Math.PI*2);ctx.fill();
+}
+function loop(){
+  trainPos+=speed;
+  if(trainPos>1) trainPos=0;
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+canvas.addEventListener('click',()=>{
+  facets.forEach((f,i)=>{if(toggles[f.name].checked) playBoom(i);});
+});
+</script>
+</body>
+</html>

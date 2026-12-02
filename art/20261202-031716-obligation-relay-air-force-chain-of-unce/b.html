@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Obligation Relay: Air-Force Chain of Uncertain Commands</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FF);
+            font-family: 'Helvetica Neue', sans-serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #333;
+            font-size: 12px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            max-width: 200px;
+        }
+        .obligation-text {
+            position: absolute;
+            color: #333;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 8px;
+            border-radius: 5px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">Click on broken aircraft to reveal obligations. Repair links to restore formation.</div>
+    <canvas id="scene"></canvas>
+    <div id="obligation" class="obligation-text"></div>
+    
+    <script>
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d');
+        const obligationDiv = document.getElementById('obligation');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Sound setup
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const commandBeep = audioContext.createOscillator();
+        commandBeep.type = 'sine';
+        commandBeep.frequency.value = 880;
+        const commandGain = audioContext.createGain();
+        commandGain.gain.value = 0;
+        commandBeep.connect(commandGain).connect(audioContext.destination);
+        commandBeep.start();
+        
+        const droneOsc = audioContext.createOscillator();
+        droneOsc.type = 'sine';
+        droneOsc.frequency.value = 110;
+        const droneGain = audioContext.createGain();
+        droneGain.gain.value = 0;
+        droneOsc.connect(droneGain).connect(audioContext.destination);
+        droneOsc.start();
+        
+        const windNode = audioContext.createBufferSource();
+        const windGain = audioContext.createGain();
+        windGain.gain.value = 0;
+        const windBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+        const channelData = windBuffer.getChannelData(0);
+        for (let i = 0; i < channelData.length; i++) {
+            channelData[i] = Math.random() * 2 - 1;
+        }
+        windNode.buffer = windBuffer;
+        windNode.loop = true;
+        windNode.connect(windGain).connect(audioContext.destination);
+        windNode.start();
+        
+        // Aircraft classes
+        class Aircraft {
+            constructor(x, y, z, type) {
+                this.x = x;
+                this.y = y;
+                this.z = z;
+                this.type = type; // 'creator' or 'ai'
+                this.targetX = x;
+                this.targetY = y;
+                this.targetZ = z;
+                this.vx = 0;
+                this.vy = 0;
+                this.vz = 0;
+                this.command = null;
+                this.commandTimer = 0;
+                this.commandDuration = 0;
+                this.broken = false;
+                this.obligation = this.generateObligation();
+                this.hoverTimer = 0;
+                this.size = type === 'creator' ? 20 + Math.random() * 10 : 15 + Math.random() * 8;
+            }
+            
+            generateObligation() {
+                const obligations = [
+                    "Direct order: Maintain formation",
+                    "Indirect obligation: Follow precedent",
+                    "Ethical constraint: Do no harm",
+                    "Technical requirement: Stay in range",
+                    "Implied duty: Protect comrades",
+                    "Contractual obligation: Complete mission",
+                    "Moral imperative: Uphold values",
+                    "Strategic directive: Achieve objective"
+                ];
+                return obligations[Math.floor(Math.random() * obligations.length)];
+            }
+            
+            update(formation) {
+                if (this.command && this.commandTimer > 0) {
+                    this.commandTimer--;
+                    if (this.commandTimer === 0) {
+                        this.command = null;
+                        this.broken = Math.random() < 0.2; // 20% chance link breaks
+                        if (this.broken) {
+                            droneGain.gain.value = 0.2;
+                            windGain.gain.value = 0.3;
+                            this.hoverTimer = 60;
+                        } else {
+                            commandGain.gain.value = 0.3;
+                            setTimeout(() => { commandGain.gain.value = 0; }, 100);
+                        }
+                    }
+                }
+                
+                if (this.hoverTimer > 0) {
+                    this.hoverTimer--;
+                    this.vx = Math.sin(Date.now() * 0.001 + this.x) * 0.5;
+                    this.vy = Math.cos(Date.now() * 0.001 + this.y) * 0.5;
+                    this.vz = Math.sin(Date.now() * 0.002 + this.z) * 0.2;
+                } else {
+                    const leader = formation[0];
+                    if (this !== leader) {
+                        const targetIndex = formation.indexOf(this) - 1;
+                        if (targetIndex >= 0 && !formation[targetIndex].broken) {
+                            this.targetX = formation[targetIndex].x;
+                            this.targetY = formation[targetIndex].y;
+                            this.targetZ = formation[targetIndex].z + 30;
+                        } else {
+                            this.targetX = this.x + Math.sin(Date.now() * 0.001) * 50;
+                            this.targetY = this.y + Math.cos(Date.now() * 0.001) * 50;
+                            this.targetZ = this.z;
+                        }
+                    }
+                    
+                    const dx = this.targetX - this.x;
+                    const dy = this.targetY - this.y;
+                    const dz = this.targetZ - this.z;
+                    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    
+                    if (dist > 1) {
+                        this.vx = dx / dist * 2;
+                        this.vy = dy / dist * 2;
+                        this.vz = dz / dist * 1;
+                    } else {
+                        this.vx *= 0.9;
+                        this.vy *= 0.9;
+                        this.vz *= 0.9;
+                    }
+                }
+                
+                this.x += this.vx;
+                this.y += this.vy;
+                this.z += this.vz;
+            }
+            
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(1, 0.5);
+                
+                // Body
+                if (this.type === 'creator') {
+                    ctx.fillStyle = 'rgba(100, 200, 150, 0.8)';
+                } else {
+                    ctx.fillStyle = 'rgba(180, 180, 200, 0.8)';
+                }
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.size, this.size * 0.6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Wings
+                ctx.fillStyle = this.type === 'creator' ? 'rgba(120, 220, 170, 0.8)' : 'rgba(200, 200, 220, 0.8)';
+                ctx.beginPath();
+                ctx.ellipse(-this.size * 0.8, 0, this.size * 0.8, this.size * 0.3, Math.PI / 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(this.size * 0.8, 0, this.size * 0.8, this.size * 0.3, -Math.PI / 6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Command pulse
+                if (this.command) {
+                    ctx.fillStyle = 'rgba(255, 255, 100, 0.6)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.size * (1 - this.commandTimer / this.commandDuration), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            }
+        }
+        
+        // Formation setup
+        const formation = [];
+        const formationSize = 15;
+        for (let i = 0; i < formationSize; i++) {
+            const type = i % 3 === 0 ? 'creator' : 'ai';
+            formation.push(new Aircraft(
+                canvas.width / 2 + (i % 5) * 60 - 120,
+                canvas.height / 2 + Math.floor(i / 5) * 60 - 60,
+                i * 20,
+                type
+            ));
+        }
+        
+        // Command pulse
+        function sendCommand() {
+            if (formation[0].command) return;
+            
+            formation[0].command = true;
+            formation[0].commandTimer = 30;
+            formation[0].commandDuration = 30;
+            
+            for (let i = 1; i < formation.length; i++) {
+                setTimeout(() => {
+                    if (!formation[i].broken) {
+                        formation[i].command = true;
+                        formation[i].commandTimer = 30;
+                        formation[i].commandDuration = 30;
+                    }
+                }, i * 200);
+            }
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections
+            ctx.strokeStyle = 'rgba(200, 200, 255, 0.3)';
+            ctx.lineWidth = 2;
+            for (let i = 1; i < formation.length; i++) {
+                if (!formation[i].broken && !formation[i-1].broken) {
+                    ctx.beginPath();
+                    ctx.moveTo(formation[i-1].x, formation[i-1].y);
+                    ctx.lineTo(formation[i].x, formation[i].y);
+                    ctx.stroke();
+                }
+            }
+            
+            // Update and draw aircraft
+            formation.forEach(aircraft => aircraft.update(formation));
+            formation.forEach(aircraft => aircraft.draw(ctx));
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            for (let i = 0; i < formation.length; i++) {
+                const aircraft = formation[i];
+                const dist = Math.sqrt(
+                    Math.pow(aircraft.x - mouseX, 2) + 
+                    Math.pow(aircraft.y - mouseY, 2)
+                );
+                
+                if (dist < aircraft.size * 1.5) {
+                    if (aircraft.broken) {
+                        aircraft.broken = false;
+                        droneGain.gain.value = 0;
+                        windGain.gain.value = 0;
+                        
+                        // Play repair sound
+                        const repairOsc = audioContext.createOscillator();
+                        repairOsc.type = 'square';
+                        repairOsc.frequency.value = 440;
+                        const repairGain = audioContext.createGain();
+                        repairGain.gain.value = 0.3;
+                        repairOsc.connect(repairGain).connect(audioContext.destination);
+                        repairOsc.start();
+                        repairOsc.stop(audioContext.currentTime + 0.2);
+                        
+                        // Show obligation briefly
+                        obligationDiv.textContent = aircraft.obligation;
+                        obligationDiv.style.left = (aircraft.x + rect.left - 50) + 'px';
+                        obligationDiv.style.top = (aircraft.y + rect.top - 30) + 'px';
+                        obligationDiv.style.opacity = '1';
+                        setTimeout(() => { obligationDiv.style.opacity = '0'; }, 2000);
+                    }
+                    break;
+                }
+            }
+        });
+        
+        // Periodic commands
+        setInterval(sendCommand, 5000);
+        
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>

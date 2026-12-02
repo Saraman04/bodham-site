@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moral Train: Kaltbrunn Ethics Express</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #e0f7fa, #b2ebf2);
+            font-family: 'Arial', sans-serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+        }
+        #controls {
+            position: absolute;
+            left: 20px;
+            top: 20px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        .toggle {
+            margin: 10px 0;
+            display: flex;
+            align-items: center;
+        }
+        .toggle label {
+            margin-left: 10px;
+            font-size: 14px;
+            color: #333;
+        }
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 20px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 14px;
+            width: 14px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider {
+            background-color: #4CAF50;
+        }
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+        #momentum-meter {
+            position: absolute;
+            right: 20px;
+            top: 20px;
+            width: 20px;
+            height: 150px;
+            background: rgba(255, 255, 255, 0.7);
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        #momentum-fill {
+            position: absolute;
+            bottom: 0;
+            width: 20px;
+            background: #ff9800;
+            border-radius: 10px;
+            transition: height 0.3s ease;
+        }
+        #station-label {
+            position: absolute;
+            right: 50px;
+            top: 20px;
+            font-size: 14px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="trainCanvas"></canvas>
+    <div id="controls">
+        <div class="toggle">
+            <label class="switch">
+                <input type="checkbox" id="agency-toggle" checked>
+                <span class="slider"></span>
+            </label>
+            <label>Agency</label>
+        </div>
+        <div class="toggle">
+            <label class="switch">
+                <input type="checkbox" id="vulnerability-toggle" checked>
+                <span class="slider"></span>
+            </label>
+            <label>Vulnerability</label>
+        </div>
+        <div class="toggle">
+            <label class="switch">
+                <input type="checkbox" id="accountability-toggle" checked>
+                <span class="slider"></span>
+            </label>
+            <label>Accountability</label>
+        </div>
+    </div>
+    <div id="momentum-meter">
+        <div id="momentum-fill"></div>
+    </div>
+    <div id="station-label">Moral Momentum</div>
+    
+    <script>
+        const canvas = document.getElementById('trainCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // Train properties
+        const train = {
+            x: -200,
+            y: canvas.height / 2 - 50,
+            speed: 2,
+            carriages: [
+                { color: '#009688', active: true, sound: null },
+                { color: '#FFC107', active: true, sound: null },
+                { color: '#E91E63', active: true, sound: null }
+            ],
+            dragging: false,
+            dragOffset: 0
+        };
+        
+        // Station properties
+        const station = {
+            x: canvas.width - 100,
+            y: canvas.height / 2 - 100,
+            width: 150,
+            height: 200,
+            glow: 0
+        };
+        
+        // Track properties
+        const track = {
+            points: [],
+            generate: function() {
+                this.points = [];
+                for (let x = 0; x < canvas.width + 200; x += 20) {
+                    const y = canvas.height / 2 + Math.sin(x / 50) * 30 + Math.random() * 5;
+                    this.points.push({ x: x - 200, y: y });
+                }
+            }
+        };
+        
+        // Audio context
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const sounds = {
+            trackClatter: audioCtx.createOscillator(),
+            whistle: audioCtx.createOscillator(),
+            infrasonic: audioCtx.createOscillator(),
+            carriageBooms: []
+        };
+        
+        // Initialize sounds
+        function initSounds() {
+            sounds.trackClatter.type = 'square';
+            sounds.trackClatter.frequency.value = 100;
+            sounds.trackClatter.connect(audioCtx.destination);
+            
+            sounds.whistle.type = 'sawtooth';
+            sounds.whistle.frequency.value = 800;
+            sounds.whistle.connect(audioCtx.destination);
+            
+            sounds.infrasonic.type = 'sine';
+            sounds.infrasonic.frequency.value = 10;
+            sounds.infrasonic.connect(audioCtx.destination);
+            
+            // Carriage booms
+            train.carriages.forEach((carriage, i) => {
+                const boom = audioCtx.createOscillator();
+                boom.type = 'sine';
+                boom.frequency.value = 100 + i * 50;
+                const gain = audioCtx.createGain();
+                boom.connect(gain);
+                gain.connect(audioCtx.destination);
+                carriage.sound = { boom, gain };
+            });
+            
+            sounds.trackClatter.start();
+            sounds.whistle.start();
+            sounds.infrasonic.start();
+            train.carriages.forEach(carriage => carriage.sound.boom.start());
+        }
+        
+        // Update sound based on train state
+        function updateSound() {
+            let activeCarriages = train.carriages.filter(c => c.active).length;
+            let volume = activeCarriages / train.carriages.length;
+            
+            sounds.trackClatter.frequency.value = 100 + (1 - volume) * 200;
+            sounds.whistle.frequency.value = 800 + (1 - volume) * 400;
+            sounds.infrasonic.frequency.value = 10 + (1 - volume) * 20;
+            
+            sounds.trackClatter.gain = volume * 0.5;
+            sounds.whistle.gain = volume * 0.3;
+            sounds.infrasonic.gain = volume * 0.8;
+            
+            // Update momentum meter
+            const momentumFill = document.getElementById('momentum-fill');
+            momentumFill.style.height = `${volume * 150}px`;
+        }
+        
+        // Draw track
+        function drawTrack() {
+            ctx.strokeStyle = '#5D4037';
+            ctx.lineWidth = 10;
+            ctx.lineCap = 'round';
+            
+            ctx.beginPath();
+            ctx.moveTo(track.points[0].x, track.points[0].y);
+            for (let i = 1; i < track.points.length; i++) {
+                ctx.lineTo(track.points[i].x, track.points[i].y);
+            }
+            ctx.stroke();
+            
+            // Draw sleepers
+            ctx.strokeStyle = '#795548';
+            ctx.lineWidth = 3;
+            for (let i = 0; i < track.points.length; i += 5) {
+                ctx.beginPath();
+                ctx.moveTo(track.points[i].x - 10, track.points[i].y + 15);
+                ctx.lineTo(track.points[i].x + 10, track.points[i].y - 15);
+                ctx.stroke();
+            }
+        }
+        
+        // Draw train
+        function drawTrain() {
+            // Draw carriages
+            train.carriages.forEach((carriage, i) => {
+                const x = train.x + i * 80;
+                const y = train.y + Math.sin(x / 20) * 5;
+                
+                // Carriage body
+                ctx.fillStyle = carriage.color;
+                ctx.beginPath();
+                ctx.roundRect(x, y, 70, 40, 5);
+                ctx.fill();
+                
+                // Carriage details
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(x + 15, y + 45, 8, 0, Math.PI * 2);
+                ctx.arc(x + 55, y + 45, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Glow if active
+                if (carriage.active) {
+                    ctx.fillStyle = `rgba(${parseInt(carriage.color.slice(1, 3), 16)}, ${parseInt(carriage.color.slice(3, 5), 16)}, ${parseInt(carriage.color.slice(5, 7), 16)}, 0.3)`;
+                    ctx.beginPath();
+                    ctx.arc(x + 35, y + 20, 30, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+            
+            // Draw engine
+            const engineX = train.x + train.carriages.length * 80;
+            const engineY = train.y + Math.sin(engineX / 20) * 5;
+            
+            ctx.fillStyle = '#3F51B5';
+            ctx.beginPath();
+            ctx.roundRect(engineX, engineY, 70, 40, 5);
+            ctx.fill();
+            
+            // Smoke stack
+            ctx.fillStyle = '#757575';
+            ctx.beginPath();
+            ctx.roundRect(engineX + 50, engineY - 15, 15, 20, 3);
+            ctx.fill();
+        }
+        
+        // Draw station
+        function drawStation() {
+            // Station building
+            ctx.fillStyle = `rgba(255, 152, 0, ${0.7 + station.glow * 0.3})`;
+            ctx.beginPath();
+            ctx.roundRect(station.x, station.y, station.width, station.height, 10);
+            ctx.fill();
+            
+            // Roof
+            ctx.fillStyle = `rgba(198, 40, 40, ${0.7 + station.glow * 0.3})`;
+            ctx.beginPath();
+            ctx.moveTo(station.x - 10, station.y);
+            ctx.lineTo(station.x + station.width / 2, station.y - 30);
+            ctx.lineTo(station.x + station.width + 10, station.y);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Glow effect
+            ctx.fillStyle = `rgba(255, 152, 0, ${station.glow * 0.5})`;
+            ctx.beginPath();
+            ctx.arc(station.x + station.width / 2, station.y + station.height / 2, 80 + station.glow * 20, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Draw hills
+        function drawHills() {
+            // Left hill
+            ctx.fillStyle = '#8BC34A';
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height);
+            ctx.lineTo(200, canvas.height / 3);
+            ctx.lineTo(400, canvas.height / 2);
+            ctx.lineTo(0, canvas.height / 2);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Right hill
+            ctx.beginPath();
+            ctx.moveTo(canvas.width, canvas.height);
+            ctx.lineTo(canvas.width - 200, canvas.height / 3);
+            ctx.lineTo(canvas.width - 400, canvas.height / 2);
+            ctx.lineTo(canvas.width, canvas.height / 2);
+            ctx.closePath();
+            ctx.fill();
+        }
+        
+        // Draw clouds
+        function drawClouds() {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            for (let i = 0; i < 5; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height / 3;
+                const size = Math.random() * 50 + 20;
+                
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.arc(x + size, y, size, 0, Math.PI * 2);
+                ctx.arc(x + size / 2, y - size / 2, size, 0, Math.PI * 2);
+                ctx.arc(x + size / 2, y + size / 2, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // Update station glow
+        function updateStationGlow() {
+            const distanceToStation = Math.abs(train.x - station.x);
+            station.glow = 1 - Math.min(distanceToStation / 500, 1);
+        }
+        
+        // Update train position
+        function updateTrain() {
+            if (!train.dragging) {
+                let activeCarriages = train.carriages.filter(c => c.active).length;
+                train.speed = 2 + (activeCarriages / train.carriages.length) * 3;
+                train.x += train.speed;
+                
+                // Reset train if it goes too far
+                if (train.x > canvas.width + 300) {
+                    train.x = -300;
+                }
+            }
+            
+            updateStationGlow();
+            updateSound();
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawHills();
+            drawClouds();
+            drawTrack();
+            drawTrain();
+            drawStation();
+            
+            updateTrain();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Event listeners for toggles
+        document.getElementById('agency-toggle').addEventListener('change', function() {
+            train.carriages[0].active = this.checked;
+            if (this.checked) {
+                train.carriages[0].sound.gain.gain.value = 0.5;
+                train.carriages[0].sound.boom.frequency.value = 100;
+            } else {
+                train.carriages[0].sound.gain.gain.value = 0;
+            }
+        });
+        
+        document.getElementById('vulnerability-toggle').addEventListener('change', function() {
+            train.carriages[1].active = this.checked;
+            if (this.checked) {
+                train.carriages[1].sound.gain.gain.value = 0.5;
+                train.carriages[1].sound.boom.frequency.value = 150;
+            } else {
+                train.carriages[1].sound.gain.gain.value = 0;
+            }
+        });
+        
+        document.getElementById('accountability-toggle').addEventListener('change', function() {
+            train.carriages[2].active = this.checked;
+            if (this.checked) {
+                train.carriages[2].sound.gain.gain.value = 0.5;
+                train.carriages[2].sound.boom.frequency.value = 200;
+            } else {
+                train.carriages[2].sound.gain.gain.value = 0;
+            }
+        });
+        
+        // Drag functionality
+        canvas.addEventListener('mousedown', function(e) {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            
+            // Check if clicking on train
+            if (mouseX > train.x && mouseX < train.x + train.carriages.length * 80 + 70) {
+                train.dragging = true;
+                train.dragOffset = mouseX - train.x;
+            }
+        });
+        
+        canvas.addEventListener('mousemove', function(e) {
+            if (train.dragging) {
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                train.x = mouseX - train.dragOffset;
+                
+                // Constrain train to track
+                const trackY = canvas.height / 2 + Math.sin(train.x / 50) * 30;
+                train.y = trackY - 50;
+            }
+        });
+        
+        canvas.addEventListener('mouseup', function() {
+            train.dragging = false;
+        });
+        
+        // Touch events
+        canvas.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touchX = e.touches[0].clientX - rect.left;
+            
+            if (touchX > train.x && touchX < train.x + train.carriages.length * 80 + 70) {
+                train.dragging = true;
+                train.dragOffset = touchX - train.x;
+            }
+        });
+        
+        canvas.addEventListener('touchmove', function(e) {
+            e.preventDefault();
+            if (train.dragging) {
+                const rect = canvas.getBoundingClientRect();
+                const touchX = e.touches[0].clientX - rect.left;
+                train.x = touchX - train.dragOffset;
+                
+                const trackY = canvas.height / 2 + Math.sin(train.x / 50) * 30;
+                train.y = trackY - 50;
+            }
+        });
+        
+        canvas.addEventListener('touchend', function() {
+            train.dragging = false;
+        });
+        
+        // Handle window resize
+        window.addEventListener('resize', function() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            track.generate();
+        });
+        
+        // Initialize
+        track.generate();
+        initSounds();
+        animate();
+    </script>
+</body>
+</html>
