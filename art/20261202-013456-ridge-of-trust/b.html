@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ridge of Trust</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f8f6f0;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        #ridge {
+            position: absolute;
+            top: 40%;
+            left: 0;
+            width: 100%;
+            height: 20%;
+            stroke-linecap: round;
+        }
+        .slider {
+            position: absolute;
+            bottom: 10%;
+            width: 20%;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.7);
+            border-radius: 20px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .slider:hover {
+            background: rgba(255, 255, 255, 0.9);
+        }
+        .slider-label {
+            position: absolute;
+            bottom: 15%;
+            font-size: 12px;
+            color: #333;
+            text-align: center;
+            width: 100%;
+        }
+        .slider-handle {
+            width: 16px;
+            height: 16px;
+            background: #4a6fa5;
+            border-radius: 50%;
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            transition: left 0.1s;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        #synth {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0;
+            height: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <svg id="ridge"></svg>
+        <div class="tooltip" id="tooltip"></div>
+        <div id="synth"></div>
+        <div class="slider" id="noiseSlider" style="left: 10%;">
+            <div class="slider-handle" id="noiseHandle"></div>
+        </div>
+        <div class="slider-label" style="left: 10%;">Noise</div>
+        
+        <div class="slider" id="delaySlider" style="left: 30%;">
+            <div class="slider-handle" id="delayHandle"></div>
+        </div>
+        <div class="slider-label" style="left: 30%;">Delay</div>
+        
+        <div class="slider" id="goalSlider" style="left: 50%;">
+            <div class="slider-handle" id="goalHandle"></div>
+        </div>
+        <div class="slider-label" style="left: 50%;">Goal Clarity</div>
+        
+        <div class="slider" id="cultureSlider" style="left: 70%;">
+            <div class="slider-handle" id="cultureHandle"></div>
+        </div>
+        <div class="slider-label" style="left: 70%;">Cultural Resonance</div>
+    </div>
+    
+    <script>
+        const svg = document.getElementById('ridge');
+        const tooltip = document.getElementById('tooltip');
+        const sliders = {
+            noise: { element: document.getElementById('noiseSlider'), handle: document.getElementById('noiseHandle'), value: 0.5 },
+            delay: { element: document.getElementById('delaySlider'), handle: document.getElementById('delayHandle'), value: 0.5 },
+            goal: { element: document.getElementById('goalSlider'), handle: document.getElementById('goalHandle'), value: 0.5 },
+            culture: { element: document.getElementById('cultureSlider'), handle: document.getElementById('cultureHandle'), value: 0.5 }
+        };
+        
+        let lines = [];
+        let audioContext;
+        let osc;
+        let gain;
+        
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            osc = audioContext.createOscillator();
+            gain = audioContext.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 220;
+            gain.gain.value = 0;
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.start();
+        }
+        
+        function updateAudio(integratedInfo) {
+            if (!audioContext) initAudio();
+            const baseFreq = 110 + (integratedInfo * 220);
+            const volume = integratedInfo * 0.3;
+            osc.frequency.setValueAtTime(baseFreq, audioContext.currentTime);
+            gain.gain.setValueAtTime(volume, audioContext.currentTime);
+        }
+        
+        function calculateIntegratedInfo() {
+            const noise = sliders.noise.value;
+            const delay = sliders.delay.value;
+            const goal = sliders.goal.value;
+            const culture = sliders.culture.value;
+            
+            // Simple model: trust is inversely related to noise and delay, directly related to goal clarity and cultural resonance
+            const integratedInfo = (goal + culture - noise - delay) / 2;
+            return Math.max(0, Math.min(1, integratedInfo));
+        }
+        
+        function drawRidge() {
+            const integratedInfo = calculateIntegratedInfo();
+            updateAudio(integratedInfo);
+            
+            const width = window.innerWidth;
+            const height = window.innerHeight * 0.2;
+            const lineCount = 100;
+            const maxThickness = height * 0.4;
+            
+            svg.innerHTML = '';
+            lines = [];
+            
+            for (let i = 0; i < lineCount; i++) {
+                const y = height * (i / lineCount);
+                // Add small jitter to simulate natural variation
+                const jitter = Math.sin(i * 0.1) * 0.05 * height;
+                const lineY = y + jitter;
+                
+                // Calculate line thickness based on integrated info and position
+                // Thickness peaks at the center (the 'ridge')
+                const distanceFromCenter = Math.abs(i - lineCount / 2) / (lineCount / 2);
+                const thickness = maxThickness * integratedInfo * (1 - distanceFromCenter * 0.8);
+                
+                const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                line.setAttribute("x1", 0);
+                line.setAttribute("y1", lineY);
+                line.setAttribute("x2", width);
+                line.setAttribute("y2", lineY);
+                line.setAttribute("stroke", "#4a6fa5");
+                line.setAttribute("stroke-width", thickness);
+                line.setAttribute("stroke-opacity", 0.7 + 0.3 * (1 - distanceFromCenter));
+                line.setAttribute("data-info", (integratedInfo * (1 - distanceFromCenter * 0.5)).toFixed(2));
+                line.setAttribute("data-phenomenology", getPhenomenology(integratedInfo * (1 - distanceFromCenter * 0.5)));
+                
+                svg.appendChild(line);
+                lines.push(line);
+            }
+        }
+        
+        function getPhenomenology(value) {
+            if (value > 0.8) return "sensorimotor synchrony: vivid and immediate";
+            if (value > 0.6) return "coupling: clear and responsive";
+            if (value > 0.4) return "interaction: faint but present";
+            if (value > 0.2) return "perception: delayed and uncertain";
+            return "disconnected: no meaningful exchange";
+        }
+        
+        function updateSlider(sliderName, clientX) {
+            const slider = sliders[sliderName];
+            const rect = slider.element.getBoundingClientRect();
+            let value = (clientX - rect.left) / rect.width;
+            value = Math.max(0, Math.min(1, value));
+            slider.value = value;
+            slider.handle.style.left = `${value * 100}%`;
+            drawRidge();
+        }
+        
+        function setupSliders() {
+            Object.keys(sliders).forEach(sliderName => {
+                const slider = sliders[sliderName];
+                const handle = slider.handle;
+                
+                slider.element.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    updateSlider(sliderName, e.clientX);
+                    
+                    const moveHandler = (e) => updateSlider(sliderName, e.clientX);
+                    const upHandler = () => {
+                        document.removeEventListener('mousemove', moveHandler);
+                        document.removeEventListener('mouseup', upHandler);
+                    };
+                    
+                    document.addEventListener('mousemove', moveHandler);
+                    document.addEventListener('mouseup', upHandler);
+                });
+                
+                slider.element.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    updateSlider(sliderName, e.touches[0].clientX);
+                    
+                    const moveHandler = (e) => updateSlider(sliderName, e.touches[0].clientX);
+                    const endHandler = () => {
+                        document.removeEventListener('touchmove', moveHandler);
+                        document.removeEventListener('touchend', endHandler);
+                    };
+                    
+                    document.addEventListener('touchmove', moveHandler);
+                    document.addEventListener('touchend', endHandler);
+                });
+                
+                slider.handle.style.left = `${slider.value * 100}%`;
+            });
+        }
+        
+        function setupTooltips() {
+            lines.forEach(line => {
+                line.addEventListener('mouseenter', () => {
+                    const info = line.getAttribute('data-info');
+                    const phenomenology = line.getAttribute('data-phenomenology');
+                    tooltip.innerHTML = `sensorimotor coupling = ${info}<br>${phenomenology}`;
+                    tooltip.style.opacity = 1;
+                });
+                
+                line.addEventListener('mouseleave', () => {
+                    tooltip.style.opacity = 0;
+                });
+                
+                line.addEventListener('mousemove', (e) => {
+                    tooltip.style.left = `${e.clientX + 10}px`;
+                    tooltip.style.top = `${e.clientY + 10}px`;
+                });
+                
+                line.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const info = line.getAttribute('data-info');
+                    const phenomenology = line.getAttribute('data-phenomenology');
+                    tooltip.innerHTML = `sensorimotor coupling = ${info}<br>${phenomenology}`;
+                    tooltip.style.opacity = 1;
+                    tooltip.style.left = `${e.touches[0].clientX + 10}px`;
+                    tooltip.style.top = `${e.touches[0].clientY + 10}px`;
+                });
+                
+                line.addEventListener('touchend', () => {
+                    tooltip.style.opacity = 0;
+                });
+            });
+        }
+        
+        window.addEventListener('resize', () => {
+            drawRidge();
+        });
+        
+        setupSliders();
+        drawRidge();
+        // Initial tooltip setup - will be updated after lines are drawn
+        setTimeout(setupTooltips, 100);
+    </script>
+</body>
+</html>

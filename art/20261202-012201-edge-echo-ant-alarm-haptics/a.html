@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Edge‑Echo: Ant Alarm Haptics</title>
+<style>
+body,html{margin:0;height:100%;background:#f0f9ff;font-family:sans-serif;overflow:hidden;display:flex;justify-content:center;align-items:center}
+#canvas{touch-action:none}
+#info{position:absolute;top:10px;left:10px;color:#333;font-size:14px}
+</style>
+</head>
+<body>
+<div id="info">Tap / click / move to feel the alarm</div>
+<canvas id="canvas"></canvas>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+let concentration=0;
+let lastTime=performance.now();
+
+function update(dt){
+  // decay concentration over time
+  concentration-=dt*0.0005;
+  if(concentration<0) concentration=0;
+  draw();
+  // simple haptic feedback – pulse strength follows concentration
+  if(navigator.vibrate && concentration>0){
+    const dur=Math.min(30, concentration*30);
+    navigator.vibrate([dur]);
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const maxRadius=Math.hypot(canvas.width,canvas.height);
+  const radius=concentration*maxRadius;
+  const grad=ctx.createRadialGradient(canvas.width/2,canvas.height/2,0,canvas.width/2,canvas.height/2,radius);
+  grad.addColorStop(0,'rgba(255,200,150,0.4)');
+  grad.addColorStop(0.5,'rgba(255,150,120,0.2)');
+  grad.addColorStop(1,'rgba(255,100,100,0)');
+  ctx.fillStyle=grad;
+  ctx.beginPath();
+  ctx.arc(canvas.width/2,canvas.height/2,radius,0,2*Math.PI);
+  ctx.fill();
+}
+
+function addSignal(strength){
+  concentration+=strength;
+  if(concentration>1) concentration=1;
+}
+
+canvas.addEventListener('pointerdown',e=>addSignal(0.2));
+canvas.addEventListener('pointermove',e=>{if(e.buttons){addSignal(0.05);}});
+canvas.addEventListener('touchstart',e=>addSignal(0.2));
+canvas.addEventListener('touchmove',e=>addSignal(0.05));
+
+function loop(now){
+  const dt=now-lastTime;
+  lastTime=now;
+  update(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

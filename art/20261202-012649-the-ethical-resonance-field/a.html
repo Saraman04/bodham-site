@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Ethical Resonance Field</title>
+<style>
+body,html{margin:0;height:100%;overflow:hidden;background:#111;color:#fff;font-family:sans-serif}
+canvas{display:block;width:100%;height:100%}
+#ui{position:absolute;top:10px;left:10px;z-index:10}
+button{background:#444;color:#fff;border:none;padding:8px 12px;margin:4px;cursor:pointer;border-radius:4px}
+button:active{background:#666}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"><button id="amp">Amplify</button></div>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight;}
+resize();addEventListener('resize',resize);
+let audioCtx=null;
+let amplify=1;
+document.getElementById('amp').onclick=()=>{amplify=amplify===1?2:1;};
+const rings=[];
+function createRing(x,y){
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const weight=Math.random(); // ethical weight 0..1
+  const baseColor=weight>0.5?'0,255,0':'255,0,0';
+  const maxAmp=0.2*amplify;
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.value=200+weight*400; // 200‑600 Hz
+  gain.gain.value=0;
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  gain.gain.linearRampToValueAtTime(maxAmp, audioCtx.currentTime+0.1);
+  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+3);
+  rings.push({x,y,start:audioCtx.currentTime,life:3,baseColor,weight,osc,gain});
+}
+canvas.addEventListener('pointerdown',e=>{createRing(e.clientX,e.clientY);});
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // draw central sphere
+  const grad=ctx.createRadialGradient(canvas.width/2,canvas.height/2,30,canvas.width/2,canvas.height/2,150);
+  grad.addColorStop(0,'rgba(200,200,255,0.8)');
+  grad.addColorStop(1,'rgba(30,30,80,0)');
+  ctx.beginPath();
+  ctx.arc(canvas.width/2,canvas.height/2,150,0,Math.PI*2);
+  ctx.fillStyle=grad;
+  ctx.fill();
+  // rings
+  if(audioCtx){
+    const now=audioCtx.currentTime;
+    ctx.globalCompositeOperation='lighter';
+    rings.forEach(r=>{
+      const age=now-r.start;
+      if(age>r.life){
+        r.osc.stop();
+        return;
+      }
+      const radius=age*200; // expansion speed
+      const opacity=1-age/r.life;
+      ctx.beginPath();
+      ctx.arc(r.x,r.y,radius,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(${r.baseColor},${opacity})`;
+      ctx.lineWidth=8;
+      ctx.stroke();
+    });
+    ctx.globalCompositeOperation='source-over';
+    rings.splice(0,rings.length,rings.filter(r=>audioCtx.currentTime - r.start < r.life));
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
