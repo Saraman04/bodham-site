@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Whisker‑Door Sonance</title>
+<style>
+body{margin:0;background:#f5f0e9;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#332c24}
+#play{font-size:1.2rem;padding:0.6rem 1.2rem;margin-bottom:1rem;cursor:pointer;background:#332c24;color:#f5f0e9;border:none;border-radius:4px}
+canvas{border:1px solid #332c24;background:#fff}
+</style>
+</head>
+<body>
+<button id="play">Play</button>
+<canvas id="viz" width="600" height="400"></canvas>
+<script>
+(() => {
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  let running = false;
+  const canvas = document.getElementById('viz');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width, height = canvas.height;
+  const antCount = 80;
+  let ants = [];
+  let lastTime = 0;
+
+  function initAnts(){
+    ants=[];
+    for(let i=0;i<antCount;i++){
+      ants.push({
+        x:Math.random()*width,
+        y:Math.random()*height,
+        vx:(Math.random()-0.5)*0.6,
+        vy:(Math.random()-0.5)*0.6,
+        path:[],
+        age:0
+      });
+    }
+  }
+
+  function updateAnts(dt){
+    ants.forEach(a=>{
+      a.x+=a.vx*dt;
+      a.y+=a.vy*dt;
+      if(a.x<0||a.x>width)a.vx*=-1;
+      if(a.y<0||a.y>height)a.vy*=-1;
+      a.path.push({x:a.x,y:a.y,age:a.age});
+      if(a.path.length>30)a.path.shift();
+      a.age+=dt;
+    });
+  }
+
+  function drawAnts(){
+    ctx.clearRect(0,0,width,height);
+    ants.forEach(a=>{
+      ctx.beginPath();
+      ctx.moveTo(a.x,a.y);
+      a.path.forEach(p=>{
+        const alpha = 1- (a.age-p.age)/500;
+        ctx.lineTo(p.x,p.y);
+        ctx.strokeStyle = `rgba(150,120,80,${alpha})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+    });
+  }
+
+  function chirp(frequency, duration, pan, gain, overtoneWeight){
+    const osc = audioCtx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+    const gainNode = audioCtx.createGain();
+    gainNode.gain.setValueAtTime(gain, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+duration);
+    const panner = audioCtx.createStereoPanner();
+    panner.pan.setValueAtTime(pan, audioCtx.currentTime);
+    // overtone
+    const overtone = audioCtx.createOscillator();
+    overtone.type='sine';
+    overtone.frequency.setValueAtTime(frequency*2, audioCtx.currentTime);
+    const overtoneGain = audioCtx.createGain();
+    overtoneGain.gain.setValueAtTime(gain*overtoneWeight, audioCtx.currentTime);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+duration);
+    overtone.connect(overtoneGain).connect(panner).connect(gainNode).connect(audioCtx.destination);
+    osc.connect(panner).connect(gainNode).connect(audioCtx.destination);
+    osc.start();
+    overtone.start();
+    osc.stop(audioCtx.currentTime+duration);
+    overtone.stop(audioCtx.currentTime+duration);
+  }
+
+  function triggerChirps(){
+    ants.forEach(a=>{
+      const freq = 300 + (a.age%2000)/2000*400; // 300‑700Hz
+      const dur = 0.08 + Math.random()*0.04;
+      const pan = (a.x/width)*2-1;
+      const weight = a.path.length/30; // 0‑1
+      const overtone = 0.2+0.6*weight;
+      chirp(freq,dur,pan,0.12, overtone);
+    });
+  }
+
+  function animate(time){
+    if(!running) return;
+    const dt = time-lastTime||16;
+    lastTime = time;
+    updateAnts(dt);
+    drawAnts();
+    requestAnimationFrame(animate);
+  }
+
+  document.getElementById('play').addEventListener('click',()=>{
+    if(running){
+      running=false;
+      return;
+    }
+    audioCtx.resume().then(()=>{
+      running=true;
+      initAnts();
+      lastTime=performance.now();
+      requestAnimationFrame(animate);
+      setInterval(triggerChirps,120);
+    });
+  });
+})();
+</script>
+</body>
+</html>

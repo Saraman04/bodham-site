@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whisker-Door Sonance</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f8f4e9;
+            font-family: 'Georgia', serif;
+            overflow: hidden;
+        }
+        
+        #container {
+            width: 80vmin;
+            height: 80vmin;
+            position: relative;
+            border-radius: 2vmin;
+            background: linear-gradient(145deg, #e8ddd4, #d4c4b8);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        #door {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            transition: transform 2s ease-out;
+            transform-origin: left center;
+            background: linear-gradient(to right, #d4c4b8, #e8ddd4);
+        }
+        
+        #panel {
+            position: absolute;
+            width: 15%;
+            height: 80%;
+            left: 10%;
+            top: 10%;
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 0.5vmin;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            gap: 1vmin;
+        }
+        
+        #playButton {
+            padding: 1vmin 2vmin;
+            background-color: #a88c7a;
+            color: white;
+            border: none;
+            border-radius: 0.5vmin;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+            font-size: 1.5vmin;
+            transition: background-color 0.3s;
+        }
+        
+        #playButton:hover {
+            background-color: #8a6e5c;
+        }
+        
+        #status {
+            font-size: 1.2vmin;
+            color: #5a4a3a;
+            text-align: center;
+            margin-top: 1vmin;
+        }
+        
+        .trail {
+            position: absolute;
+            height: 0.3vmin;
+            background-color: rgba(255, 255, 255, 0.7);
+            border-radius: 0.15vmin;
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        #led {
+            position: absolute;
+            width: 100%;
+            height: 0.5vmin;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent);
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="door">
+            <div id="panel">
+                <button id="playButton">Play Whisker-Door</button>
+                <div id="status">Ready</div>
+            </div>
+            <div id="led"></div>
+        </div>
+    </div>
+
+    <script>
+        // ANT AGENTS
+        const ants = [];
+        const trails = [];
+        const trailElements = [];
+        const maxAnts = 30;
+        const maxTrails = 200;
+        
+        class Ant {
+            constructor() {
+                this.x = Math.random() * 0.8 + 0.1;
+                this.y = Math.random() * 0.8 + 0.1;
+                this.vx = (Math.random() - 0.5) * 0.01;
+                this.vy = (Math.random() - 0.5) * 0.01;
+                this.path = [];
+                this.pathLength = Math.floor(Math.random() * 20 + 10);
+                this.intersections = 0;
+            }
+            
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                if (this.x < 0.1 || this.x > 0.9) this.vx *= -1;
+                if (this.y < 0.1 || this.y > 0.9) this.vy *= -1;
+                
+                this.path.push({ x: this.x, y: this.y });
+                if (this.path.length > this.pathLength) this.path.shift();
+                
+                // Check intersections with other ant paths
+                ants.forEach(ant => {
+                    if (ant === this) return;
+                    ant.path.forEach(pos => {
+                        const dx = pos.x - this.x;
+                        const dy = pos.y - this.y;
+                        if (Math.sqrt(dx * dx + dy * dy) < 0.03) {
+                            this.intersections++;
+                        }
+                    });
+                });
+            }
+        }
+        
+        function createAnts() {
+            while (ants.length < maxAnts) {
+                ants.push(new Ant());
+            }
+        }
+        
+        function updateAnts() {
+            ants.forEach(ant => ant.update());
+            
+            // Create trail elements
+            trails.push(...ants.map(ant => ({
+                x: ant.x,
+                y: ant.y,
+                weight: ant.intersections + 1,
+                path: [...ant.path]
+            })));
+            
+            if (trails.length > maxTrails) trails.splice(0, trails.length - maxTrails);
+        }
+        
+        function renderTrails() {
+            // Remove old trail elements
+            trailElements.forEach(el => el.remove());
+            trailElements.length = 0;
+            
+            // Create new trail elements
+            trails.forEach(trail => {
+                const el = document.createElement('div');
+                el.className = 'trail';
+                el.style.left = `${trail.x * 100}%`;
+                el.style.top = `${trail.y * 100}%`;
+                el.style.width = `${trail.weight * 0.5}vmin`;
+                el.style.height = `${0.3 * trail.weight}vmin`;
+                el.style.opacity = 0.5 * trail.weight / 5;
+                el.style.backgroundColor = `rgba(255, 255, 255, ${0.3 + 0.7 * (trail.weight / 5)})`;
+                document.getElementById('door').appendChild(el);
+                trailElements.push(el);
+            });
+        }
+        
+        // WEB AUDIO
+        let audioContext;
+        let oscillator;
+        let gainNode;
+        let panner;
+        let analyser;
+        let dataArray;
+        let isPlaying = false;
+        let animationId;
+        let startTime;
+        let doorOpen = false;
+        
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 256;
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+            
+            gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.3;
+            
+            panner = audioContext.createPanner();
+            panner.panningModel = 'HRTF';
+            panner.distanceModel = 'linear';
+            panner.refDistance = 1;
+            panner.maxDistance = 100;
+            panner.rolloffFactor = 1;
+            panner.coneInnerAngle = 360;
+            panner.coneOuterAngle = 0;
+            panner.coneOuterGain = 0;
+            
+            gainNode.connect(analyser);
+            analyser.connect(panner);
+            panner.connect(audioContext.destination);
+        }
+        
+        function createChirp() {
+            if (!isPlaying) return;
+            
+            const now = audioContext.currentTime;
+            const ant = ants[Math.floor(Math.random() * ants.length)];
+            const weight = ant.intersections + 1;
+            
+            // Position the panner based on ant position
+            const x = (ant.x - 0.5) * 2;
+            const y = 0;
+            const z = (ant.y - 0.5) * -2;
+            panner.positionX.value = x;
+            panner.positionY.value = y;
+            panner.positionZ.value = z;
+            
+            // Create oscillator
+            oscillator = audioContext.createOscillator();
+            oscillator.type = 'sine';
+            
+            // Frequency based on weight and time
+            const baseFreq = 1000 + weight * 200 + (now - startTime) * 50;
+            oscillator.frequency.setValueAtTime(baseFreq, now);
+            
+            // Create a volume envelope
+            const gain = audioContext.createGain();
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(0.1 * weight, now + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+            
+            oscillator.connect(gain);
+            gain.connect(gainNode);
+            
+            oscillator.start(now);
+            oscillator.stop(now + 0.5);
+            
+            // Schedule next chirp
+            const nextChirpTime = now + 0.05 + Math.random() * 0.1;
+            if (nextChirpTime - startTime < 8) { // 8 seconds of chirps
+                setTimeout(createChirp, (nextChirpTime - now) * 1000);
+            } else {
+                // After chirps, play a drone
+                setTimeout(createDrone, 300);
+            }
+        }
+        
+        function createDrone() {
+            if (!isPlaying) return;
+            
+            const now = audioContext.currentTime;
+            
+            // Create a rich drone
+            for (let i = 0; i < 5; i++) {
+                const oscillator = audioContext.createOscillator();
+                oscillator.type = 'sine';
+                
+                const freq = 200 + i * 50 + Math.random() * 20;
+                oscillator.frequency.setValueAtTime(freq, now);
+                
+                const gain = audioContext.createGain();
+                gain.gain.setValueAtTime(0.05 + i * 0.02, now);
+                
+                oscillator.connect(gain);
+                gain.connect(gainNode);
+                
+                oscillator.start(now);
+                oscillator.stop(now + 4);
+            }
+            
+            // Open the door
+            document.getElementById('door').style.transform = 'perspective(1200px) rotateY(-120deg)';
+            doorOpen = true;
+            
+            // Visual feedback
+            const led = document.getElementById('led');
+            led.style.opacity = 1;
+            
+            // Fade out trails
+            setTimeout(() => {
+                trails.length = 0;
+                renderTrails();
+                
+                setTimeout(() => {
+                    led.style.opacity = 0;
+                    document.getElementById('status').textContent = 'Complete';
+                    isPlaying = false;
+                }, 2000);
+            }, 2000);
+        }
+        
+        function animate() {
+            updateAnts();
+            renderTrails();
+            
+            if (isPlaying) {
+                analyser.getByteFrequencyData(dataArray);
+                
+                // Visual feedback from audio
+                const led = document.getElementById('led');
+                if (!doorOpen) {
+                    const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+                    led.style.opacity = 0.3 + avg / 255 * 0.7;
+                    led.style.background = `linear-gradient(90deg, transparent, rgba(255, 255, 255, ${0.8 + avg / 255 * 0.2}), transparent)`;
+                }
+            }
+            
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        document.getElementById('playButton').addEventListener('click', () => {
+            if (isPlaying) return;
+            
+            if (!audioContext) {
+                initAudio();
+            }
+            
+            isPlaying = true;
+            doorOpen = false;
+            ants.length = 0;
+            trails.length = 0;
+            trailElements.forEach(el => el.remove());
+            trailElements.length = 0;
+            
+            createAnts();
+            document.getElementById('door').style.transform = 'perspective(1200px) rotateY(0deg)';
+            document.getElementById('led').style.opacity = 0;
+            document.getElementById('status').textContent = 'Playing...';
+            
+            startTime = audioContext.currentTime;
+            createChirp();
+        });
+        
+        // Start animation loop
+        createAnts();
+        animate();
+    </script>
+</body>
+</html>

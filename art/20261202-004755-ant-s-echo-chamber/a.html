@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ant's Echo Chamber</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="grid"></canvas>
+<script>
+(()=>{
+  const canvas=document.getElementById('grid');
+  const ctx=canvas.getContext('2d');
+  let W,H;
+  function resize(){
+    W=canvas.width=innerWidth;
+    H=canvas.height=innerHeight;
+  }
+  window.addEventListener('resize',resize);
+  resize();
+
+  const hexSize=30;
+  const hexHeight=Math.sqrt(3)*hexSize;
+  const cols=Math.ceil(W/(hexSize*1.5))+2;
+  const rows=Math.ceil(H/hexHeight)+2;
+  const hexes=[];
+  for(let r=-1;r<rows;r++){
+    for(let c=-1;c<cols;c++){
+      const x=c*hexSize*1.5;
+      const y=r*hexHeight + (c%2)*(hexHeight/2);
+      hexes.push({x,y});
+    }
+  }
+  // random decision nodes
+  const nodes=[];
+  for(let i=0;i<30;i++){
+    const h=hexes[Math.floor(Math.random()*hexes.length)];
+    nodes.push(h);
+  }
+
+  let ripples=[];
+  let lastPos=null;
+  let lastTime=0;
+  let speed=0;
+
+  canvas.addEventListener('pointermove',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const y=e.clientY-rect.top;
+    const now=performance.now();
+    if(lastPos){
+      const dx=x-lastPos.x, dy=y-lastPos.y;
+      const dt=now-lastTime||1;
+      speed=Math.hypot(dx,dy)/dt;
+    }
+    lastPos={x,y};
+    lastTime=now;
+    ripples.push({x,y,r:0});
+  });
+
+  function drawHex(x,y,scale,alpha){
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const ang=Math.PI/3*i+Math.PI/6;
+      const vx=x+Math.cos(ang)*hexSize*scale;
+      const vy=y+Math.sin(ang)*hexSize*scale;
+      if(i===0) ctx.moveTo(vx,vy); else ctx.lineTo(vx,vy);
+    }
+    ctx.closePath();
+    ctx.strokeStyle=`rgba(80,120,200,${alpha})`;
+    ctx.lineWidth=1;
+    ctx.stroke();
+  }
+
+  function render(t){
+    ctx.clearRect(0,0,W,H);
+    const pulse=(Math.sin(t/2000)+1)/2*0.4+0.2; // subtle heartbeat
+    for(const h of hexes){
+      let a=pulse;
+      for(const r of ripples){
+        const d=Math.hypot(h.x-r.x,h.y-r.y);
+        if(d<r.r+hexSize){
+          a+=0.3*Math.exp(-(d-r.r)/10);
+        }
+      }
+      drawHex(h.x,h.y,1,a);
+    }
+    // draw ripple centers as faint glows
+    ctx.fillStyle='rgba(200,220,255,0.6)';
+    for(const r of ripples){
+      ctx.beginPath();
+      ctx.arc(r.x,r.y,4,0,2*Math.PI);
+      ctx.fill();
+    }
+    // update ripples
+    for(let i=ripples.length-1;i>=0;i--){
+      ripples[i].r+=2;
+      if(ripples[i].r>hexSize*4) ripples.splice(i,1);
+    }
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+
+  // ----- Audio -----
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  const audio=new AudioCtx();
+  const gain=audio.createGain();
+  gain.gain.value=0.02;
+  gain.connect(audio.destination);
+  const hum=audio.createOscillator();
+  hum.frequency.value=30; // low hum
+  hum.connect(gain);
+  hum.start();
+  // modulate volume with movement speed
+  setInterval(()=>{
+    const target=Math.min(speed*5,0.5);
+    gain.gain.linearRampToValueAtTime(target+0.01, audio.currentTime+0.1);
+  },100);
+
+  // ----- Haptic feedback on decision nodes -----
+  canvas.addEventListener('pointerdown',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left, y=e.clientY-rect.top;
+    for(const n of nodes){
+      if(Math.hypot(n.x-x,n.y-y)<hexSize){
+        if(navigator.vibrate) navigator.vibrate(40);
+        break;
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>
