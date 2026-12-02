@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consciousness Ribbon Threshold</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #120a12;
+            font-family: 'Georgia', serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            background: rgba(20, 10, 20, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid rgba(100, 50, 80, 0.3);
+        }
+        .control {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #e0a060;
+            font-size: 12px;
+        }
+        .control input {
+            width: 120px;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(30, 15, 30, 0.9);
+            color: #f0c080;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 11px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            border: 1px solid rgba(120, 60, 90, 0.5);
+        }
+        #graph {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: 100px;
+            background: rgba(30, 15, 30, 0.7);
+            border-radius: 5px;
+            border: 1px solid rgba(120, 60, 90, 0.3);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="ribbonCanvas"></canvas>
+    <div id="controls">
+        <div class="control">
+            <label>Nodes: <span id="nodesValue">20</span></label>
+            <input type="range" id="nodesSlider" min="5" max="50" value="20">
+        </div>
+        <div class="control">
+            <label>Density: <span id="densityValue">0.3</span></label>
+            <input type="range" id="densitySlider" min="0.1" max="1" step="0.05" value="0.3">
+        </div>
+        <div class="control">
+            <label>Noise: <span id="noiseValue">0.2</span></label>
+            <input type="range" id="noiseSlider" min="0" max="1" step="0.05" value="0.2">
+        </div>
+        <div class="control">
+            <label>Threshold: <span id="thresholdValue">4.0</span></label>
+            <input type="range" id="thresholdSlider" min="1" max="10" step="0.1" value="4.0">
+        </div>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+    <canvas id="graph"></canvas>
+    
+    <script>
+        const canvas = document.getElementById('ribbonCanvas');
+        const ctx = canvas.getContext('2d');
+        const graphCanvas = document.getElementById('graph');
+        const graphCtx = graphCanvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        
+        // Audio setup
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const chordBuffer = audioContext.createBuffer(1, 1, 44100);
+        chordBuffer.getChannelData(0)[0] = 0.1; // Silent placeholder
+        let chordSource = null;
+        
+        // Load a simple chord sound (using Web Audio API)
+        function loadChord() {
+            const real = new Float32Array(512);
+            const imag = new Float32Array(512);
+            for (let i = 0; i < 512; i++) {
+                real[i] = Math.random() * 2 - 1;
+                imag[i] = 0;
+            }
+            const wave = audioContext.createPeriodicWave(real, imag);
+            const osc = audioContext.createOscillator();
+            osc.setPeriodicWave(wave);
+            osc.frequency.value = 220;
+            const gain = audioContext.createGain();
+            gain.gain.value = 0.1;
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.start();
+            osc.stop(audioContext.currentTime + 0.5);
+            return audioContext.currentTime + 0.5;
+        }
+        
+        // Simplified Φ calculation (conceptual)
+        function calculatePhi(nodes, density, noise) {
+            return (nodes * density * (1 - noise) * 2) + (Math.random() - 0.5) * 0.5;
+        }
+        
+        // Network graph visualization
+        function drawGraph(nodes, density, noise) {
+            graphCtx.clearRect(0, 0, graphCanvas.width, graphCanvas.height);
+            graphCtx.strokeStyle = 'rgba(200, 120, 150, 0.3)';
+            graphCtx.lineWidth = 1;
+            
+            // Draw nodes
+            const positions = [];
+            for (let i = 0; i < nodes; i++) {
+                const x = 15 + Math.random() * 70;
+                const y = 15 + Math.random() * 70;
+                positions.push({x, y});
+                graphCtx.fillStyle = `rgba(200, 120, 150, ${0.5 + Math.random() * 0.5})`;
+                graphCtx.beginPath();
+                graphCtx.arc(x, y, 2, 0, Math.PI * 2);
+                graphCtx.fill();
+            }
+            
+            // Draw connections
+            if (Math.random() < density) {
+                for (let i = 0; i < positions.length; i++) {
+                    for (let j = i + 1; j < positions.length; j++) {
+                        if (Math.random() < density) {
+                            graphCtx.beginPath();
+                            graphCtx.moveTo(positions[i].x, positions[i].y);
+                            graphCtx.lineTo(positions[j].x, positions[j].y);
+                            graphCtx.stroke();
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Ribbon visualization
+        function drawRibbon(phi, threshold) {
+            const width = canvas.width;
+            const height = canvas.height;
+            const segments = 50;
+            const segmentWidth = width / segments;
+            
+            // Clear with gradient background
+            const gradient = ctx.createLinearGradient(0, 0, 0, height);
+            gradient.addColorStop(0, '#201020');
+            gradient.addColorStop(1, '#120a12');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+            
+            // Ribbon path
+            ctx.beginPath();
+            const baseY = height / 2;
+            const amplitude = height / 3;
+            let glowIntensity = 0;
+            
+            for (let i = 0; i <= segments; i++) {
+                const x = i * segmentWidth;
+                const progress = i / segments;
+                const offset = Math.sin(progress * Math.PI * 2 + Date.now() * 0.001) * amplitude * 0.2;
+                
+                // Thickness based on Φ
+                const thickness = 20 + Math.min(phi, 10) * 5;
+                const y = baseY + Math.sin(x * 0.02 + Date.now() * 0.0005) * amplitude + offset;
+                
+                if (i === 0) {
+                    ctx.moveTo(x, y - thickness / 2);
+                } else {
+                    ctx.lineTo(x, y - thickness / 2);
+                }
+            }
+            
+            // Bottom edge
+            for (let i = segments; i >= 0; i--) {
+                const x = i * segmentWidth;
+                const progress = i / segments;
+                const offset = Math.sin(progress * Math.PI * 2 + Date.now() * 0.001) * amplitude * 0.2;
+                
+                const thickness = 20 + Math.min(phi, 10) * 5;
+                const y = baseY + Math.sin(x * 0.02 + Date.now() * 0.0005) * amplitude + offset;
+                ctx.lineTo(x, y + thickness / 2);
+            }
+            
+            ctx.closePath();
+            
+            // Gradient fill
+            const ribbonGradient = ctx.createLinearGradient(0, baseY - 50, 0, baseY + 50);
+            ribbonGradient.addColorStop(0, `rgba(255, 165, 60, 0.8)`);
+            ribbonGradient.addColorStop(0.5, `rgba(200, 100, 50, ${0.7 + phi * 0.03})`);
+            ribbonGradient.addColorStop(1, `rgba(150, 50, 100, 0.6)`);
+            ctx.fillStyle = ribbonGradient;
+            ctx.fill();
+            
+            // Glow effect when Φ > threshold
+            if (phi > threshold) {
+                glowIntensity = Math.min(1, (phi - threshold) / 3);
+                const glowGradient = ctx.createRadialGradient(
+                    width / 2, baseY, 0,
+                    width / 2, baseY, width * 0.6
+                );
+                glowGradient.addColorStop(0, `rgba(255, 200, 100, ${glowIntensity * 0.3})`);
+                glowGradient.addColorStop(1, 'rgba(255, 100, 50, 0)');
+                ctx.fillStyle = glowGradient;
+                ctx.fillRect(0, 0, width, height);
+                
+                // Play chord when crossing threshold
+                if (glowIntensity > 0.1 && !chordSource) {
+                    loadChord();
+                }
+            } else {
+                chordSource = null;
+            }
+            
+            // Tooltip info
+            return {
+                phi: phi.toFixed(2),
+                nodes: document.getElementById('nodesSlider').value,
+                density: document.getElementById('densitySlider').value,
+                noise: document.getElementById('noiseSlider').value
+            };
+        }
+        
+        // Update all values
+        function update() {
+            const nodes = parseInt(document.getElementById('nodesSlider').value);
+            const density = parseFloat(document.getElementById('densitySlider').value);
+            const noise = parseFloat(document.getElementById('noiseSlider').value);
+            const threshold = parseFloat(document.getElementById('thresholdSlider').value);
+            
+            document.getElementById('nodesValue').textContent = nodes;
+            document.getElementById('densityValue').textContent = density;
+            document.getElementById('noiseValue').textContent = noise;
+            document.getElementById('thresholdValue').textContent = threshold;
+            
+            const phi = calculatePhi(nodes, density, noise);
+            const info = drawRibbon(phi, threshold);
+            drawGraph(nodes, density, noise);
+            
+            // Update tooltip
+            tooltip.innerHTML = `
+                Φ: ${info.phi}<br>
+                Nodes: ${info.nodes}<br>
+                Density: ${info.density}<br>
+                Noise: ${info.noise}
+            `;
+        }
+        
+        // Event listeners
+        document.getElementById('nodesSlider').addEventListener('input', update);
+        document.getElementById('densitySlider').addEventListener('input', update);
+        document.getElementById('noiseSlider').addEventListener('input', update);
+        document.getElementById('thresholdSlider').addEventListener('input', update);
+        
+        // Canvas resize
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            graphCanvas.width = 100;
+            graphCanvas.height = 100;
+            update();
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Tooltip interaction
+        const controls = document.getElementById('controls');
+        controls.addEventListener('mousemove', (e) => {
+            tooltip.style.left = `${e.clientX + 10}px`;
+            tooltip.style.top = `${e.clientY + 10}px`;
+            tooltip.style.opacity = 1;
+        });
+        
+        controls.addEventListener('mouseleave', () => {
+            tooltip.style.opacity = 0;
+        });
+        
+        // Show/hide graph on hover
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (x < 120 && y < 120) {
+                graphCanvas.style.opacity = 1;
+            } else {
+                graphCanvas.style.opacity = 0;
+            }
+        });
+        
+        // Touch support
+        canvas.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            const rect = canvas.getBoundingClientRect();
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+            
+            if (x < 120 && y < 120) {
+                graphCanvas.style.opacity = 1;
+            } else {
+                graphCanvas.style.opacity = 0;
+            }
+            e.preventDefault();
+        });
+        
+        // Initial setup
+        resizeCanvas();
+        update();
+        
+        // Auto-update
+        setInterval(update, 50);
+    </script>
+</body>
+</html>

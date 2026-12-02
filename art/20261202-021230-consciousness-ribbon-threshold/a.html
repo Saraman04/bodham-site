@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Consciousness Ribbon Threshold</title>
+<style>
+body{margin:0;background:#0a0a0a;color:#ddd;font-family:sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+#controls{display:flex;gap:1rem;padding:0.5rem;background:#111;flex-wrap:wrap}
+label{font-size:0.9rem}
+input[type=range]{width:120px}
+#ribbonCanvas{flex:1;width:100%;background:#0a0a0a;cursor:pointer}
+#tooltip{position:absolute;pointer-events:none;background:rgba(30,30,30,0.9);color:#fff;padding:4px 6px;border-radius:4px;font-size:0.8rem;display:none}
+</style>
+</head>
+<body>
+<div id="controls">
+<label>Network size <input type="range" id="size" min="1" max="10" step="1" value="5"></label>
+<label>Connection density <input type="range" id="density" min="1" max="10" step="1" value="5"></label>
+<label>Noise <input type="range" id="noise" min="0" max="5" step="0.1" value="1"></label>
+<label>Threshold Φ <input type="range" id="threshold" min="0" max="200" step="1" value="50"></label>
+</div>
+<canvas id="ribbonCanvas"></canvas>
+<div id="tooltip"></div>
+<script>
+const canvas=document.getElementById('ribbonCanvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=canvas.clientWidth;canvas.height=canvas.clientHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const sizeEl=document.getElementById('size');
+const densityEl=document.getElementById('density');
+const noiseEl=document.getElementById('noise');
+const threshEl=document.getElementById('threshold');
+let prevAbove=false;
+let audioCtx=null;
+let gainNode=null;
+
+function computePhi(size,density,noise){
+    return size*density*(1-Math.exp(-noise*0.5))*10;
+}
+function playChord(){
+    if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();}
+    const now=audioCtx.currentTime;
+    gainNode=audioCtx.createGain();
+    gainNode.gain.setValueAtTime(0,now);
+    gainNode.gain.linearRampToValueAtTime(0.2,now+0.1);
+    gainNode.gain.linearRampToValueAtTime(0,now+2);
+    gainNode.connect(audioCtx.destination);
+    const notes=[261.63,329.63,392.00]; // C,E,G
+    notes.forEach(freq=>{
+        const osc=audioCtx.createOscillator();
+        osc.type='sine';
+        osc.frequency.setValueAtTime(freq,now);
+        osc.connect(gainNode);
+        osc.start(now);
+        osc.stop(now+2);
+    });
+}
+function stopChord(){
+    if(gainNode){gainNode.gain.cancelScheduledValues(audioCtx.currentTime);gainNode.gain.setTargetAtTime(0, audioCtx.currentTime,0.05);}
+}
+function draw(){
+    const w=canvas.width, h=canvas.height;
+    ctx.clearRect(0,0,w,h);
+    const size=+sizeEl.value, density=+densityEl.value, noise=+noiseEl.value, thresh=+threshEl.value;
+    const phi=computePhi(size,density,noise);
+    const t=Date.now()*0.001;
+    const points=[];
+    const segments=200;
+    for(let i=0;i<=segments;i++){
+        const x=i/segments*w;
+        const y=h/2+Math.sin(i/20 + t)*30 + (Math.random()-0.5)*noise*15;
+        points.push({x,y});
+    }
+    let thickness=4;
+    let glow=0;
+    if(phi>thresh){
+        const excess=phi-thresh;
+        thickness+=excess*0.1;
+        glow= Math.min(30, excess*0.5);
+        if(!prevAbove){playChord(); prevAbove=true;}
+    }else{
+        if(prevAbove){stopChord(); prevAbove=false;}
+    }
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.strokeStyle='rgba(255,140,0,0.9)';
+    ctx.lineWidth=thickness;
+    if(glow>0){
+        ctx.shadowColor='rgba(255,200,50,0.8)';
+        ctx.shadowBlur=glow;
+    }else{
+        ctx.shadowBlur=0;
+    }
+    ctx.beginPath();
+    points.forEach((p,i)=>{ i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);});
+    ctx.stroke();
+    canvas._points=points;
+    canvas._phi=phi;
+    requestAnimationFrame(draw);
+}
+draw();
+
+canvas.addEventListener('pointermove',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const pts=canvas._points;
+    if(!pts)return;
+    let nearest=pts[0], minDist=Infinity;
+    for(const p of pts){
+        const d=Math.abs(p.x-x);
+        if(d<minDist){minDist=d; nearest=p;}
+    }
+    const tooltip=document.getElementById('tooltip');
+    tooltip.style.left=(e.clientX+8)+'px';
+    tooltip.style.top=(e.clientY+8)+'px';
+    tooltip.innerHTML=`Φ=${canvas._phi.toFixed(2)}<br>size=${sizeEl.value}, dens=${densityEl.value}, noise=${noiseEl.value}`;
+    tooltip.style.display='block';
+});
+canvas.addEventListener('pointerout',()=>{document.getElementById('tooltip').style.display='none';});
+</script>
+</body>
+</html>
