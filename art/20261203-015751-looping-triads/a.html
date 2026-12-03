@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Looping Triads</title>
+<style>
+body{margin:0;background:#111;color:#fff;font-family:sans-serif;overflow:hidden;}
+#playBtn{position:absolute;top:20px;left:20px;padding:10px 20px;background:#28a;color:#fff;border:none;border-radius:5px;font-size:1rem;cursor:pointer;z-index:10;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<button id="playBtn">Play</button>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+let audioCtx;
+let startTime=0;
+let noteInterval=0.5; // seconds between arpeggio notes
+let lastNote=0;
+let clickInterval=2.0; // seconds between wheel clicks (approx timetable)
+let lastClick=0;
+
+let triangles=[];
+const triCount=20;
+const baseSize=30;
+const speed=80; // pixels per second
+for(let i=0;i<triCount;i++){
+  triangles.push({x:-i*80, phase:i*0.2});
+}
+function draw(time){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const t=(time/1000);
+  triangles.forEach(tri=>{
+    tri.x+=speed*(1/60);
+    if(tri.x>canvas.width+baseSize) tri.x=-baseSize;
+    const size=baseSize*(1+0.3*Math.sin(2*Math.PI*0.5*t+tri.phase));
+    drawTriangle(tri.x,canvas.height/2,size);
+  });
+  requestAnimationFrame(draw);
+}
+function drawTriangle(x,y,size){
+  const h=size*Math.sqrt(3)/2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - h/2);
+  ctx.lineTo(x - size/2, y + h/2);
+  ctx.lineTo(x + size/2, y + h/2);
+  ctx.closePath();
+  ctx.fillStyle="#fff";
+  ctx.fill();
+}
+requestAnimationFrame(draw);
+
+document.getElementById('playBtn').onclick=()=>{if(!audioCtx){initAudio();}};
+
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  startTime=audioCtx.currentTime;
+  schedule();
+}
+function schedule(){
+  const now=audioCtx.currentTime;
+  while(lastNote < now - startTime + 2){
+    const t=startTime+lastNote;
+    playNote(t);
+    lastNote+=noteInterval;
+  }
+  while(lastClick < now - startTime + 2){
+    const tc=startTime+lastClick;
+    playClick(tc);
+    lastClick+=clickInterval;
+  }
+  setTimeout(schedule,100);
+}
+function playNote(time){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  const notes=[261.63,329.63,392.00]; // C4, E4, G4
+  const idx=Math.floor(((time-startTime)/noteInterval))%notes.length;
+  const freq=notes[idx];
+  osc.frequency.setValueAtTime(freq,time);
+  const filter=audioCtx.createBiquadFilter();
+  filter.type='lowpass';
+  const swell=400+300*Math.abs(Math.sin(2*Math.PI*0.5*(time-startTime)));
+  filter.frequency.setValueAtTime(swell,time);
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.gain.setValueAtTime(0,time);
+  gain.gain.linearRampToValueAtTime(0.2,time+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001,time+0.4);
+  gain.connect(audioCtx.destination);
+  osc.start(time);
+  osc.stop(time+0.5);
+}
+function playClick(time){
+  const clickDuration=0.03;
+  const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*clickDuration,audioCtx.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<data.length;i++){
+    data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,2);
+  }
+  const source=audioCtx.createBufferSource();
+  source.buffer=buffer;
+  const gain=audioCtx.createGain();
+  gain.gain.setValueAtTime(0.2,time);
+  gain.gain.exponentialRampToValueAtTime(0.001,time+0.1);
+  source.connect(gain).connect(audioCtx.destination);
+  source.start(time);
+}
+</script>
+</body>
+</html>

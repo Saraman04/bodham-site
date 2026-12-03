@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ribbon-Route Focus</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #f5f7fa, #e4e8f0);
+            font-family: 'Helvetica Neue', sans-serif;
+            user-select: none;
+        }
+        
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #333;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        .stop-marker {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: rgba(255, 255, 255, 0.9);
+            border: 2px solid #333;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        
+        .stop-marker:hover {
+            transform: translate(-50%, -50%) scale(1.3);
+            background: white;
+        }
+        
+        .stop-label {
+            position: absolute;
+            color: #333;
+            font-size: 12px;
+            transform: translate(-50%, -30px);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info"></div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas size
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        // M116 route coordinates (simplified for this visualization)
+        const route = [
+            { x: 50, y: 300, name: "Start", focus: 0.3 },
+            { x: 150, y: 280, name: "Stop 1", focus: 0.5 },
+            { x: 300, y: 320, name: "Stop 2", focus: 0.8 },
+            { x: 450, y: 300, name: "Stop 3", focus: 0.6 },
+            { x: 600, y: 280, name: "Stop 4", focus: 0.9 },
+            { x: 750, y: 320, name: "Stop 5", focus: 0.4 },
+            { x: 900, y: 300, name: "Stop 6", focus: 0.7 },
+            { x: 1050, y: 280, name: "Stop 7", focus: 0.5 },
+            { x: 1200, y: 320, name: "End", focus: 0.2 }
+        ];
+        
+        // Smooth the route for the ribbon
+        const smoothedRoute = [];
+        for (let i = 0; i < route.length - 1; i++) {
+            const p1 = route[i];
+            const p2 = route[i + 1];
+            const steps = 20;
+            for (let j = 0; j <= steps; j++) {
+                const t = j / steps;
+                smoothedRoute.push({
+                    x: p1.x + (p2.x - p1.x) * t,
+                    y: p1.y + (p2.y - p1.y) * t,
+                    focus: p1.focus + (p2.focus - p1.focus) * t
+                });
+            }
+        }
+        
+        // Add stop markers to DOM
+        route.forEach((stop, i) => {
+            if (i === 0 || i === route.length - 1) return; // Skip start/end labels
+            
+            const marker = document.createElement('div');
+            marker.className = 'stop-marker';
+            marker.style.left = `${stop.x}px`;
+            marker.style.top = `${stop.y}px`;
+            marker.dataset.index = i;
+            marker.dataset.focus = stop.focus;
+            
+            const label = document.createElement('div');
+            label.className = 'stop-label';
+            label.textContent = stop.name;
+            
+            marker.appendChild(label);
+            document.body.appendChild(marker);
+            
+            marker.addEventListener('click', () => {
+                const focusValue = parseFloat(marker.dataset.focus);
+                info.textContent = `${stop.name}: Focus ${Math.round(focusValue * 100)}%`;
+                info.style.display = 'block';
+                
+                // Haptic feedback (if supported)
+                if (navigator.vibrate) {
+                    const intensity = Math.round(focusValue * 200);
+                    navigator.vibrate(intensity);
+                }
+                
+                // Play tone
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.type = 'sine';
+                oscillator.frequency.value = 200 + focusValue * 300;
+                gainNode.gain.value = 0.1;
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.2);
+            });
+        });
+        
+        // Ambient audio
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const ambientGain = audioContext.createGain();
+        ambientGain.gain.value = 0.05;
+        ambientGain.connect(audioContext.destination);
+        
+        const ambientOscillator = audioContext.createOscillator();
+        ambientOscillator.type = 'sine';
+        ambientOscillator.frequency.value = 80;
+        ambientOscillator.connect(ambientGain);
+        ambientOscillator.start();
+        
+        const noiseNode = audioContext.createBufferSource();
+        const bufferSize = audioContext.sampleRate * 2;
+        const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+        const data = buffer.getChannelData(0);
+        
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        
+        noiseNode.buffer = buffer;
+        noiseNode.loop = true;
+        
+        const noiseGain = audioContext.createGain();
+        noiseGain.gain.value = 0.01;
+        noiseNode.connect(noiseGain);
+        noiseGain.connect(ambientGain);
+        noiseNode.start();
+        
+        // Animation variables
+        let time = 0;
+        let lastFocusUpdate = 0;
+        let currentColorPhase = 0;
+        
+        // Main animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            time += 0.01;
+            
+            // Slowly update focus values
+            if (time - lastFocusUpdate > 0.1) {
+                lastFocusUpdate = time;
+                route.forEach(stop => {
+                    stop.focus = 0.2 + 0.7 * Math.sin(time * 0.3 + stop.x * 0.001);
+                });
+                
+                // Update smoothed route
+                for (let i = 0; i < smoothedRoute.length; i++) {
+                    const p1 = route[Math.floor(i / 20)];
+                    const p2 = route[Math.floor(i / 20) + 1];
+                    const t = (i % 20) / 20;
+                    smoothedRoute[i].focus = p1.focus + (p2.focus - p1.focus) * t;
+                }
+            }
+            
+            // Update ambient audio based on average focus
+            const avgFocus = route.reduce((sum, stop) => sum + stop.focus, 0) / route.length;
+            ambientGain.gain.value = 0.05 + avgFocus * 0.05;
+            ambientOscillator.frequency.value = 80 + avgFocus * 40;
+            
+            // Draw ribbon
+            ctx.lineWidth = 40;
+            
+            for (let i = 0; i < smoothedRoute.length - 1; i++) {
+                const p1 = smoothedRoute[i];
+                const p2 = smoothedRoute[i + 1];
+                
+                // Calculate color based on focus (cool blue to warm red)
+                const focus = (p1.focus + p2.focus) / 2;
+                const hue = 240 - focus * 180;
+                const saturation = 80 + focus * 20;
+                const lightness = 50 + focus * 10;
+                
+                ctx.strokeStyle = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+        
+        // Start animation
+        animate();
+        
+        // Hide info when clicking elsewhere
+        document.addEventListener('click', (e) => {
+            if (!e.target.classList.contains('stop-marker')) {
+                info.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
