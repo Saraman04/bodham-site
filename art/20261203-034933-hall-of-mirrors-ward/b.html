@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resonant Hive</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', monospace;
+        }
+        canvas {
+            border: 1px solid #333;
+            background-color: #fff;
+        }
+        .info {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="hiveCanvas"></canvas>
+    <div class="info">Move your mouse or touch the screen</div>
+
+    <script>
+        const canvas = document.getElementById('hiveCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth * 0.8;
+            canvas.height = window.innerHeight * 0.8;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Hexagon parameters
+        const hexagonRadius = 20;
+        const hexagonHeight = Math.sqrt(3) * hexagonRadius;
+        const hexagonWidth = 2 * hexagonRadius;
+        
+        // Create hive grid
+        const hexagons = [];
+        const rows = Math.ceil(canvas.height / hexagonHeight) + 1;
+        const cols = Math.ceil(canvas.width / (hexagonWidth * 0.75)) + 1;
+        
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                const x = col * hexagonWidth * 0.75;
+                const y = row * hexagonHeight + (col % 2) * hexagonHeight / 2;
+                
+                if (x < canvas.width + hexagonWidth && y < canvas.height + hexagonHeight) {
+                    hexagons.push({
+                        x: x,
+                        y: y,
+                        originalX: x,
+                        originalY: y,
+                        active: false,
+                        activationTime: 0,
+                        neighbors: []
+                    });
+                }
+            }
+        }
+        
+        // Find neighbors for each hexagon
+        hexagons.forEach((hex, index) => {
+            hex.neighbors = hexagons.filter(other => {
+                const dx = hex.x - other.x;
+                const dy = hex.y - other.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                return distance < hexagonWidth * 1.1 && distance > 0;
+            }).map(h => hexagons.indexOf(h));
+        });
+        
+        // Mouse/touch interaction
+        let mouseX = 0;
+        let mouseY = 0;
+        
+        function updateMousePosition(e) {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        }
+        
+        canvas.addEventListener('mousemove', updateMousePosition);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            updateMousePosition(e.touches[0]);
+        });
+        
+        // Animation variables
+        const activationDuration = 1000; // ms
+        let lastTime = 0;
+        
+        // Draw hexagon
+        function drawHexagon(x, y, radius, active, progress) {
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI / 3) * i - Math.PI / 6;
+                const px = x + radius * Math.cos(angle);
+                const py = y + radius * Math.sin(angle);
+                if (i === 0) {
+                    ctx.moveTo(px, py);
+                } else {
+                    ctx.lineTo(px, py);
+                }
+            }
+            ctx.closePath();
+            
+            // Fill color based on activation
+            if (active) {
+                const intensity = Math.min(1, progress * 2);
+                ctx.fillStyle = `hsl(40, 100%, ${70 - intensity * 30}%)`;
+                ctx.strokeStyle = `hsl(20, 100%, ${50 - intensity * 20}%)`;
+            } else {
+                ctx.fillStyle = '#f8f8f8';
+                ctx.strokeStyle = '#ccc';
+            }
+            
+            ctx.fill();
+            ctx.stroke();
+            
+            // Add subtle pulse effect for active hexagons
+            if (active && progress < 0.5) {
+                ctx.beginPath();
+                const pulseRadius = radius * (1 + progress * 0.3);
+                for (let i = 0; i < 6; i++) {
+                    const angle = (Math.PI / 3) * i - Math.PI / 6;
+                    const px = x + pulseRadius * Math.cos(angle);
+                    const py = y + pulseRadius * Math.sin(angle);
+                    if (i === 0) {
+                        ctx.moveTo(px, py);
+                    } else {
+                        ctx.lineTo(px, py);
+                    }
+                }
+                ctx.strokeStyle = `rgba(200, 150, 50, ${0.3 - progress * 0.6})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.lineWidth = 1;
+            }
+        }
+        
+        // Animation loop
+        function animate(currentTime) {
+            if (!lastTime) lastTime = currentTime;
+            const deltaTime = currentTime - lastTime;
+            lastTime = currentTime;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Check which hexagons are near mouse
+            const activatedHexes = [];
+            hexagons.forEach(hex => {
+                const dx = hex.x - mouseX;
+                const dy = hex.y - mouseY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < hexagonWidth * 2) {
+                    hex.active = true;
+                    hex.activationTime = currentTime;
+                    activatedHexes.push(hex);
+                } else {
+                    hex.active = false;
+                }
+            });
+            
+            // Spread activation to neighbors with delay
+            activatedHexes.forEach(hex => {
+                hex.neighbors.forEach(neighborIndex => {
+                    const neighbor = hexagons[neighborIndex];
+                    if (!neighbor.active && currentTime - hex.activationTime > 50) {
+                        neighbor.active = true;
+                        neighbor.activationTime = currentTime;
+                    }
+                });
+            });
+            
+            // Draw all hexagons
+            hexagons.forEach(hex => {
+                if (hex.active) {
+                    const progress = (currentTime - hex.activationTime) / activationDuration;
+                    drawHexagon(hex.x, hex.y, hexagonRadius, true, progress);
+                } else {
+                    drawHexagon(hex.x, hex.y, hexagonRadius, false, 0);
+                }
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start animation
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>

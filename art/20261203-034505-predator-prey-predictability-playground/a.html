@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Predator‑Prey Predictability Playground</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a2e30;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const antCount=60;
+const ants=[];
+for(let i=0;i<antCount;i++){
+  const angle=Math.random()*Math.PI*2;
+  ants.push({
+    x:Math.random()*canvas.width,
+    y:Math.random()*canvas.height,
+    vx:Math.cos(angle)*0.8,
+    vy:Math.sin(angle)*0.8,
+    trail:[],
+  });
+}
+const mite={x:canvas.width/2,y:canvas.height/2,vx:0,vy:0, radius:6};
+
+let predictability=0.5;
+const AudioCtx=window.AudioContext||window.webkitAudioContext;
+const audioCtx=new AudioCtx();
+function playTone(freq){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.value=freq;
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2,audioCtx.currentTime+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.4);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.5);
+}
+
+let pointer={x:null,y:null,active:false};
+function onPointer(e){
+  const rect=canvas.getBoundingClientRect();
+  const x=('touches' in e)? e.touches[0].clientX - rect.left : e.clientX - rect.left;
+  const y=('touches' in e)? e.touches[0].clientY - rect.top : e.clientY - rect.top;
+  pointer.x=x; pointer.y=y; pointer.active=true;
+}
+function endPointer(){pointer.active=false;}
+canvas.addEventListener('pointerdown',onPointer);
+canvas.addEventListener('pointermove',onPointer);
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointerleave',endPointer);
+canvas.addEventListener('touchstart',onPointer);
+canvas.addEventListener('touchmove',onPointer);
+canvas.addEventListener('touchend',endPointer);
+
+function update(){
+  for(const ant of ants){
+    const dx=ant.x - canvas.width/2;
+    const dy=ant.y - canvas.height/2;
+    const angle=Math.atan2(dy,dx)+Math.PI/2;
+    ant.vx+=Math.cos(angle)*0.02;
+    ant.vy+=Math.sin(angle)*0.02;
+    if(pointer.active){
+      const px=pointer.x, py=pointer.y;
+      const dirX=px-ant.x, dirY=py-ant.y;
+      const d=Math.hypot(dirX,dirY);
+      if(d>0){
+        ant.vx+= (dirX/d)*0.3;
+        ant.vy+= (dirY/d)*0.3;
+      }
+    }
+    const speed=Math.hypot(ant.vx,ant.vy);
+    const max=1.5;
+    if(speed>max){
+      ant.vx*=max/speed;
+      ant.vy*=max/speed;
+    }
+    ant.x+=ant.vx;
+    ant.y+=ant.vy;
+    if(ant.x<0) ant.x+=canvas.width;
+    if(ant.x>canvas.width) ant.x-=canvas.width;
+    if(ant.y<0) ant.y+=canvas.height;
+    if(ant.y>canvas.height) ant.y-=canvas.height;
+    ant.trail.push({x:ant.x,y:ant.y});
+    if(ant.trail.length>20) ant.trail.shift();
+  }
+  let nearest=null, minDist=Infinity;
+  for(const ant of ants){
+    const d=Math.hypot(ant.x-mite.x, ant.y-mite.y);
+    if(d<minDist){minDist=d; nearest=ant;}
+  }
+  if(nearest){
+    const dirX=nearest.x-mite.x, dirY=nearest.y-mite.y;
+    const d=Math.hypot(dirX,dirY);
+    mite.vx = (dirX/d)*1.2;
+    mite.vy = (dirY/d)*1.2;
+  }
+  mite.x+=mite.vx;
+  mite.y+=mite.vy;
+  if(mite.x<0) mite.x+=canvas.width;
+  if(mite.x>canvas.width) mite.x-=canvas.width;
+  if(mite.y<0) mite.y+=canvas.height;
+  if(mite.y>canvas.height) mite.y-=canvas.height;
+  const dists=ants.map(a=>Math.hypot(a.x-mite.x,a.y-mite.y));
+  const avg=dists.reduce((a,b)=>a+b,0)/dists.length;
+  const variance=dists.reduce((a,b)=>a+(b-avg)*(b-avg),0)/dists.length;
+  predictability = 1- Math.min(variance/2000,1);
+  if(predictability>0.8 && Math.random()<0.02){
+    const freq=200+predictability*800;
+    playTone(freq);
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='rgba(10,46,48,0.6)';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  const grd=ctx.createRadialGradient(mite.x,mite.y,0,mite.x,mite.y,150+predictability*200);
+  const hue=180+predictability*80;
+  grd.addColorStop(0,`hsla(${hue},70%,60%,${0.2+predictability*0.3})`);
+  grd.addColorStop(1,`hsla(${hue},70%,30%,0)`);
+  ctx.fillStyle=grd;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(const ant of ants){
+    ctx.beginPath();
+    for(let i=0;i<ant.trail.length;i++){'
+      const p=ant.trail[i];
+      ctx.lineTo(p.x,p.y);
+    }
+    ctx.strokeStyle='rgba(255,255,255,0.3)';
+    ctx.lineWidth=1;
+    ctx.stroke();
+  }
+  for(const ant of ants){
+    ctx.beginPath();
+    ctx.arc(ant.x,ant.y,2,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.9)';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(mite.x,mite.y,mite.radius,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,165,0,0.9)';
+  ctx.fill();
+}
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
