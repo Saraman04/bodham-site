@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Invisible Privacy Field</title>
+<style>
+body{margin:0;display:flex;justify-content:center;align-items:center;height:100vh;background:#f0f8ff;}
+#field{background:#fff;border:1px solid #ddd;border-radius:4px;touch-action:none;}
+</style>
+</head>
+<body>
+<canvas id="field" width="200" height="200"></canvas>
+<script>
+const canvas=document.getElementById('field');
+const ctx=canvas.getContext('2d');
+const w=canvas.width, h=canvas.height;
+let mouse={x:w/2, y:h/2};
+let near=false;
+let pulse=0;
+const linesBase=12;
+const linesNear=24;
+const amplitudeBase=8;
+let avatar={x:w/2, y:h/2};
+let dragging=false;
+let dragOffset={x:0,y:0};
+// Audio setup
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function chime(){
+  const osc=audioCtx.createOscillator();
+  const env=audioCtx.createGain();
+  osc.frequency.value=800;
+  env.gain.setValueAtTime(0, audioCtx.currentTime);
+  env.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime+0.01);
+  env.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.15);
+  osc.connect(env).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.2);
+}
+function hum(level){
+  if(!window.humOsc){
+    window.humOsc=audioCtx.createOscillator();
+    window.humGain=audioCtx.createGain();
+    window.humOsc.frequency.value=120;
+    window.humGain.gain.value=0;
+    window.humOsc.connect(window.humGain).connect(audioCtx.destination);
+    window.humOsc.start();
+  }
+  window.humGain.gain.setTargetAtTime(level*0.02, audioCtx.currentTime, 0.1);
+}
+// Simulated data spikes
+function scheduleSpike(){
+  const interval=500+Math.random()*1500;
+  setTimeout(()=>{pulse=1; chime(); hum(1); scheduleSpike();},interval);
+}
+scheduleSpike();
+canvas.addEventListener('pointermove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  mouse.x=e.clientX-rect.left;
+  mouse.y=e.clientY-rect.top;
+});
+canvas.addEventListener('pointerdown',e=>{
+  dragging=true;
+  const rect=canvas.getBoundingClientRect();
+  dragOffset.x=mouse.x-avatar.x;
+  dragOffset.y=mouse.y-avatar.y;
+});
+canvas.addEventListener('pointerup',()=>{dragging=false;});
+canvas.addEventListener('pointerleave',()=>{dragging=false;});
+function draw(){
+  ctx.clearRect(0,0,w,h);
+  const cx=w/2, cy=h/2;
+  const dx=mouse.x-cx, dy=mouse.y-cy;
+  const dist=Math.hypot(dx,dy);
+  near=dist<60;
+  const lineCount=near?linesNear:linesBase;
+  const amp=near?amplitudeBase*0.5:amplitudeBase;
+  const currentAmp=amp*(1+0.5*pulse);
+  const color=near?'rgba(70,130,200,0.8)':'rgba(70,130,200,0.4)';
+  ctx.strokeStyle=color;
+  ctx.lineWidth=1.5;
+  for(let i=0;i<lineCount;i++){
+    const angle=(i/lineCount)*Math.PI*2;
+    ctx.beginPath();
+    for(let t=0;t<=1;t+=0.02){
+      const r=t*90;
+      const offset=Math.sin(t*12+angle*4)*currentAmp;
+      const x=cx+Math.cos(angle)*(r+offset);
+      const y=cy+Math.sin(angle)*(r+offset);
+      if(t===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  // avatar
+  ctx.beginPath();
+  ctx.arc(avatar.x,avatar.y,6,0,Math.PI*2);
+  ctx.fillStyle='rgba(30,30,30,0.9)';
+  ctx.fill();
+  // drag resistance
+  if(dragging){
+    const targetX=mouse.x-dragOffset.x;
+    const targetY=mouse.y-dragOffset.y;
+    avatar.x+= (targetX-avatar.x)*0.15;
+    avatar.y+= (targetY-avatar.y)*0.15;
+  }else{
+    avatar.x+= (cx-avatar.x)*0.02;
+    avatar.y+= (cy-avatar.y)*0.02;
+  }
+  pulse*=0.94;
+  hum(pulse);
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

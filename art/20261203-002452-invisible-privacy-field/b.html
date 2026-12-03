@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invisible Privacy Field</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f8f9fa;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        #widget {
+            width: 200px;
+            height: 200px;
+            position: relative;
+            cursor: pointer;
+        }
+        #avatar {
+            width: 40px;
+            height: 40px;
+            background-color: #4a90e2;
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2;
+        }
+        #ribbon-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .ribbon {
+            position: absolute;
+            stroke: #a7c7e7;
+            stroke-width: 1;
+            fill: none;
+            opacity: 0.7;
+            transition: all 0.3s ease;
+        }
+        #info {
+            position: absolute;
+            bottom: -30px;
+            width: 100%;
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div id="widget">
+        <div id="avatar"></div>
+        <svg id="ribbon-container" viewBox="0 0 200 200"></svg>
+        <div id="info">Move cursor near to feel resistance</div>
+    </div>
+    
+    <script>
+        const widget = document.getElementById('widget');
+        const ribbonContainer = document.getElementById('ribbon-container');
+        const avatar = document.getElementById('avatar');
+        const ribbons = [];
+        const numRibbons = 12;
+        const baseRadius = 30;
+        const maxRadius = 70;
+        const minRadius = 15;
+        
+        // Create ribbons
+        for (let i = 0; i < numRibbons; i++) {
+            const angle = (i / numRibbons) * Math.PI * 2;
+            const ribbon = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            ribbon.classList.add('ribbon');
+            
+            // Create a wavy ribbon path
+            let path = `M ${100 + Math.cos(angle) * baseRadius} ${100 + Math.sin(angle) * baseRadius}`;
+            for (let j = 1; j <= 5; j++) {
+                const segmentAngle = angle + (j / 5) * 0.3;
+                const segmentRadius = baseRadius + Math.sin(j * 2) * 5;
+                path += ` Q ${100 + Math.cos(segmentAngle) * segmentRadius} ${100 + Math.sin(segmentAngle) * segmentRadius}`;
+            }
+            ribbon.setAttribute('d', path);
+            ribbonContainer.appendChild(ribbon);
+            ribbons.push({
+                element: ribbon,
+                angle: angle,
+                radius: baseRadius,
+                targetRadius: baseRadius
+            });
+        }
+        
+        // Audio context for subtle sounds
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let humOscillator = null;
+        let chimeOscillator = null;
+        
+        // Create hum sound
+        function startHum() {
+            if (humOscillator) humOscillator.stop();
+            humOscillator = audioContext.createOscillator();
+            humOscillator.type = 'sine';
+            humOscillator.frequency.value = 80;
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.05;
+            humOscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            humOscillator.start();
+        }
+        
+        function stopHum() {
+            if (humOscillator) {
+                humOscillator.stop();
+                humOscillator = null;
+            }
+        }
+        
+        // Create chime sound
+        function playChime() {
+            if (chimeOscillator) chimeOscillator.stop();
+            chimeOscillator = audioContext.createOscillator();
+            chimeOscillator.type = 'sine';
+            const now = audioContext.currentTime;
+            chimeOscillator.frequency.setValueAtTime(600, now);
+            chimeOscillator.frequency.exponentialRampToValueAtTime(500, now + 0.3);
+            
+            const gainNode = audioContext.createGain();
+            gainNode.gain.setValueAtTime(0.1, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            
+            chimeOscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            chimeOscillator.start();
+            chimeOscillator.stop(now + 0.3);
+        }
+        
+        // Simulate data pulses
+        let dataPulse = 0;
+        setInterval(() => {
+            dataPulse = (dataPulse + 0.1) % (Math.PI * 2);
+            const pulseScale = 1 + Math.sin(dataPulse) * 0.1;
+            
+            ribbons.forEach(ribbon => {
+                ribbon.targetRadius = baseRadius * pulseScale;
+                if (ribbon.radius > minRadius + 5) {
+                    startHum();
+                } else {
+                    stopHum();
+                }
+            });
+        }, 100);
+        
+        // Track cursor position and adjust privacy field
+        let cursorDistance = 1000;
+        let isNear = false;
+        
+        widget.addEventListener('mousemove', (e) => {
+            const rect = widget.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const dx = e.clientX - centerX;
+            const dy = e.clientY - centerY;
+            cursorDistance = Math.sqrt(dx * dx + dy * dy);
+            
+            const wasNear = isNear;
+            isNear = cursorDistance < 100;
+            
+            if (isNear && !wasNear) {
+                playChime();
+            }
+        });
+        
+        // Touch support for mobile
+        widget.addEventListener('touchmove', (e) => {
+            const rect = widget.getBoundingClientRect();
+            const touch = e.touches[0];
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const dx = touch.clientX - centerX;
+            const dy = touch.clientY - centerY;
+            cursorDistance = Math.sqrt(dx * dx + dy * dy);
+            
+            const wasNear = isNear;
+            isNear = cursorDistance < 100;
+            
+            if (isNear && !wasNear) {
+                playChime();
+            }
+        });
+        
+        // Animate ribbons
+        function animate() {
+            const pressureFactor = isNear ? 0.3 : 1;
+            const targetRadius = isNear ? minRadius : Math.max(minRadius, ribbons[0].targetRadius);
+            
+            ribbons.forEach((ribbon, i) => {
+                ribbon.radius += (targetRadius * pressureFactor - ribbon.radius) * 0.1;
+                
+                const angle = ribbon.angle;
+                let path = `M ${100 + Math.cos(angle) * ribbon.radius} ${100 + Math.sin(angle) * ribbon.radius}`;
+                
+                for (let j = 1; j <= 5; j++) {
+                    const segmentAngle = angle + (j / 5) * 0.3;
+                    const segmentRadius = ribbon.radius + Math.sin(j * 2 + Date.now() * 0.001) * 3;
+                    path += ` Q ${100 + Math.cos(segmentAngle) * segmentRadius} ${100 + Math.sin(segmentAngle) * segmentRadius}`;
+                }
+                
+                ribbon.element.setAttribute('d', path);
+                ribbon.element.style.strokeWidth = 1 + (1 - ribbon.radius / maxRadius) * 2;
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+    </script>
+</body>
+</html>
