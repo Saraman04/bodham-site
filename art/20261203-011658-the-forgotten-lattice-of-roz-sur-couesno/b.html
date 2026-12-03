@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Forgotten Lattice of Roz-sur-Couesnon</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f0e8;
+            font-family: 'Georgia', serif;
+            color: #3a3a3a;
+        }
+        #map-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        #map {
+            width: 100%;
+            height: 100%;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1500">
+                <defs>
+                    <filter id="noise" x="0" y="0" width="100%" height="100%">
+                        <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" result="noise"/>
+                        <feColorMatrix type="matrix" values="1 0 0 0 0, 0 1 0 0 0, 0 0 1 0 0, 0 0 0 0.05 0" result="noiseAlpha"/>
+                        <feComposite in="SourceGraphic" in2="noiseAlpha" operator="over"/>
+                    </filter>
+                    <linearGradient id="land" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#e8e0d0"/>
+                        <stop offset="100%" stop-color="#d8d0c0"/>
+                    </linearGradient>
+                    <radialGradient id="village-glow" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+                        <stop offset="0%" stop-color="#f8e8c8" stop-opacity="0.8"/>
+                        <stop offset="100%" stop-color="#d4a574" stop-opacity="0"/>
+                    </radialGradient>
+                    <pattern id="terrain" patternUnits="userSpaceOnUse" width="200" height="200">
+                        <path d="M0,100 Q50,50 100,100 T200,100" stroke="#c8b8a0" stroke-width="1" fill="none" opacity="0.3"/>
+                        <path d="M0,150 Q50,100 100,150 T200,150" stroke="#b8a890" stroke-width="1" fill="none" opacity="0.2"/>
+                    </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill="url(%23land)" filter="url(%23noise)"/>
+                <rect width="100%" height="100%" fill="url(%23terrain)" opacity="0.4"/>
+                <circle cx="300" cy="400" r="30" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <circle cx="800" cy="300" r="25" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <circle cx="1200" cy="600" r="20" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <circle cx="500" cy="800" r="22" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <circle cx="1500" cy="900" r="28" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <circle cx="1000" cy="1200" r="18" fill="url(%23village-glow)" stroke="#8a7a6a" stroke-width="1"/>
+                <path d="M300,400 L800,300" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M800,300 L1200,600" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M1200,600 L1500,900" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M500,800 L1000,1200" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M300,400 L500,800" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M800,300 L500,800" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M1200,600 L1000,1200" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+                <path d="M1500,900 L1000,1200" stroke="#d4a574" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6" class="road"/>
+            </svg>');
+        }
+        .village {
+            cursor: pointer;
+            transition: opacity 0.5s ease, transform 0.3s ease;
+        }
+        .village:hover {
+            transform: scale(1.2);
+        }
+        .road {
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: drawRoad 2s ease forwards;
+        }
+        @keyframes drawRoad {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+        #counter {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 14px;
+            background-color: rgba(245, 240, 232, 0.7);
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #d4a574;
+        }
+        #prompt {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 200px;
+            font-size: 13px;
+            line-height: 1.4;
+            background-color: rgba(245, 240, 232, 0.7);
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #d4a574;
+            display: none;
+        }
+        @media (max-width: 768px) {
+            #prompt {
+                width: 150px;
+                font-size: 12px;
+            }
+        }
+    </style>
+    <audio id="wind-chime" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+    <audio id="forget-sound" src="data:audio/wav;base64,UklGRkJvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ..." preload="auto"></audio>
+</head>
+<body>
+    <div id="map-container">
+        <svg id="map" viewBox="0 0 2000 1500"></svg>
+        <div id="counter">Connections lost: 0%</div>
+        <div id="prompt">
+            What does it mean to erase a path?
+            Every road removed is a story untold,
+            a memory unshared. Is forgetting always loss,
+            or can it be a form of care?
+        </div>
+    </div>
+
+    <script>
+        const villages = [
+            { cx: 300, cy: 400, r: 30, id: 'v1', connections: ['v2', 'v4'] },
+            { cx: 800, cy: 300, r: 25, id: 'v2', connections: ['v1', 'v3', 'v4'] },
+            { cx: 1200, cy: 600, r: 20, id: 'v3', connections: ['v2', 'v5', 'v6'] },
+            { cx: 500, cy: 800, r: 22, id: 'v4', connections: ['v1', 'v2', 'v6'] },
+            { cx: 1500, cy: 900, r: 28, id: 'v5', connections: ['v3', 'v6'] },
+            { cx: 1000, cy: 1200, r: 18, id: 'v6', connections: ['v3', 'v4', 'v5'] }
+        ];
+        const roads = [
+            { from: 'v1', to: 'v2' },
+            { from: 'v2', to: 'v3' },
+            { from: 'v3', to: 'v5' },
+            { from: 'v5', to: 'v6' },
+            { from: 'v4', to: 'v6' },
+            { from: 'v1', to: 'v4' },
+            { from: 'v2', to: 'v4' },
+            { from: 'v3', to: 'v6' },
+            { from: 'v4', to: 'v5' }
+        ];
+        
+        const svg = document.getElementById('map');
+        const counter = document.getElementById('counter');
+        const prompt = document.getElementById('prompt');
+        const windChime = document.getElementById('wind-chime');
+        const forgetSound = document.getElementById('forget-sound');
+        
+        let totalConnections = roads.length;
+        let lostConnections = 0;
+        
+        // Draw villages
+        villages.forEach(v => {
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('cx', v.cx);
+            circle.setAttribute('cy', v.cy);
+            circle.setAttribute('r', v.r);
+            circle.setAttribute('fill', 'url(#village-glow)');
+            circle.setAttribute('stroke', '#8a7a6a');
+            circle.setAttribute('stroke-width', '1');
+            circle.setAttribute('class', 'village');
+            circle.setAttribute('id', v.id);
+            circle.setAttribute('data-connections', v.connections.join(','));
+            svg.appendChild(circle);
+            
+            circle.addEventListener('mouseenter', () => {
+                windChime.currentTime = 0;
+                windChime.volume = 0.3;
+                windChime.play().catch(e => console.log("Audio play failed:", e));
+                windChime.playbackRate = 0.8 + (v.cx / 2000) * 0.4;
+            });
+            
+            circle.addEventListener('click', () => {
+                forgetSound.currentTime = 0;
+                forgetSound.volume = 0.5;
+                forgetSound.play().catch(e => console.log("Audio play failed:", e));
+                
+                // Vibrate for haptic feedback
+                if (navigator.vibrate) {
+                    navigator.vibrate(50);
+                }
+                
+                // Remove outgoing roads
+                const outgoingRoads = roads.filter(r => r.from === v.id);
+                outgoingRoads.forEach(road => {
+                    const path = document.querySelector(`path[data-from='${road.from}'][data-to='${road.to}']`);
+                    if (path) {
+                        path.style.strokeOpacity = '0';
+                        path.style.strokeWidth = '0';
+                        lostConnections++;
+                    }
+                });
+                
+                // Update counter
+                const lostPercent = Math.round((lostConnections / totalConnections) * 100);
+                counter.textContent = `Connections lost: ${lostPercent}%`;
+                
+                // Show prompt at 25%, 50%, 75%
+                if (lostPercent >= 25 && lostPercent < 30) {
+                    prompt.style.display = 'block';
+                } else if (lostPercent >= 50 && lostPercent < 55) {
+                    prompt.textContent = "When we erase a path, do we also erase the responsibility to remember?";
+                } else if (lostPercent >= 75 && lostPercent < 80) {
+                    prompt.textContent = "The map grows quiet. Is forgetting a form of silence, or a form of violence?";
+                }
+                
+                // Fade village
+                circle.style.opacity = '0.3';
+                circle.style.pointerEvents = 'none';
+            });
+        });
+        
+        // Draw roads
+        roads.forEach((road, i) => {
+            const from = villages.find(v => v.id === road.from);
+            const to = villages.find(v => v.id === road.to);
+            
+            if (from && to) {
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const controlX1 = from.cx + (to.cx - from.cx) * 0.3;
+                const controlY1 = from.cy + (to.cy - from.cy) * 0.3;
+                const controlX2 = from.cx + (to.cx - from.cx) * 0.7;
+                const controlY2 = from.cy + (to.cy - from.cy) * 0.7;
+                
+                path.setAttribute('d', `M${from.cx},${from.cy} C${controlX1},${controlY1} ${controlX2},${controlY2} ${to.cx},${to.cy}`);
+                path.setAttribute('stroke', '#d4a574');
+                path.setAttribute('stroke-width', '1.5');
+                path.setAttribute('stroke-linecap', 'round');
+                path.setAttribute('stroke-opacity', '0.6');
+                path.setAttribute('fill', 'none');
+                path.setAttribute('data-from', road.from);
+                path.setAttribute('data-to', road.to);
+                path.setAttribute('class', 'road');
+                svg.appendChild(path);
+            }
+        });
+        
+        // Add SVG definitions
+        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+        
+        const noiseFilter = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+        noiseFilter.setAttribute('id', 'noise');
+        noiseFilter.setAttribute('x', '0');
+        noiseFilter.setAttribute('y', '0');
+        noiseFilter.setAttribute('width', '100%');
+        noiseFilter.setAttribute('height', '100%');
+        
+        const feTurbulence = document.createElementNS('http://www.w3.org/2000/svg', 'feTurbulence');
+        feTurbulence.setAttribute('type', 'fractalNoise');
+        feTurbulence.setAttribute('baseFrequency', '0.65');
+        feTurbulence.setAttribute('numOctaves', '3');
+        feTurbulence.setAttribute('result', 'noise');
+        
+        const feColorMatrix = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
+        feColorMatrix.setAttribute('type', 'matrix');
+        feColorMatrix.setAttribute('values', '1 0 0 0 0, 0 1 0 0 0, 0 0 1 0 0, 0 0 0 0.05 0');
+        feColorMatrix.setAttribute('result', 'noiseAlpha');
+        
+        const feComposite = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
+        feComposite.setAttribute('in', 'SourceGraphic');
+        feComposite.setAttribute('in2', 'noiseAlpha');
+        feComposite.setAttribute('operator', 'over');
+        
+        noiseFilter.appendChild(feTurbulence);
+        noiseFilter.appendChild(feColorMatrix);
+        noiseFilter.appendChild(feComposite);
+        defs.appendChild(noiseFilter);
+        
+        const landGradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+        landGradient.setAttribute('id', 'land');
+        landGradient.setAttribute('x1', '0%');
+        landGradient.setAttribute('y1', '0%');
+        landGradient.setAttribute('x2', '100%');
+        landGradient.setAttribute('y2', '100%');
+        
+        const stop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+        stop1.setAttribute('offset', '0%');
+        stop1.setAttribute('stop-color', '#e8e0d0');
+        
+        const stop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+        stop2.setAttribute('offset', '100%');
+        stop2.setAttribute('stop-color', '#d8d0c0');
+        
+        landGradient.appendChild(stop1);
+        landGradient.appendChild(stop2);
+        defs.appendChild(landGradient);
+        
+        const villageGlow = document.createElementNS('http://www.w3.org/2000/svg', 'radialGradient');
+        villageGlow.setAttribute('id', 'village-glow');
+        villageGlow.setAttribute('cx', '50%');
+        villageGlow.setAttribute('cy', '50%');
+        villageGlow.setAttribute('r', '50%');
+        villageGlow.setAttribute('fx', '50%');
+        villageGlow.setAttribute('fy', '50%');
+        
+        const glowStop1 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+        glowStop1.setAttribute('offset', '0%');
+        glowStop1.setAttribute('stop-color', '#f8e8c8');
+        glowStop1.setAttribute('stop-opacity', '0.8');
+        
+        const glowStop2 = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+        glowStop2.setAttribute('offset', '100%');
+        glowStop2.setAttribute('stop-color', '#d4a574');
+        glowStop2.setAttribute('stop-opacity', '0');
+        
+        villageGlow.appendChild(glowStop1);
+        villageGlow.appendChild(glowStop2);
+        defs.appendChild(villageGlow);
+        
+        const terrainPattern = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+        terrainPattern.setAttribute('id', 'terrain');
+        terrainPattern.setAttribute('patternUnits', 'userSpaceOnUse');
+        terrainPattern.setAttribute('width', '200');
+        terrainPattern.setAttribute('height', '200');
+        
+        const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path1.setAttribute('d', 'M0,100 Q50,50 100,100 T200,100');
+        path1.setAttribute('stroke', '#c8b8a0');
+        path1.setAttribute('stroke-width', '1');
+        path1.setAttribute('fill', 'none');
+        path1.setAttribute('opacity', '0.3');
+        
+        const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path2.setAttribute('d', 'M0,150 Q50,100 100,150 T200,150');
+        path2.setAttribute('stroke', '#b8a890');
+        path2.setAttribute('stroke-width', '1');
+        path2.setAttribute('fill', 'none');
+        path2.setAttribute('opacity', '0.2');
+        
+        terrainPattern.appendChild(path1);
+        terrainPattern.appendChild(path2);
+        defs.appendChild(terrainPattern);
+        
+        svg.insertBefore(defs, svg.firstChild);
+        
+        // Add background
+        const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        bgRect.setAttribute('width', '100%');
+        bgRect.setAttribute('height', '100%');
+        bgRect.setAttribute('fill', 'url(#land)');
+        bgRect.setAttribute('filter', 'url(#noise)');
+        svg.insertBefore(bgRect, defs.nextSibling);
+        
+        const terrainRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        terrainRect.setAttribute('width', '100%');
+        terrainRect.setAttribute('height', '100%');
+        terrainRect.setAttribute('fill', 'url(#terrain)');
+        terrainRect.setAttribute('opacity', '0.4');
+        svg.insertBefore(terrainRect, bgRect.nextSibling);
+    </script>
+</body>
+</html>

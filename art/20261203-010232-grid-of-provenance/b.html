@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grid of Provenance</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            font-family: 'Arial', sans-serif;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        .cell {
+            cursor: pointer;
+            transition: all 0.4s ease;
+        }
+        .ribbon {
+            stroke-linecap: round;
+            transition: all 0.4s ease;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 12px;
+            color: #333;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            max-width: 200px;
+            z-index: 10;
+        }
+        @media (max-width: 768px) {
+            .tooltip {
+                font-size: 10px;
+                max-width: 150px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    <div class="tooltip" id="tooltip"></div>
+    
+    <audio id="chime" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+    <audio id="hum" src="data:audio/wav;base64,UklGRiRvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." loop preload="auto"></audio>
+    
+    <script>
+        const container = document.getElementById('container');
+        const tooltip = document.getElementById('tooltip');
+        const chime = document.getElementById('chime');
+        const hum = document.getElementById('hum');
+        
+        const gridSize = 10;
+        const cellSize = 50;
+        const padding = 20;
+        const totalSize = gridSize * cellSize + (gridSize + 1) * padding;
+        
+        let cells = [];
+        let ribbons = [];
+        let trustThreshold = 0.7;
+        let currentTrust = 0;
+        let isSpiral = false;
+        
+        // Create SVG
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("width", "100%");
+        svg.setAttribute("height", "100%");
+        svg.setAttribute("viewBox", `0 0 ${totalSize} ${totalSize}`);
+        container.appendChild(svg);
+        
+        // Sample provenance data
+        const provenanceData = Array.from({ length: gridSize * gridSize }, (_, i) => {
+            const metadataCount = Math.floor(Math.random() * 5) + 1;
+            const lineageDepth = Math.floor(Math.random() * 5) + 1;
+            const verificationScore = Math.random().toFixed(2);
+            
+            return {
+                id: i,
+                metadataCount,
+                lineageDepth,
+                verificationScore,
+                active: false,
+                tooltip: `Model ${i + 1}:\nMetadata: ${metadataCount}\nLineage: ${lineageDepth}\nVerification: ${verificationScore}`
+            };
+        });
+        
+        // Create cells and ribbons
+        for (let i = 0; i < gridSize; i++) {
+            for (let j = 0; j < gridSize; j++) {
+                const index = i * gridSize + j;
+                const data = provenanceData[index];
+                
+                // Cell
+                const cell = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                cell.setAttribute("x", j * (cellSize + padding) + padding);
+                cell.setAttribute("y", i * (cellSize + padding) + padding);
+                cell.setAttribute("width", cellSize);
+                cell.setAttribute("height", cellSize);
+                cell.setAttribute("rx", 4);
+                cell.setAttribute("ry", 4);
+                cell.setAttribute("fill", getCellColor(data));
+                cell.setAttribute("class", "cell");
+                cell.setAttribute("data-index", index);
+                svg.appendChild(cell);
+                cells.push(cell);
+                
+                // Ribbon
+                const ribbon = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                const ribbonWidth = calculateRibbonWidth(data);
+                const ribbonY = i * (cellSize + padding) + padding + cellSize / 2;
+                
+                ribbon.setAttribute("d", `
+                    M ${j * (cellSize + padding) + padding + cellSize / 2} ${ribbonY}
+                    Q ${j * (cellSize + padding) + padding + cellSize / 2 + 20} ${ribbonY - 10}
+                    ${j * (cellSize + padding) + padding + cellSize + 30} ${ribbonY}
+                `);
+                ribbon.setAttribute("stroke", getRibbonColor(data));
+                ribbon.setAttribute("stroke-width", ribbonWidth);
+                ribbon.setAttribute("fill", "none");
+                ribbon.setAttribute("class", "ribbon");
+                ribbon.setAttribute("opacity", 0.7);
+                svg.appendChild(ribbon);
+                ribbons.push(ribbon);
+                
+                // Events
+                cell.addEventListener("mouseenter", () => {
+                    chime.currentTime = 0;
+                    chime.play();
+                    tooltip.style.opacity = 1;
+                    tooltip.textContent = data.tooltip;
+                    positionTooltip(j * (cellSize + padding) + padding, i * (cellSize + padding) + padding);
+                });
+                
+                cell.addEventListener("mouseleave", () => {
+                    tooltip.style.opacity = 0;
+                });
+                
+                cell.addEventListener("click", () => {
+                    data.active = !data.active;
+                    cell.setAttribute("fill", getCellColor(data));
+                    
+                    const newWidth = calculateRibbonWidth(data);
+                    ribbon.setAttribute("stroke-width", newWidth);
+                    ribbon.setAttribute("stroke", getRibbonColor(data));
+                    
+                    updateTrust();
+                });
+            }
+        }
+        
+        // Position tooltip
+        function positionTooltip(x, y) {
+            const tooltipWidth = tooltip.offsetWidth;
+            const tooltipHeight = tooltip.offsetHeight;
+            
+            let left = x + cellSize / 2 - tooltipWidth / 2;
+            let top = y - tooltipHeight - 10;
+            
+            if (left < 0) left = 0;
+            if (left + tooltipWidth > window.innerWidth) left = window.innerWidth - tooltipWidth;
+            if (top < 0) top = y + cellSize + 10;
+            
+            tooltip.style.left = `${left + container.getBoundingClientRect().left}px`;
+            tooltip.style.top = `${top + container.getBoundingClientRect().top}px`;
+        }
+        
+        // Calculate ribbon width based on provenance data
+        function calculateRibbonWidth(data) {
+            if (!data.active) return 0;
+            const score = (data.metadataCount + data.lineageDepth + (data.verificationScore * 10)) / 3;
+            return Math.min(8, score);
+        }
+        
+        // Get cell color
+        function getCellColor(data) {
+            const hue = data.active ? 200 - (data.metadataCount + data.lineageDepth) * 5 : 0;
+            const saturation = data.active ? 80 : 20;
+            const lightness = data.active ? 80 - (data.verificationScore * 20) : 95;
+            return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+        }
+        
+        // Get ribbon color
+        function getRibbonColor(data) {
+            if (!data.active) return "transparent";
+            const hue = 40 + data.metadataCount * 10;
+            return `hsl(${hue}, 90%, 60%)`;
+        }
+        
+        // Update trust and check threshold
+        function updateTrust() {
+            const activeCells = provenanceData.filter(d => d.active);
+            currentTrust = activeCells.length / (gridSize * gridSize);
+            
+            // Update all ribbons
+            ribbons.forEach((ribbon, index) => {
+                const data = provenanceData[index];
+                const newWidth = calculateRibbonWidth(data);
+                ribbon.setAttribute("stroke-width", newWidth);
+                ribbon.setAttribute("stroke", getRibbonColor(data));
+            });
+            
+            // Check threshold
+            if (currentTrust >= trustThreshold && !isSpiral) {
+                transformToSpiral();
+            } else if (currentTrust < trustThreshold && isSpiral) {
+                resetGrid();
+            }
+        }
+        
+        // Transform to spiral
+        function transformToSpiral() {
+            isSpiral = true;
+            hum.currentTime = 0;
+            hum.volume = 0.3;
+            hum.play();
+            
+            cells.forEach((cell, index) => {
+                const i = Math.floor(index / gridSize);
+                const j = index % gridSize;
+                
+                const angle = (index / (gridSize * gridSize)) * Math.PI * 10;
+                const radius = Math.min(totalSize / 2, totalSize / 2 * (currentTrust - trustThreshold) * 3 + 50);
+                
+                const x = totalSize / 2 + Math.cos(angle) * radius - cellSize / 2;
+                const y = totalSize / 2 + Math.sin(angle) * radius - cellSize / 2;
+                
+                cell.style.transition = "all 1.5s ease";
+                cell.setAttribute("x", x);
+                cell.setAttribute("y", y);
+                cell.setAttribute("rx", cellSize / 2);
+                cell.setAttribute("ry", cellSize / 2);
+            });
+            
+            ribbons.forEach((ribbon, index) => {
+                const i = Math.floor(index / gridSize);
+                const j = index % gridSize;
+                const data = provenanceData[index];
+                
+                const angle1 = (index / (gridSize * gridSize)) * Math.PI * 10;
+                const angle2 = ((index + 1) / (gridSize * gridSize)) * Math.PI * 10;
+                
+                const radius1 = Math.min(totalSize / 2, totalSize / 2 * (currentTrust - trustThreshold) * 3 + 50);
+                const radius2 = Math.min(totalSize / 2, totalSize / 2 * (currentTrust - trustThreshold) * 3 + 60);
+                
+                const x1 = totalSize / 2 + Math.cos(angle1) * radius1;
+                const y1 = totalSize / 2 + Math.sin(angle1) * radius1;
+                const x2 = totalSize / 2 + Math.cos(angle2) * radius2;
+                const y2 = totalSize / 2 + Math.sin(angle2) * radius2;
+                
+                ribbon.style.transition = "all 1.5s ease";
+                ribbon.setAttribute("d", `
+                    M ${x1} ${y1}
+                    Q ${(x1 + x2) / 2 + Math.cos(angle1 + Math.PI/2) * 30} ${(y1 + y2) / 2 + Math.sin(angle1 + Math.PI/2) * 30}
+                    ${x2} ${y2}
+                `);
+                ribbon.setAttribute("stroke-linecap", "round");
+                ribbon.setAttribute("opacity", 0.9);
+            });
+            
+            // Fade in golden spiral
+            setTimeout(() => {
+                const spiral = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                let spiralPath = "M " + (totalSize / 2) + " " + (totalSize / 2);
+                
+                for (let angle = 0; angle < Math.PI * 20; angle += 0.1) {
+                    const radius = Math.min(totalSize / 2, totalSize / 2 * (currentTrust - trustThreshold) * 3 + 50 + angle * 2);
+                    const x = totalSize / 2 + Math.cos(angle) * radius;
+                    const y = totalSize / 2 + Math.sin(angle) * radius;
+                    spiralPath += ` L ${x} ${y}`;
+                }
+                
+                spiral.setAttribute("d", spiralPath);
+                spiral.setAttribute("stroke", "gold");
+                spiral.setAttribute("stroke-width", 3);
+                spiral.setAttribute("fill", "none");
+                spiral.setAttribute("opacity", 0);
+                spiral.setAttribute("stroke-linecap", "round");
+                svg.appendChild(spiral);
+                
+                spiral.style.transition = "opacity 1s ease";
+                setTimeout(() => spiral.setAttribute("opacity", 0.7), 10);
+                
+                // Increase hum pitch
+                let pitch = 1;
+                const interval = setInterval(() => {
+                    pitch += 0.1;
+                    hum.playbackRate = pitch;
+                    if (pitch >= 1.5) clearInterval(interval);
+                }, 200);
+            }, 1000);
+        }
+        
+        // Reset grid
+        function resetGrid() {
+            isSpiral = false;
+            hum.pause();
+            hum.currentTime = 0;
+            
+            cells.forEach((cell, index) => {
+                const i = Math.floor(index / gridSize);
+                const j = index % gridSize;
+                
+                cell.style.transition = "all 0.8s ease";
+                cell.setAttribute("x", j * (cellSize + padding) + padding);
+                cell.setAttribute("y", i * (cellSize + padding) + padding);
+                cell.setAttribute("rx", 4);
+                cell.setAttribute("ry", 4);
+            });
+            
+            ribbons.forEach((ribbon, index) => {
+                const i = Math.floor(index / gridSize);
+                const j = index % gridSize;
+                const data = provenanceData[index];
+                
+                const ribbonY = i * (cellSize + padding) + padding + cellSize / 2;
+                
+                ribbon.style.transition = "all 0.8s ease";
+                ribbon.setAttribute("d", `
+                    M ${j * (cellSize + padding) + padding + cellSize / 2} ${ribbonY}
+                    Q ${j * (cellSize + padding) + padding + cellSize / 2 + 20} ${ribbonY - 10}
+                    ${j * (cellSize + padding) + padding + cellSize + 30} ${ribbonY}
+                `);
+                ribbon.setAttribute("opacity", data.active ? 0.7 : 0);
+            });
+            
+            // Remove spiral
+            const spiral = document.querySelector("path[stroke='gold']");
+            if (spiral) {
+                spiral.style.transition = "opacity 0.5s ease";
+                spiral.setAttribute("opacity", 0);
+                setTimeout(() => svg.removeChild(spiral), 500);
+            }
+        }
+        
+        // Base64 encoded audio placeholders (shortened for brevity)
+        const chimeBase64 = "UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        const humBase64 = "UklGRiRvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        
+        // Set audio sources (in a real implementation, you would use proper base64 audio)
+        chime.src = "data:audio/wav;base64," + chimeBase64;
+        hum.src = "data:audio/wav;base64," + humBase64;
+    </script>
+</body>
+</html>
