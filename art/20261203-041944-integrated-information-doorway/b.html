@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Integrated Information Doorway</title>
+<style>
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: #f5f3f0;
+  font-family: 'Helvetica Neue', sans-serif;
+  overflow: hidden;
+  transition: background-color 1.5s ease;
+}
+
+#container {
+  width: 90vmin;
+  height: 90vmin;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 2px;
+}
+
+.tile {
+  background-color: #e8e2d9;
+  border-radius: 4px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.3s ease, background-color 0.3s ease;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.tile svg {
+  width: 80%;
+  height: 80%;
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+
+.tile.active svg {
+  opacity: 0.8;
+}
+
+.connection {
+  position: absolute;
+  stroke: #6a8caf;
+  stroke-width: 2;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+#phi-meter {
+  position: absolute;
+  top: -40px;
+  left: 0;
+  width: 100%;
+  height: 20px;
+  background-color: #dcd6d0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+#phi-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6a8caf, #9ac8eb);
+  transition: width 0.5s ease, background 0.5s ease;
+}
+
+#doorway {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #e8a87c;
+  stroke-width: 3;
+  fill: none;
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+
+#spider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  fill: rgba(232, 168, 124, 0.2);
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+
+#phi-value {
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  color: #5a5a5a;
+}
+
+@media (max-width: 600px) {
+  #container {
+    width: 95vmin;
+    height: 95vmin;
+  }
+}
+
+.audio-feedback {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+</style>
+</head>
+<body>
+<div id="phi-meter">
+  <div id="phi-bar"></div>
+</div>
+<div id="phi-value">Φ: 0</div>
+<div id="container"></div>
+<svg id="doorway" xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="spider" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<audio class="audio-feedback" id="click-sound">
+  <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+</audio>
+<audio class="audio-feedback" id="connect-sound">
+  <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+</audio>
+<audio class="audio-feedback" id="chime-sound">
+  <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+</audio>
+<audio class="audio-feedback" id="door-sound">
+  <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+</audio>
+
+<script>
+const container = document.getElementById('container');
+const doorway = document.getElementById('doorway');
+const spider = document.getElementById('spider');
+const phiBar = document.getElementById('phi-bar');
+const phiValue = document.getElementById('phi-value');
+
+const clickSound = document.getElementById('click-sound');
+const connectSound = document.getElementById('connect-sound');
+const chimeSound = document.getElementById('chime-sound');
+const doorSound = document.getElementById('door-sound');
+
+const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+const tiles = [];
+const connections = [];
+let phi = 0;
+const maxPhi = 30;
+let gameWon = false;
+
+// Create tiles
+for (let i = 0; i < 6; i++) {
+  for (let j = 0; j < 6; j++) {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.dataset.row = i;
+    tile.dataset.col = j;
+    tile.dataset.rotation = Math.floor(Math.random() * 4) * 90;
+    
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    
+    // Create one of four tile patterns
+    const pattern = Math.floor(Math.random() * 4);
+    let d = "";
+    
+    if (pattern === 0) {
+      d = `M 20 20 L 80 20 L 80 50 L 50 50 L 50 80 L 20 80 Z`;
+    } else if (pattern === 1) {
+      d = `M 20 20 L 50 20 L 50 50 L 80 50 L 80 80 L 20 80 Z`;
+    } else if (pattern === 2) {
+      d = `M 20 20 L 80 20 L 80 80 L 50 80 L 50 50 L 20 50 Z`;
+    } else {
+      d = `M 20 20 L 50 20 L 50 50 L 20 50 L 20 80 L 80 80 L 80 50 L 50 50 L 50 20 Z`;
+    }
+    
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#6a8caf");
+    path.setAttribute("stroke-width", "2");
+    svg.appendChild(path);
+    tile.appendChild(svg);
+    
+    tile.style.transform = `rotate(${tile.dataset.rotation}deg)`;
+    
+    tile.addEventListener('click', () => {
+      if (gameWon) return;
+      const currentRotation = parseInt(tile.dataset.rotation);
+      const newRotation = (currentRotation + 90) % 360;
+      tile.dataset.rotation = newRotation;
+      tile.style.transform = `rotate(${newRotation}deg)`;
+      
+      // Play click sound
+      playSound(clickSound);
+      
+      // Check connections after a brief delay
+      setTimeout(() => {
+        checkConnections();
+      }, 300);
+    });
+    
+    container.appendChild(tile);
+    tiles.push(tile);
+  }
+}
+
+// Create connection lines
+for (let i = 0; i < 6; i++) {
+  for (let j = 0; j < 6; j++) {
+    if (j < 5) { // Horizontal connections
+      const conn = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      conn.setAttribute("x1", (j + 1) * (100 / 6) - (100 / 12));
+      conn.setAttribute("y1", i * (100 / 6) + (100 / 12));
+      conn.setAttribute("x2", (j + 1) * (100 / 6));
+      conn.setAttribute("y2", i * (100 / 6) + (100 / 12));
+      conn.classList.add("connection");
+      container.appendChild(conn);
+      connections.push({ element: conn, type: 'horizontal', row: i, col: j });
+    }
+    if (i < 5) { // Vertical connections
+      const conn = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      conn.setAttribute("x1", j * (100 / 6) + (100 / 12));
+      conn.setAttribute("y1", (i + 1) * (100 / 6) - (100 / 12));
+      conn.setAttribute("x2", j * (100 / 6) + (100 / 12));
+      conn.setAttribute("y2", (i + 1) * (100 / 6));
+      conn.classList.add("connection");
+      container.appendChild(conn);
+      connections.push({ element: conn, type: 'vertical', row: i, col: j });
+    }
+  }
+}
+
+function checkConnections() {
+  let newPhi = 0;
+  
+  // Reset all connections
+  connections.forEach(conn => {
+    conn.element.style.opacity = 0;
+  });
+  
+  // Check horizontal connections
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 5; j++) {
+      const leftTile = tiles[i * 6 + j];
+      const rightTile = tiles[i * 6 + j + 1];
+      
+      const leftRotation = parseInt(leftTile.dataset.rotation);
+      const rightRotation = parseInt(rightTile.dataset.rotation);
+      
+      // Check if right edge of left tile matches left edge of right tile
+      if ((leftRotation === 0 && rightRotation === 180) || 
+          (leftRotation === 90 && rightRotation === 270) ||
+          (leftRotation === 180 && rightRotation === 0) ||
+          (leftRotation === 270 && rightRotation === 90)) {
+        
+        const conn = connections.find(c => c.type === 'horizontal' && c.row === i && c.col === j);
+        if (conn) {
+          conn.element.style.opacity = 1;
+          newPhi += 1;
+        }
+      }
+    }
+  }
+  
+  // Check vertical connections
+  for (let i = 0; i < 5; i++) {
+    for (let j = 0; j < 6; j++) {
+      const topTile = tiles[i * 6 + j];
+      const bottomTile = tiles[(i + 1) * 6 + j];
+      
+      const topRotation = parseInt(topTile.dataset.rotation);
+      const bottomRotation = parseInt(bottomTile.dataset.rotation);
+      
+      // Check if bottom edge of top tile matches top edge of bottom tile
+      if ((topRotation === 0 && bottomRotation === 0) || 
+          (topRotation === 90 && bottomRotation === 90) ||
+          (topRotation === 180 && bottomRotation === 180) ||
+          (topRotation === 270 && bottomRotation === 270)) {
+        
+        const conn = connections.find(c => c.type === 'vertical' && c.row === i && c.col === j);
+        if (conn) {
+          conn.element.style.opacity = 1;
+          newPhi += 1;
+        }
+      }
+    }
+  }
+  
+  // Update phi
+  phi = newPhi;
+  const percentage = Math.min(100, Math.floor((phi / maxPhi) * 100));
+  phiBar.style.width = percentage + '%';
+  phiValue.textContent = `Φ: ${phi}/${maxPhi}`;
+  
+  // Change phi bar color based on progress
+  if (phi >= maxPhi * 0.3) phiBar.style.background = 'linear-gradient(90deg, #6a8caf, #a8c4d9)';
+  if (phi >= maxPhi * 0.6) phiBar.style.background = 'linear-gradient(90deg, #8a9bbf, #c8d4e9)';
+  if (phi >= maxPhi * 0.9) phiBar.style.background = 'linear-gradient(90deg, #a8a8bf, #e8e8f9)';
+  
+  // Play connect sound based on new connections
+  if (phi > 0 && phi % 3 === 0) {
+    playSound(connectSound);
+  }
+  
+  // Check win condition
+  if (phi >= maxPhi && !gameWon) {
+    gameWon = true;
+    setTimeout(() => {
+      revealDoorway();
+    }, 500);
+  }
+}
+
+function revealDoorway() {
+  playSound(chimeSound);
+  
+  // Draw doorway
+  const doorwayPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  doorwayPath.setAttribute("d", 
+    "M 10 10 L 90 10 C 95 10 95 20 90 20 L 70 20 " +
+    "C 65 20 65 35 70 35 L 60 35 C 60 50 80 50 80 35 " +
+    "L 90 35 L 90 90 L 10 90 C 5 90 5 80 10 80 Z");
+  
+  doorway.appendChild(doorwayPath);
+  doorway.style.opacity = 1;
+  
+  // Draw spider
+  const spiderPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  spiderPath.setAttribute("d", 
+    "M 40 30 C 45 20 55 20 60 30 " +
+    "L 65 35 C 70 30 75 35 75 40 L 70 45 " +
+    "C 75 50 70 55 65 55 L 60 50 " +
+    "C 60 60 50 60 50 50 L 45 55 " +
+    "C 40 55 35 50 35 45 L 30 40 " +
+    "C 25 35 30 30 35 30 Z" +
+    "M 25 35 C 20 35 20 40 25 40 " +
+    "M 75 35 C 80 35 80 40 75 40 " +
+    "M 30 45 L 25 50 C 20 55 20 60 25 60 " +
+    "M 70 45 L 75 50 C 80 55 80 60 75 60 " +
+    "M 40 55 L 35 65 C 30 70 35 75 40 70 " +
+    "M 60 55 L 65 65 C 70 70 65 75 60 70");
+  
+  spider.appendChild(spiderPath);
+  spider.style.opacity = 1;
+  
+  // Change background
+  setTimeout(() => {
+    document.body.style.backgroundColor = '#f8ecd4';
+    playSound(doorSound);
+    
+    // Doorway opens
+    setTimeout(() => {
+      doorwayPath.setAttribute("d", 
+        "M 10 10 L 90 10 C 95 10 95 20 90 20 L 90 90 L 10 90 C 5 90 5 80 10 80 Z");
+      
+      // Spider fades
+      spider.style.opacity = 0;
+    }, 1000);
+  }, 1000);
+}
+
+function playSound(audioElement) {
+  const source = audioContext.createMediaElementSource(audioElement);
+  source.connect(audioContext.destination);
+  audioElement.currentTime = 0;
+  audioElement.play();
+}
+
+// Base64 encoded audio for click (short click)
+clickSound.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAVAAAAAQAAABpqZAEAAABkYXRhAAAAAA==";
+// Base64 encoded audio for connect (soft chime)
+connectSound.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAVAAAAAQAAACBqZAEAAABkYXRhAAAAAA==";
+// Base64 encoded audio for chime (pleasant chime)
+chimeSound.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAVAAAAAQAAADBqZAEAAABkYXRhAAAAAA==";
+// Base64 encoded audio for door (whoosh)
+doorSound.src = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAVAAAAAQAAAEBqZAEAAABkYXRhAAAAAA==";
+
+// Initial check
+setTimeout(checkConnections, 500);
+</script>
+</body>
+</html>

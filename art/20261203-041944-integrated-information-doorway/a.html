@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Integrated Information Doorway</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:sans-serif;background:#0e0f20;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;color:#fff}
+#scoreBar{position:relative;width:80%;height:12px;background:#222;margin:10px;border-radius:6px;overflow:hidden}
+#scoreFill{position:absolute;left:0;top:0;height:100%;width:0;background:#0ff;border-radius:6px;transition:width .3s}
+#grid{display:grid;grid-template-columns:repeat(6,60px);grid-template-rows:repeat(6,60px);gap:4px;margin-top:20px;position:relative}
+.tile{width:60px;height:60px;background:#b0c4ff;background:linear-gradient(145deg,#f6e7e9,#e0f0ff);border-radius:8px;box-shadow:inset 0 0 4px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .2s}
+canvas{position:absolute;top:0;left:0;pointer-events:none}
+#door{position:absolute;top:0;left:0;width:100%;height:100%;display:none;align-items:center;justify-content:center}
+#doorOutline{width:200px;height:300px;border:4px solid #ff9;box-sizing:border-box;border-radius:12px;background:rgba(255,255,255,.1)}
+#spider{width:180px;height:260px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="scoreBar"><div id="scoreFill"></div></div>
+<div id="gridContainer" style="position:relative">
+<div id="grid"></div>
+<canvas id="canvas" width="384" height="384"></canvas>
+</div>
+<div id="door">
+<div id="doorOutline">
+<svg id="spider" viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
+<circle cx="50" cy="30" r="12" fill="#ff9"/>
+<path d="M50 42 L50 100" stroke="#ff9" stroke-width="4"/>
+<path d="M50 50 L30 70" stroke="#ff9" stroke-width="3"/>
+<path d="M50 50 L70 70" stroke="#ff9" stroke-width="3"/>
+<path d="M50 55 L25 85" stroke="#ff9" stroke-width="2"/>
+<path d="M50 55 L75 85" stroke="#ff9" stroke-width="2"/>
+<path d="M50 60 L20 100" stroke="#ff9" stroke-width="2"/>
+<path d="M50 60 L80 100" stroke="#ff9" stroke-width="2"/>
+</svg>
+</div>
+</div>
+<script>
+const rows=6, cols=6;
+const grid=document.getElementById('grid');
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let tiles=[];
+let connections=0;
+const maxConnections= (rows*(cols-1)) + ((rows-1)*cols);
+const scoreFill=document.getElementById('scoreFill');
+const door=document.getElementById('door');
+let doorOpened=false;
+function randEdge(){return Math.floor(Math.random()*4);}
+function init(){
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      let edges=[randEdge(),randEdge(),randEdge(),randEdge()];
+      let tile={r,c,edges,rot:0,el:document.createElement('div')};
+      tile.el.className='tile';
+      tile.el.dataset.index=r*cols+c;
+      tile.el.style.transform='rotate(0deg)';
+      tile.el.addEventListener('click',()=>{rotateTile(tile);});
+      grid.appendChild(tile.el);
+      tiles.push(tile);
+    }
+  }
+  update();
+}
+function rotateTile(t){
+  t.rot=(t.rot+1)%4;
+  t.el.style.transform=`rotate(${t.rot*90}deg)`;
+  playClick();
+  update();
+}
+function getEdge(t,side){
+  return t.edges[(side - t.rot +4)%4];
+}
+function update(){
+  connections=0;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  for(let t of tiles){
+    let right=t.c<cols-1?tiles[t.r*cols+t.c+1]:null;
+    if(right){
+      if(getEdge(t,1)===getEdge(right,3)){
+        drawLine(t.c*64+32, t.r*64+32, (t.c+1)*64+32, t.r*64+32);
+        connections++;
+      }
+    }
+    let down=t.r<rows-1?tiles[(t.r+1)*cols+t.c]:null;
+    if(down){
+      if(getEdge(t,2)===getEdge(down,0)){
+        drawLine(t.c*64+32, t.r*64+32, t.c*64+32, (t.r+1)*64+32);
+        connections++;
+      }
+    }
+  }
+  let pct=connections/maxConnections;
+  scoreFill.style.width=`${pct*100}%`;
+  updateHum(pct);
+  if(pct>0.6 && !doorOpened){
+    showDoor();
+  }
+}
+function drawLine(x1,y1,x2,y2){
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.lineTo(x2,y2);
+  ctx.strokeStyle='rgba(0,255,255,0.6)';
+  ctx.lineWidth=2;
+  ctx.stroke();
+}
+function playClick(){
+  let ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+  let osc=ctxAudio.createOscillator();
+  let gain=ctxAudio.createGain();
+  osc.type='square';
+  osc.frequency.setValueAtTime(200,ctxAudio.currentTime);
+  gain.gain.setValueAtTime(0.001,ctxAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.1,ctxAudio.currentTime+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.1);
+  osc.connect(gain).connect(ctxAudio.destination);
+  osc.start();
+  osc.stop(ctxAudio.currentTime+0.12);
+}
+let humOsc=null;
+function updateHum(pct){
+  if(!humOsc){
+    let ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+    humOsc=ctxAudio.createOscillator();
+    let gain=ctxAudio.createGain();
+    humOsc.type='sine';
+    humOsc.frequency.setValueAtTime(100,ctxAudio.currentTime);
+    gain.gain.value=0.02;
+    humOsc.connect(gain).connect(ctxAudio.destination);
+    humOsc.start();
+    humOsc.gain=gain;
+  }
+  humOsc.frequency.linearRampToValueAtTime(100+pct*200, humOsc.context.currentTime+0.2);
+}
+function showDoor(){
+  door.style.display='flex';
+  playChime();
+}
+function playChime(){
+  let ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+  let osc=ctxAudio.createOscillator();
+  let gain=ctxAudio.createGain();
+  osc.type='triangle';
+  osc.frequency.setValueAtTime(600,ctxAudio.currentTime);
+  gain.gain.setValueAtTime(0.001,ctxAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.15,ctxAudio.currentTime+0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.3);
+  osc.connect(gain).connect(ctxAudio.destination);
+  osc.start();
+  osc.stop(ctxAudio.currentTime+0.35);
+}
+door.addEventListener('click',()=>{
+  if(!doorOpened){
+    playWhoosh();
+    doorOpened=true;
+    setTimeout(()=>{door.style.display='none';},500);
+  }
+});
+function playWhoosh(){
+  let ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+  let osc=ctxAudio.createOscillator();
+  let gain=ctxAudio.createGain();
+  osc.type='sawtooth';
+  osc.frequency.setValueAtTime(300,ctxAudio.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(30,ctxAudio.currentTime+0.8);
+  gain.gain.setValueAtTime(0.2,ctxAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.8);
+  osc.connect(gain).connect(ctxAudio.destination);
+  osc.start();
+  osc.stop(ctxAudio.currentTime+0.9);
+}
+init();
+</script>
+</body>
+</html>
