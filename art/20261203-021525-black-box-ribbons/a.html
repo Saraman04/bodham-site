@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Black‑Box Ribbons</title>
+<style>
+  body{margin:0;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f5f5;}
+  canvas{background:#fff;box-shadow:0 0 4px rgba(0,0,0,0.2);touch-action:manipulation;}
+  #tooltip{position:absolute;padding:2px 4px;background:rgba(0,0,0,0.7);color:#fff;font-size:12px;border-radius:3px;pointer-events:none;visibility:hidden;}
+</style>
+</head>
+<body>
+<canvas id="c" width="300" height="300"></canvas>
+<div id="tooltip"></div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const tooltip = document.getElementById('tooltip');
+  const W = canvas.width, H = canvas.height;
+  const m = Math.sqrt(3); // slope for 60°
+  const spacing = 30;
+  const linesA = []; // +60° lines (y = m*x + b)
+  const linesB = []; // -60° lines (y = -m*x + b)
+  const nodes = [];
+
+  // generate +60° lines
+  for (let b = -H; b <= W*m+H; b += spacing) {
+    const x1 = 0, y1 = b;
+    const x2 = W, y2 = m*W + b;
+    linesA.push({x1,y1,x2,y2,thick:1});
+  }
+  // generate -60° lines
+  for (let b = H; b >= -W*m-H; b -= spacing) {
+    const x1 = 0, y1 = b;
+    const x2 = W, y2 = -m*W + b;
+    linesB.push({x1,y1,x2,y2,thick:1});
+  }
+
+  // compute intersections within canvas
+  for (let i=0;i<linesA.length;i++){
+    const b1 = linesA[i].y1; // because x1=0, b = y when x=0
+    for (let j=0;j<linesB.length;j++){
+      const b2 = linesB[j].y1;
+      const x = (b2 - b1) / (2*m);
+      const y = m*x + b1;
+      if (x>=0 && x<=W && y>=0 && y<=H) {
+        nodes.push({x,y,lineA:i,lineB:j,phi:null});
+      }
+    }
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    // draw lines A
+    ctx.strokeStyle = '#c0c0c0';
+    ctx.lineCap = 'round';
+    linesA.forEach(l=>{ctx.lineWidth=l.thick;ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();});
+    // draw lines B
+    linesB.forEach(l=>{ctx.lineWidth=l.thick;ctx.beginPath();ctx.moveTo(l.x1,l.y1);ctx.lineTo(l.x2,l.y2);ctx.stroke();});
+  }
+
+  function playTone(phi){
+    const ctxAudio = new (window.AudioContext||window.webkitAudioContext)();
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.frequency.value = 200 + phi*800; // 200‑1000 Hz
+    gain.gain.setValueAtTime(0,ctxAudio.currentTime);
+    gain.gain.linearRampToValueAtTime(0.2,ctxAudio.currentTime+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.3);
+    osc.connect(gain).connect(ctxAudio.destination);
+    osc.start();
+    osc.stop(ctxAudio.currentTime+0.3);
+  }
+
+  function shimmer(node){
+    const steps = 12;
+    let step=0;
+    const maxLen = 12; // pixels
+    const drawStep =()=>{
+      if(step>=steps){return;}
+      ctx.strokeStyle = '#4b0082';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      // along line A forward from node
+      const a = linesA[node.lineA];
+      const dxA = a.x2 - a.x1, dyA = a.y2 - a.y1;
+      const lenA = Math.hypot(dxA,dyA);
+      const uxA = dxA/lenA, uyA = dyA/lenA;
+      ctx.moveTo(node.x, node.y);
+      ctx.lineTo(node.x + uxA*maxLen*(step/steps), node.y + uyA*maxLen*(step/steps));
+      // along line B forward
+      const b = linesB[node.lineB];
+      const dxB = b.x2 - b.x1, dyB = b.y2 - b.y1;
+      const lenB = Math.hypot(dxB,dyB);
+      const uxB = dxB/lenB, uyB = dyB/lenB;
+      ctx.moveTo(node.x, node.y);
+      ctx.lineTo(node.x + uxB*maxLen*(step/steps), node.y + uyB*maxLen*(step/steps));
+      ctx.stroke();
+      step++;
+      requestAnimationFrame(drawStep);
+    };
+    drawStep();
+  }
+
+  function showTooltip(e,phi){
+    tooltip.textContent = `Φ = ${phi.toFixed(2)}`;
+    const rect = canvas.getBoundingClientRect();
+    tooltip.style.left = `${e.clientX+4}px`;
+    tooltip.style.top = `${e.clientY+4}px`;
+    tooltip.style.visibility = 'visible';
+    setTimeout(()=>{tooltip.style.visibility='hidden';},800);
+  }
+
+  canvas.addEventListener('pointerdown', e=>{
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let nearest=null, mind=Infinity;
+    for(const n of nodes){
+      const d = Math.hypot(n.x-x, n.y-y);
+      if(d<mind){mind=d; nearest=n;}
+    }
+    if(nearest && mind<12){
+      const phi = Math.random(); // placeholder black‑box test
+      nearest.phi = phi;
+      const thick = 1 + phi*5; // 1‑6 px
+      linesA[nearest.lineA].thick = thick;
+      linesB[nearest.lineB].thick = thick;
+      draw();
+      shimmer(nearest);
+      playTone(phi);
+      showTooltip(e,phi);
+    }
+  });
+
+  // initial render
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<title>Phi Grid Rink</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden;}
+#canvas{display:block;}
+#title{position:absolute;top:10px;left:50%;transform:translateX(-50%);font-size:1.2em;pointer-events:none;}
+</style>
+</head>
+<body>
+<div id='title'>Phi Grid Rink</div>
+<canvas id='canvas'></canvas>
+<script>
+(() => {
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let width, height;
+const rows = 20, cols = 20;
+let cellW, cellH;
+let phi = [];
+let pulse = []; // same size, float
+let spark = {x:0, y:0, active:false};
+function resize(){
+width = window.innerWidth;
+height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+cellW = width/cols;
+cellH = height/rows;
+}
+window.addEventListener('resize', resize);
+resize();
+function init(){
+phi = new Array(rows);
+pulse = new Array(rows);
+for(let r=0;r<rows;r++){
+phi[r]=new Array(cols);
+pulse[r]=new Array(cols);
+for(let c=0;c<cols;c++){
+phi[r][c]=Math.random()*0.2; // low baseline
+pulse[r][c]=0;
+}
+}
+}
+init();
+function hueFromValue(v){
+const h = 240 - 180*v; // 240 blue to 60 orange
+return `hsl(${h},80%,60%)`;
+}
+function draw(){
+ctx.clearRect(0,0,width,height);
+for(let r=0;r<rows;r++){
+for(let c=0;c<cols;c++){
+let val = phi[r][c] + pulse[r][c];
+ctx.fillStyle = hueFromValue(val);
+ctx.fillRect(c*cellW, r*cellH, cellW, cellH);
+}
+}
+// draw spark
+if(spark.active){
+ctx.beginPath();
+ctx.arc(spark.x, spark.y, Math.min(cellW,cellH)*0.3,0,Math.PI*2);
+ctx.fillStyle = '#fff';
+ctx.fill();
+}
+}
+function step(){
+ // decay pulse
+ for(let r=0;r<rows;r++){
+  for(let c=0;c<cols;c++){
+   if(pulse[r][c]>0){
+    pulse[r][c]*=0.92;
+    if(pulse[r][c]<0.01) pulse[r][c]=0;
+   }
+  }
+ }
+ draw();
+ requestAnimationFrame(step);
+}
+step();
+// handling input
+function getCell(x,y){
+const c = Math.floor(x/cellW);
+const r = Math.floor(y/cellH);
+return {r,c};
+}
+function trigger(r,c){
+ pulse[r][c]=1;
+ // propagate to neighbors with delay using simple BFS queue
+ const queue=[[r,c,0]];
+ const maxDepth=6;
+ while(queue.length){
+  const [cr,cc,depth]=queue.shift();
+  if(depth>=maxDepth) continue;
+  const nd = depth+1;
+  const decay = Math.pow(0.6, nd);
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  for(const [dr,dc] of dirs){
+   const nr=cr+dr, nc=cc+dc;
+   if(nr>=0 && nr<rows && nc>=0 && nc<cols){
+    if(pulse[nr][nc] < decay){
+     pulse[nr][nc]=decay;
+     queue.push([nr,nc,nd]);
+    }
+   }
+  }
+ }
+ // sound
+ playChime();
+}
+function handleMove(e){
+let x,y;
+if(e.touches){
+ const t=e.touches[0];
+ x=t.clientX; y=t.clientY;
+}else{
+ x=e.clientX; y=e.clientY;
+}
+spark.x=x; spark.y=y; spark.active=true;
+const {r,c}=getCell(x,y);
+trigger(r,c);
+}
+canvas.addEventListener('pointerdown',handleMove);
+canvas.addEventListener('pointermove', (e)=>{ if(e.buttons){handleMove(e);} });
+canvas.addEventListener('touchstart', handleMove);
+canvas.addEventListener('touchmove', (e)=>{ e.preventDefault(); handleMove(e); }, {passive:false});
+// audio
+const AudioCtx = window.AudioContext||window.webkitAudioContext;
+const audioCtx = new AudioCtx();
+let humOsc;
+function startHum(){
+ humOsc = audioCtx.createOscillator();
+ const gain = audioCtx.createGain();
+ humOsc.frequency.value = 30;
+ gain.gain.value = 0.02;
+ humOsc.connect(gain).connect(audioCtx.destination);
+ humOsc.start();
+}
+function playChime(){
+ const osc = audioCtx.createOscillator();
+ const gain = audioCtx.createGain();
+ osc.frequency.value = 600 + Math.random()*200;
+ gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+ gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.3);
+ osc.connect(gain).connect(audioCtx.destination);
+ osc.start();
+ osc.stop(audioCtx.currentTime+0.3);
+}
+window.addEventListener('click',()=>{ if(audioCtx.state==='suspended') audioCtx.resume(); });
+startHum();
+})();
+</script>
+</body>
+</html>

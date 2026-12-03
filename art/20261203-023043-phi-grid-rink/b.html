@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phi Grid Rink</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            touch-action: none;
+        }
+        #canvas {
+            display: block;
+            background-color: #000;
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #333;
+            font-size: 12px;
+            background-color: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info">Phi Grid Rink — Move your pointer to skate the spark</div>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas to full window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Grid parameters
+        const gridSize = 20;
+        const cols = Math.floor(canvas.width / gridSize);
+        const rows = Math.floor(canvas.height / gridSize);
+        
+        // Grid state
+        let grid = [];
+        let spark = { x: cols / 2, y: rows / 2, radius: 5, hue: 60, brightness: 1 };
+        let rippleQueue = [];
+        let lastUpdate = Date.now();
+        let rippleSpeed = 0.1;
+        let baseHue = 200;
+        let baseSaturation = 70;
+        let baseLightness = 50;
+        let isRippling = false;
+        
+        // Initialize grid
+        function initGrid() {
+            grid = [];
+            for (let i = 0; i < cols; i++) {
+                grid[i] = [];
+                for (let j = 0; j < rows; j++) {
+                    grid[i][j] = {
+                        hue: baseHue + Math.random() * 10 - 5,
+                        saturation: baseSaturation,
+                        lightness: baseLightness + Math.random() * 5 - 2.5,
+                        ripple: 0,
+                        rippleAge: 0
+                    };
+                }
+            }
+        }
+        initGrid();
+        
+        // Update spark position
+        function updateSpark(x, y) {
+            spark.x = Math.floor(x / gridSize);
+            spark.y = Math.floor(y / gridSize);
+            
+            // Trigger ripple if spark is within grid
+            if (spark.x >= 0 && spark.x < cols && spark.y >= 0 && spark.y < rows) {
+                rippleQueue.push({ x: spark.x, y: spark.y, age: 0 });
+                isRippling = true;
+            }
+        }
+        
+        // Mouse/touch movement
+        canvas.addEventListener('mousemove', (e) => {
+            updateSpark(e.clientX, e.clientY);
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            updateSpark(touch.clientX, touch.clientY);
+        });
+        
+        // Audio context
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let oscillator = null;
+        let gainNode = null;
+        
+        function playSound(frequency, duration) {
+            if (oscillator) oscillator.stop();
+            oscillator = audioCtx.createOscillator();
+            gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.value = frequency;
+            gainNode.gain.value = 0.1;
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+        
+        // Animation loop
+        function animate() {
+            const now = Date.now();
+            const deltaTime = (now - lastUpdate) / 1000;
+            lastUpdate = now;
+            
+            // Clear canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update ripples
+            if (rippleQueue.length > 0) {
+                const newQueue = [];
+                rippleQueue.forEach(ripple => {
+                    ripple.age += deltaTime * rippleSpeed;
+                    
+                    if (ripple.age < 1) {
+                        newQueue.push(ripple);
+                        
+                        // Spread ripple to neighbors
+                        if (ripple.age > 0.1 && ripple.age < 0.3) {
+                            for (let dx = -1; dx <= 1; dx++) {
+                                for (let dy = -1; dy <= 1; dy++) {
+                                    if (dx === 0 && dy === 0) continue;
+                                    const nx = ripple.x + dx;
+                                    const ny = ripple.y + dy;
+                                    if (nx >= 0 && nx < cols && ny >= 0 && ny < rows) {
+                                        if (!grid[nx][ny].ripple || grid[nx][ny].ripple < ripple.age - 0.1) {
+                                            grid[nx][ny].ripple = ripple.age;
+                                            grid[nx][ny].rippleAge = 0;
+                                            newQueue.push({ x: nx, y: ny, age: ripple.age - 0.1 });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                rippleQueue = newQueue;
+                
+                if (rippleQueue.length === 0) {
+                    isRippling = false;
+                }
+            }
+            
+            // Update grid cells
+            for (let i = 0; i < cols; i++) {
+                for (let j = 0; j < rows; j++) {
+                    if (grid[i][j].ripple > 0) {
+                        grid[i][j].rippleAge += deltaTime * rippleSpeed;
+                        
+                        if (grid[i][j].rippleAge > 1) {
+                            grid[i][j].ripple = 0;
+                            grid[i][j].rippleAge = 0;
+                            grid[i][j].hue = baseHue + Math.random() * 10 - 5;
+                            grid[i][j].lightness = baseLightness + Math.random() * 5 - 2.5;
+                        }
+                    }
+                }
+            }
+            
+            // Draw grid
+            for (let i = 0; i < cols; i++) {
+                for (let j = 0; j < rows; j++) {
+                    let hue = grid[i][j].hue;
+                    let saturation = grid[i][j].saturation;
+                    let lightness = grid[i][j].lightness;
+                    
+                    if (grid[i][j].ripple > 0) {
+                        const intensity = 1 - grid[i][j].rippleAge;
+                        hue = (hue + 180) % 360;
+                        lightness = Math.min(90, lightness + 30 * intensity);
+                        
+                        if (grid[i][j].rippleAge < 0.1) {
+                            playSound(200 + Math.random() * 400, 0.1);
+                        }
+                    }
+                    
+                    ctx.fillStyle = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+                    ctx.fillRect(i * gridSize, j * gridSize, gridSize, gridSize);
+                }
+            }
+            
+            // Draw spark
+            if (spark.x >= 0 && spark.x < cols && spark.y >= 0 && spark.y < rows) {
+                ctx.beginPath();
+                ctx.arc(
+                    spark.x * gridSize + gridSize / 2,
+                    spark.y * gridSize + gridSize / 2,
+                    spark.radius,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fillStyle = `hsl(${spark.hue}, 100%, 80%)`;
+                ctx.fill();
+                
+                // Spark pulse
+                spark.radius = 5 + Math.sin(Date.now() * 0.005) * 2;
+                spark.hue = (spark.hue + 0.5) % 360;
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start animation
+        animate();
+        
+        // Initial spark position
+        updateSpark(canvas.width / 2, canvas.height / 2);
+    </script>
+</body>
+</html>

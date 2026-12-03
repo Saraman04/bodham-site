@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Black-Box Ribbons</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background: #f8f8f8;
+      font-family: 'Helvetica Neue', sans-serif;
+      overflow: hidden;
+    }
+    #canvas {
+      width: 300px;
+      height: 300px;
+      border: 1px solid #e0e0e0;
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    .tooltip {
+      position: absolute;
+      background: rgba(0, 0, 0, 0.7);
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas"></div>
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('tooltip');
+    const width = 300;
+    const height = 300;
+    const gridSize = 20;
+    const nodes = [];
+    const ribbons = [];
+    const phiValues = {};
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const colors = {
+      base: '#d4d4d4',
+      active: {
+        0: '#e6e6fa',
+        1: '#b3b3ff',
+        2: '#8080ff',
+        3: '#4d4dff',
+        4: '#1a1aff',
+        5: '#0000e6',
+        6: '#0000b3'
+      }
+    };
+
+    // Initialize nodes and ribbons
+    for (let x = 0; x <= width; x += gridSize) {
+      for (let y = 0; y <= height; y += gridSize * Math.sin(Math.PI / 3)) {
+        nodes.push({ x, y });
+      }
+    }
+
+    // Create ribbons (60° lattice)
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = nodes[j].x - nodes[i].x;
+        const dy = nodes[j].y - nodes[i].y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx);
+        
+        if (Math.abs(angle - Math.PI / 3) < 0.1 || Math.abs(angle + Math.PI / 3) < 0.1 || Math.abs(angle) < 0.1) {
+          ribbons.push({
+            nodes: [i, j],
+            angle,
+            length: distance,
+            thickness: 1,
+            active: false
+          });
+        }
+      }
+    }
+
+    // Draw ribbons
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      ribbons.forEach(ribbon => {
+        const [i, j] = ribbon.nodes;
+        const x1 = nodes[i].x;
+        const y1 = nodes[i].y;
+        const x2 = nodes[j].x;
+        const y2 = nodes[j].y;
+        
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineWidth = ribbon.thickness;
+        ctx.strokeStyle = ribbon.active ? colors.active[ribbon.thickness] || colors.active[6] : colors.base;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      });
+    }
+
+    // Compute Φ value (mock)
+    function computePhi(nodeIndex) {
+      if (phiValues[nodeIndex] !== undefined) return phiValues[nodeIndex];
+      const phi = Math.random() * 0.5 + 0.05; // Random Φ between 0.05 and 0.55
+      phiValues[nodeIndex] = phi;
+      return phi;
+    }
+
+    // Play harmonic tone
+    function playTone(frequency) {
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gainNode.gain.value = 0.1;
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + 0.2);
+    }
+
+    // Handle click
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        const dx = x - node.x;
+        const dy = y - node.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance < 10) { // Click radius
+          const phi = computePhi(i);
+          const thickness = Math.min(6, Math.max(1, Math.floor(phi * 12)));
+          
+          // Activate connected ribbons
+          ribbons.forEach(ribbon => {
+            if (ribbon.nodes.includes(i)) {
+              ribbon.thickness = thickness;
+              ribbon.active = true;
+              playTone(220 + thickness * 50);
+            }
+          });
+          
+          draw();
+          tooltip.style.opacity = 0;
+          break;
+        }
+      }
+    });
+
+    // Handle hover
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        const dx = x - node.x;
+        const dy = y - node.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance < 10) { // Hover radius
+          const phi = phiValues[i] || computePhi(i);
+          tooltip.textContent = `Φ = ${phi.toFixed(2)}`;
+          tooltip.style.left = `${rect.left + node.x + 10}px`;
+          tooltip.style.top = `${rect.top + node.y + 10}px`;
+          tooltip.style.opacity = 1;
+          break;
+        } else {
+          tooltip.style.opacity = 0;
+        }
+      }
+    });
+
+    // Initialize
+    draw();
+  </script>
+</body>
+</html>
