@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Echoing Ice</title>
+<style>
+body,html{margin:0;overflow:hidden;background:#001f3f;}
+#info{position:absolute;top:10px;left:10px;color:#fff;font-family:sans-serif;}
+</style>
+</head>
+<body>
+<div id="info">Move pointer to skate</div>
+<canvas id="c"></canvas>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+<script>
+let scene, camera, renderer;
+let ribbon, ribbonPoints=[];
+let phi=0.2; // base friction factor
+let volatilityTimer=0;
+let speed=0;
+let dir=new THREE.Vector3(1,0,0);
+let lastTime=0;
+let audioCtx, humOsc, chimeOsc;
+init();
+animate();
+function init(){
+    const canvas=document.getElementById('c');
+    renderer=new THREE.WebGLRenderer({canvas, antialias:true});
+    resize();
+    window.addEventListener('resize',resize);
+    scene=new THREE.Scene();
+    camera=new THREE.OrthographicCamera(-10,10,-5.6,5.6,0.1,100);
+    camera.position.set(0,0,10);
+    // rink plane
+    const geometry=new THREE.PlaneGeometry(20,11.2);
+    const material=new THREE.MeshBasicMaterial({color:0x001f3f});
+    const plane=new THREE.Mesh(geometry,material);
+    scene.add(plane);
+    // grid lines
+    const gridHelper=new THREE.GridHelper(20,20,0xffffff,0x555555);
+    gridHelper.rotation.x=Math.PI/2;
+    scene.add(gridHelper);
+    // ribbon line
+    const lineGeom=new THREE.BufferGeometry();
+    const positions=new Float32Array(200*3);
+    lineGeom.setAttribute('position',new THREE.BufferAttribute(positions,'float32'));
+    const lineMat=new THREE.LineBasicMaterial({color:0x88ffff, linewidth:2});
+    ribbon=new THREE.Line(lineGeom,lineMat);
+    scene.add(ribbon);
+    // audio
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    humOsc=audioCtx.createOscillator();
+    const humGain=audioCtx.createGain();
+    humOsc.frequency.value=60;
+    humGain.gain.value=0.02;
+    humOsc.connect(humGain).connect(audioCtx.destination);
+    humOsc.start();
+    // pointer
+    canvas.addEventListener('pointerdown',onPointerDown);
+    canvas.addEventListener('pointermove',onPointerMove);
+    canvas.addEventListener('pointerup',onPointerUp);
+}
+let isDown=false;
+let pointerPos=new THREE.Vector2();
+function onPointerDown(e){
+    isDown=true;
+    pointerPos.set(e.clientX,e.clientY);
+}
+function onPointerMove(e){
+    if(!isDown)return;
+    const dx=e.clientX-pointerPos.x;
+    const dy=e.clientY-pointerPos.y;
+    pointerPos.set(e.clientX,e.clientY);
+    dir.set(dx, -dy,0).normalize();
+}
+function onPointerUp(){isDown=false; }
+function resize(){
+    const w=window.innerWidth, h=window.innerHeight;
+    renderer.setSize(w,h);
+    camera.left=-w/100;
+    camera.right=w/100;
+    camera.top=h/100;
+    camera.bottom=-h/100;
+    camera.updateProjectionMatrix();
+}
+function animate(time){
+    requestAnimationFrame(animate);
+    const dt=(time-lastTime)/1000||0;
+    lastTime=time;
+    // update phi slowly
+    phi=0.2+0.1*Math.sin(time*0.0005);
+    // volatility spikes
+    volatilityTimer-=dt;
+    if(volatilityTimer<=0 && Math.random()<0.02){
+        volatilityTimer=0.2; // short burst
+        speed+=5;
+        // pitch rise
+        humOsc.frequency.setTargetAtTime(120, audioCtx.currentTime, 0.05);
+        // vibrate
+        if(navigator.vibrate)navigator.vibrate(50);
+    }else{
+        // settle pitch
+        humOsc.frequency.setTargetAtTime(60, audioCtx.currentTime, 0.5);
+    }
+    // friction slows speed
+    const friction=phi* (volatilityTimer>0?2:1);
+    speed = Math.max(0, speed - friction*dt*2);
+    // add user thrust
+    if(isDown){
+        speed+=5*dt;
+    }
+    // move ribbon
+    if(speed>0){
+        const lastPos = ribbonPoints.length? ribbonPoints[ribbonPoints.length-1]: new THREE.Vector3(0,0,0);
+        const newPos = lastPos.clone().add(dir.clone().multiplyScalar(speed*dt));
+        ribbonPoints.push(newPos);
+        if(ribbonPoints.length>200) ribbonPoints.shift();
+        // update geometry
+        const positions=ribbon.geometry.attributes.position.array;
+        for(let i=0;i<ribbonPoints.length;i++){
+            positions[i*3]=ribbonPoints[i].x;
+            positions[i*3+1]=ribbonPoints[i].y;
+            positions[i*3+2]=0;
+        }
+        ribbon.geometry.setDrawRange(0,ribbonPoints.length);
+        ribbon.geometry.attributes.position.needsUpdate=true;
+        // particles
+        createRipple(newPos);
+    }else{
+        // chime when stopped
+        if(speed===0 && ribbonPoints.length>0 && !chimeOsc){
+            chimeOsc=audioCtx.createOscillator();
+            const gain=audioCtx.createGain();
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.5);
+            chimeOsc.frequency.value=400;
+            chimeOsc.connect(gain).connect(audioCtx.destination);
+            chimeOsc.start();
+            chimeOsc.stop(audioCtx.currentTime+0.6);
+            chimeOsc.onended=()=>{chimeOsc=null;};
+        }
+    }
+    renderer.render(scene,camera);
+}
+// particles
+let particleGroup=new THREE.Group();
+scene.add(particleGroup);
+function createRipple(pos){
+    const geo=new THREE.SphereGeometry(0.05,6,6);
+    const mat=new THREE.MeshBasicMaterial({color:0x88ffff, transparent:true, opacity:0.7});
+    const sphere=new THREE.Mesh(geo,mat);
+    sphere.position.copy(pos);
+    particleGroup.add(sphere);
+    const start=audioCtx.currentTime;
+    const fade=()=> {
+        const elapsed=(performance.now()-start*1000)/1000;
+        sphere.material.opacity=Math.max(0,0.7- elapsed*2);
+        sphere.scale.setScalar(1+elapsed);
+        if(sphere.material.opacity<=0){
+            particleGroup.remove(sphere);
+            sphere.geometry.dispose(); sphere.material.dispose();
+        }else{
+            requestAnimationFrame(fade);
+        }
+    };
+    fade();
+}
+</script>
+</body>
+</html>

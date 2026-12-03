@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Echoing Ice: Integrated Information as Skating Rink Friction</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #f0f8ff;
+      font-family: 'Arial', sans-serif;
+    }
+    canvas {
+      display: block;
+    }
+    .info {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      color: #333;
+      font-size: 12px;
+      background-color: rgba(255, 255, 255, 0.7);
+      padding: 5px 10px;
+      border-radius: 5px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="rink"></canvas>
+  <div class="info">Echoing Ice: Integrated Information (Φ) as friction<br>Move your pointer to skate — Φ spikes increase resistance</div>
+  
+  <script>
+    const canvas = document.getElementById('rink');
+    const ctx = canvas.getContext('2d');
+    
+    // Set canvas size
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // Rink parameters
+    const rinkColor = '#e6f2ff';
+    const borderColor = '#b3d9ff';
+    const ribbonColor = 'rgba(100, 200, 255, 0.8)';
+    const frictionColor = 'rgba(255, 100, 100, 0.3)';
+    const rippleColor = 'rgba(200, 230, 255, 0.5)';
+    const trackColor = 'rgba(200, 230, 255, 0.2)';
+    
+    // Skater state
+    let skater = {
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      vx: 0,
+      vy: 0,
+      size: 10,
+      speed: 0,
+      friction: 0.98,
+      phi: 0.5,
+      targetPhi: 0.5,
+      trails: [],
+      maxTrails: 50
+    };
+    
+    // Simulated Φ data (integrated information)
+    function updatePhi() {
+      skater.targetPhi = 0.3 + Math.random() * 0.7;
+      // Occasional spikes (volatility)
+      if (Math.random() < 0.05) {
+        skater.targetPhi = 0.8 + Math.random() * 0.2;
+      }
+    }
+    
+    // Market fee volatility (sudden jumps)
+    function checkVolatility() {
+      if (Math.random() < 0.02) {
+        skater.vx += (Math.random() - 0.5) * 5;
+        skater.vy += (Math.random() - 0.5) * 5;
+        // Visual flash
+        flash = { alpha: 1.0, decay: 0.1 };
+      }
+    }
+    
+    let flash = { alpha: 0, decay: 0 };
+    
+    // Draw rink
+    function drawRink() {
+      // Fill rink
+      ctx.fillStyle = rinkColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      // Draw border
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 20;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+      
+      // Draw faint ice tracks
+      ctx.strokeStyle = trackColor;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < skater.trails.length; i++) {
+        const trail = skater.trails[i];
+        ctx.beginPath();
+        ctx.moveTo(trail[0], trail[1]);
+        ctx.lineTo(trail[2], trail[3]);
+        ctx.stroke();
+      }
+      
+      // Draw friction areas (Φ spikes)
+      if (skater.phi > 0.7) {
+        ctx.fillStyle = frictionColor;
+        ctx.beginPath();
+        ctx.arc(skater.x, skater.y, 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      // Draw ripples from friction
+      if (skater.phi > 0.7) {
+        ctx.strokeStyle = rippleColor;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc(skater.x, skater.y, 10 + i * 5 + Math.random() * 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      
+      // Draw flash (volatility)
+      if (flash.alpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 200, ${flash.alpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        flash.alpha -= flash.decay;
+      }
+      
+      // Draw skater (ribbon)
+      ctx.fillStyle = ribbonColor;
+      ctx.beginPath();
+      ctx.arc(skater.x, skater.y, skater.size, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Draw direction trail
+      if (skater.speed > 0.1) {
+        ctx.strokeStyle = ribbonColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(skater.x, skater.y);
+        ctx.lineTo(
+          skater.x - skater.vx * 2,
+          skater.y - skater.vy * 2
+        );
+        ctx.stroke();
+      }
+    }
+    
+    // Update skater physics
+    function updateSkater() {
+      // Smooth Φ transition
+      skater.phi += (skater.targetPhi - skater.phi) * 0.02;
+      
+      // Apply friction based on Φ
+      const friction = skater.friction - skater.phi * 0.1;
+      skater.vx *= friction;
+      skater.vy *= friction;
+      
+      // Update position
+      skater.x += skater.vx;
+      skater.y += skater.vy;
+      
+      // Keep skater on rink
+      if (skater.x < 30) skater.x = 30;
+      if (skater.x > canvas.width - 30) skater.x = canvas.width - 30;
+      if (skater.y < 30) skater.y = 30;
+      if (skater.y > canvas.height - 30) skater.y = canvas.height - 30;
+      
+      // Add trail
+      if (skater.speed > 0.1) {
+        skater.trails.push([
+          skater.x - skater.vx,
+          skater.y - skater.vy,
+          skater.x,
+          skater.y
+        ]);
+        if (skater.trails.length > skater.maxTrails) {
+          skater.trails.shift();
+        }
+      }
+      
+      // Calculate speed
+      skater.speed = Math.sqrt(skater.vx * skater.vx + skater.vy * skater.vy);
+      
+      // Play chime when coming to rest
+      if (skater.speed < 0.1 && Math.random() < 0.01) {
+        const chime = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU...'); // Short chime sound
+        chime.play().catch(e => {});
+      }
+    }
+    
+    // Pointer interaction
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // Calculate movement direction
+      const dx = x - skater.x;
+      const dy = y - skater.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      
+      if (distance > 0) {
+        // Apply force based on distance and Φ
+        skater.vx += dx / distance * 2 * (1 - skater.phi * 0.5);
+        skater.vy += dy / distance * 2 * (1 - skater.phi * 0.5);
+      }
+    });
+    
+    // Animation loop
+    function animate() {
+      updatePhi();
+      checkVolatility();
+      updateSkater();
+      drawRink();
+      requestAnimationFrame(animate);
+    }
+    animate();
+    
+    // Periodically update Φ
+    setInterval(updatePhi, 2000);
+  </script>
+</body>
+</html>
