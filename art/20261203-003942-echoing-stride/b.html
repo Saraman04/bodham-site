@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Echoing Stride</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f3f0;
+            font-family: 'Arial', sans-serif;
+            cursor: none;
+        }
+        
+        #arena {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+        }
+        
+        svg {
+            width: 80vmin;
+            height: 80vmin;
+            max-width: 600px;
+            max-height: 600px;
+        }
+        
+        .silhouette {
+            fill: none;
+            stroke: #a8a8a8;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 0.8;
+            transition: all 0.3s ease;
+        }
+        
+        .skeletal {
+            fill: none;
+            stroke: #4a4a4a;
+            stroke-width: 1.5;
+            stroke-dasharray: 5, 3;
+            opacity: 0;
+            transition: opacity 1s ease;
+        }
+        
+        .joint {
+            fill: #d4af37;
+            r: 4;
+            opacity: 0;
+        }
+        
+        .instruction {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            pointer-events: none;
+        }
+        
+        @keyframes hum {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.7; }
+        }
+        
+        .sound-indicator {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 30px;
+            background-color: #d4af37;
+            border-radius: 15px;
+            opacity: 0;
+            animation: hum 2s infinite;
+        }
+        
+        .whisper {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .whisper-text {
+            position: absolute;
+            color: #a8a8a8;
+            font-size: 12px;
+            opacity: 0.5;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div id="arena">
+        <svg id="silhouette-svg" viewBox="0 0 400 600">
+            <!-- Silhouette paths -->
+            <path id="silhouette-head" class="silhouette" d="M200,50 C220,30 240,30 260,50 C280,70 280,120 260,140 C240,160 220,160 200,140 C180,160 160,160 140,140 C120,120 120,70 140,50 C160,30 180,30 200,50 Z"/>
+            <path id="silhouette-neck" class="silhouette" d="M200,140 L200,160"/>
+            <path id="silhouette-torso" class="silhouette" d="M180,160 C160,180 160,240 180,260 C200,280 220,280 240,260 C260,240 260,180 240,160 C220,160 200,160 180,160 Z"/>
+            <path id="silhouette-left-arm" class="silhouette" d="M160,180 C140,200 140,260 160,280 C180,300 200,300 220,280"/>
+            <path id="silhouette-right-arm" class="silhouette" d="M240,180 C260,200 260,260 240,280 C220,300 200,300 180,280"/>
+            <path id="silhouette-left-hand" class="silhouette" d="M160,280 C140,300 140,320 160,340"/>
+            <path id="silhouette-right-hand" class="silhouette" d="M240,280 C260,300 260,320 240,340"/>
+            <path id="silhouette-left-leg" class="silhouette" d="M180,260 C160,280 160,380 180,400 C200,420 200,500 200,520"/>
+            <path id="silhouette-right-leg" class="silhouette" d="M220,260 C240,280 240,380 220,400 C200,420 200,500 200,520"/>
+            <path id="silhouette-left-foot" class="silhouette" d="M180,520 C160,540 160,560 180,580 C200,600 220,600 240,580"/>
+            <path id="silhouette-right-foot" class="silhouette" d="M220,520 C240,540 240,560 220,580 C200,600 180,600 160,580"/>
+            
+            <!-- Skeletal paths -->
+            <path id="skeletal-head" class="skeletal" d="M200,50 C220,30 250,20 280,50 C300,80 290,120 260,140 C240,160 200,160 160,140 C120,120 100,80 120,50 C150,20 180,30 200,50 Z"/>
+            <path id="skeletal-neck" class="skeletal" d="M200,140 L200,160"/>
+            <path id="skeletal-spine" class="skeletal" d="M200,160 C200,200 200,240 200,280 C200,320 200,400 200,440"/>
+            <path id="skeletal-left-rib" class="skeletal" d="M200,180 C160,200 160,240 200,260"/>
+            <path id="skeletal-right-rib" class="skeletal" d="M200,180 C240,200 240,240 200,260"/>
+            <path id="skeletal-left-arm" class="skeletal" d="M180,160 C140,200 120,280 140,320"/>
+            <path id="skeletal-right-arm" class="skeletal" d="M220,160 C260,200 280,280 260,320"/>
+            <path id="skeletal-left-hand" class="skeletal" d="M140,320 C120,340 120,360 140,380"/>
+            <path id="skeletal-right-hand" class="skeletal" d="M260,320 C280,340 280,360 260,380"/>
+            <path id="skeletal-left-leg" class="skeletal" d="M200,280 C160,320 140,400 160,440"/>
+            <path id="skeletal-right-leg" class="skeletal" d="M200,280 C240,320 260,400 240,440"/>
+            <path id="skeletal-left-foot" class="skeletal" d="M160,440 C140,460 140,480 160,500"/>
+            <path id="skeletal-right-foot" class="skeletal" d="M240,440 C260,460 260,480 240,500"/>
+            
+            <!-- Joints -->
+            <circle id="joint-head" class="joint" cx="200" cy="90"/>
+            <circle id="joint-neck" class="joint" cx="200" cy="150"/>
+            <circle id="joint-left-shoulder" class="joint" cx="160" cy="180"/>
+            <circle id="joint-right-shoulder" class="joint" cx="240" cy="180"/>
+            <circle id="joint-left-elbow" class="joint" cx="150" cy="280"/>
+            <circle id="joint-right-elbow" class="joint" cx="250" cy="280"/>
+            <circle id="joint-left-wrist" class="joint" cx="150" cy="340"/>
+            <circle id="joint-right-wrist" class="joint" cx="250" cy="340"/>
+            <circle id="joint-spine" class="joint" cx="200" cy="220"/>
+            <circle id="joint-left-hip" class="joint" cx="180" cy="260"/>
+            <circle id="joint-right-hip" class="joint" cx="220" cy="260"/>
+            <circle id="joint-left-knee" class="joint" cx="180" cy="400"/>
+            <circle id="joint-right-knee" class="joint" cx="220" cy="400"/>
+            <circle id="joint-left-ankle" class="joint" cx="200" cy="520"/>
+            <circle id="joint-right-ankle" class="joint" cx="200" cy="520"/>
+        </svg>
+        <div class="instruction">Move your pointer to walk. Click or tap to transform.</div>
+        <div class="sound-indicator"></div>
+        <div class="whisper" id="whisper"></div>
+    </div>
+    
+    <script>
+        const svg = document.getElementById('silhouette-svg');
+        const arena = document.getElementById('arena');
+        const whisperDiv = document.getElementById('whisper');
+        
+        let lastX = 0;
+        let lastY = 0;
+        let transformProgress = 0;
+        let isTransforming = false;
+        let footsteps = [];
+        const maxFootsteps = 20;
+        
+        // Create whisper particles
+        function createWhisper() {
+            const text = ['≈', '~', '.', 'o', '·'];
+            const particle = document.createElement('div');
+            particle.className = 'whisper-text';
+            particle.textContent = text[Math.floor(Math.random() * text.length)];
+            
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 50 + Math.random() * 150;
+            const x = arena.offsetWidth / 2 + Math.cos(angle) * distance;
+            const y = arena.offsetHeight / 2 + Math.sin(angle) * distance;
+            
+            particle.style.left = `${x}px`;
+            particle.style.top = `${y}px`;
+            particle.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 360}deg)`;
+            particle.style.opacity = '0';
+            
+            whisperDiv.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.style.transition = 'opacity 2s ease, transform 4s ease';
+                particle.style.opacity = '0.3';
+                particle.style.transform = `translate(${-Math.cos(angle) * 100}px, ${-Math.sin(angle) * 100}px) rotate(${Math.random() * 360}deg)`;
+                
+                setTimeout(() => {
+                    particle.style.opacity = '0';
+                    setTimeout(() => whisperDiv.removeChild(particle), 2000);
+                }, 4000);
+            }, 100);
+        }
+        
+        // Update silhouette based on movement
+        function updateSilhouette(x, y) {
+            if (isTransforming) return;
+            
+            const dx = x - lastX;
+            const dy = y - lastY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance > 5) {
+                // Add footstep
+                footsteps.push({x, y, time: Date.now()});
+                if (footsteps.length > maxFootsteps) footsteps.shift();
+                
+                // Animate silhouette
+                const angle = Math.atan2(dy, dx);
+                const lean = Math.min(distance / 20, 10);
+                
+                // Head
+                document.getElementById('silhouette-head').setAttribute('transform', `rotate(${lean * 2}, 200, 90)`);
+                document.getElementById('skeletal-head').setAttribute('transform', `rotate(${lean * 2}, 200, 90)`);
+                
+                // Arms
+                const armSwing = Math.sin(Date.now() / 200) * 15;
+                document.getElementById('silhouette-left-arm').setAttribute('d', 
+                    `M160,180 C140,${200 + lean} ${120 + armSwing},${260 + lean} 160,${280 + lean} C180,${300 + lean} 200,${300 + lean} 220,${280 + lean}`);
+                document.getElementById('silhouette-right-arm').setAttribute('d', 
+                    `M240,180 C260,${200 - lean} ${280 - armSwing},${260 - lean} 240,${280 - lean} C220,${300 - lean} 200,${300 - lean} 180,${280 - lean}`);
+                
+                // Legs
+                const legSwing = Math.sin(Date.now() / 200 + Math.PI) * 20;
+                document.getElementById('silhouette-left-leg').setAttribute('d', 
+                    `M180,260 C160,${280 + lean} ${140 + legSwing},${380 + lean} 180,${400 + lean} C200,${420 + lean} 200,500 200,520`);
+                document.getElementById('silhouette-right-leg').setAttribute('d', 
+                    `M220,260 C240,${280 - lean} ${260 - legSwing},${380 - lean} 220,${400 - lean} C200,${420 - lean} 200,500 200,520`);
+                
+                lastX = x;
+                lastY = y;
+                createWhisper();
+            }
+        }
+        
+        // Transform silhouette to skeletal form
+        function transformToSkeletal() {
+            if (isTransforming) return;
+            isTransforming = true;
+            
+            const joints = document.querySelectorAll('.joint');
+            joints.forEach(joint => {
+                joint.style.opacity = '1';
+            });
+            
+            const skeletalPaths = document.querySelectorAll('.skeletal');
+            skeletalPaths.forEach((path, index) => {
+                setTimeout(() => {
+                    path.style.opacity = '0.7';
+                    
+                    // Animate the transformation
+                    setInterval(() => {
+                        if (transformProgress < 1) {
+                            transformProgress += 0.002;
+                            const currentStrokeWidth = 1.5 + (2 - 1.5) * transformProgress;
+                            path.style.strokeWidth = currentStrokeWidth;
+                            path.style.strokeDasharray = `${5 + 5 * transformProgress}, ${3 + 3 * transformProgress}`;
+                        }
+                    }, 50);
+                }, index * 100);
+            });
+            
+            const silhouettePaths = document.querySelectorAll('.silhouette');
+            silhouettePaths.forEach((path, index) => {
+                setTimeout(() => {
+                    path.style.stroke = `rgba(168, 168, 168, ${1 - transformProgress})`;
+                }, index * 50);
+            });
+            
+            // Wind whisper effect
+            for (let i = 0; i < 50; i++) {
+                setTimeout(createWhisper, i * 200);
+            }
+        }
+        
+        // Event listeners
+        arena.addEventListener('mousemove', (e) => {
+            const rect = arena.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            updateSilhouette(x, y);
+        });
+        
+        arena.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const rect = arena.getBoundingClientRect();
+            const x = e.touches[0].clientX - rect.left;
+            const y = e.touches[0].clientY - rect.top;
+            updateSilhouette(x, y);
+        });
+        
+        arena.addEventListener('click', transformToSkeletal);
+        arena.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            transformToSkeletal();
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            const centerX = arena.offsetWidth / 2;
+            const centerY = arena.offsetHeight / 2;
+            lastX = centerX;
+            lastY = centerY;
+        });
+    </script>
+</body>
+</html>

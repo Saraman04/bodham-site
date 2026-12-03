@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Echoing Stride</title>
+<style>
+body,html{margin:0;height:100%;background:#111;color:#eee;overflow:hidden;display:flex;justify-content:center;align-items:center;}
+#canvas{touch-action:none;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+let lastPos={x:canvas.width/2, y:canvas.height/2};
+let morph=0;
+let lastTime=0;
+
+// audio – low hum + wind‑like noise
+const AudioContext=window.AudioContext||window.webkitAudioContext;
+const audioCtx=new AudioContext();
+function startAudio(){
+  const hum=audioCtx.createOscillator();
+  hum.frequency.value=40;
+  const humGain=audioCtx.createGain();
+  humGain.gain.value=0.02;
+  hum.connect(humGain).connect(audioCtx.destination);
+  hum.start();
+  const noise=audioCtx.createBufferSource();
+  const buffer=audioCtx.createBuffer(1, audioCtx.sampleRate*2, audioCtx.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+  noise.buffer=buffer;
+  const filter=audioCtx.createBiquadFilter();
+  filter.type='lowpass';
+  filter.frequency.value=500;
+  const noiseGain=audioCtx.createGain();
+  noiseGain.gain.value=0.01;
+  noise.connect(filter).connect(noiseGain).connect(audioCtx.destination);
+  noise.start();
+}
+canvas.addEventListener('pointerdown',()=>{
+  if(audioCtx.state==='suspended') audioCtx.resume().then(startAudio);
+  else if(audioCtx.state==='running'){} else startAudio();
+});
+canvas.addEventListener('pointermove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  lastPos={x,y};
+});
+function drawFigure(p,t){
+  const cx=p.x;
+  const cy=p.y;
+  const headR=30*(1-0.4*t); // shrink 40%
+  const torsoW=60*(1-0.4*t);
+  const torsoH=120;
+  const legLen=120+30*t; // lengthen 30px
+  const armLen=80+20*t;
+  const pelvisW=40*(1-0.5*t);
+  ctx.save();
+  ctx.translate(cx,cy);
+  // head
+  ctx.beginPath();
+  ctx.arc(0,-torsoH/2 - headR, headR,0,Math.PI*2);
+  ctx.fillStyle='\#ccc';
+  ctx.fill();
+  // torso
+  ctx.fillStyle='\#bbb';
+  ctx.fillRect(-torsoW/2, -torsoH/2, torsoW, torsoH);
+  // pelvis
+  ctx.fillRect(-pelvisW/2, torsoH/2, pelvisW, 20);
+  // arms
+  ctx.strokeStyle='\#bbb';
+  ctx.lineWidth=12;
+  ctx.beginPath();
+  ctx.moveTo(-torsoW/2, -torsoH/4);
+  ctx.lineTo(-torsoW/2 - armLen, -torsoH/4);
+  ctx.moveTo(torsoW/2, -torsoH/4);
+  ctx.lineTo(torsoW/2 + armLen, -torsoH/4);
+  ctx.stroke();
+  // legs
+  ctx.beginPath();
+  ctx.moveTo(-pelvisW/2, torsoH/2+20);
+  ctx.lineTo(-pelvisW/2, torsoH/2+20 + legLen);
+  ctx.moveTo(pelvisW/2, torsoH/2+20);
+  ctx.lineTo(pelvisW/2, torsoH/2+20 + legLen);
+  ctx.stroke();
+  ctx.restore();
+}
+function animate(ts){
+  const dt=ts-lastTime;
+  lastTime=ts;
+  morph+=dt*0.00002; // slow, ~1 in 50 s
+  if(morph>1) morph=1;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawFigure(lastPos,morph);
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

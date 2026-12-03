@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Neural Pheromone Chamber</title>
+<style>
+body,html{margin:0;height:100%;background:#001a33;overflow:hidden;color:#a0c4ff;font-family:sans-serif;}
+#canvas{display:block;width:100%;height:100%;}
+.overlay{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;background:rgba(0,0,0,0.2);}
+#title{position:absolute;top:10px;left:50%;transform:translateX(-50%);font-size:1.5rem;opacity:0.7;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="overlay"></div>
+<div id="title">Neural Pheromone Chamber</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let w,h;
+function resize(){w=canvas.width=window.innerWidth;h=canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const particles=[];
+function addBurst(x,y){
+  const count=30+Math.random()*20;
+  for(let i=0;i<count;i++){
+    const angle=Math.random()*Math.PI*2;
+    const speed=0.5+Math.random()*1.5;
+    particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:0,ttl:80+Math.random()*40,size:2+Math.random()*2});
+  }
+  if(navigator.vibrate){navigator.vibrate([30,20,30]);}
+  triggerPulse();
+}
+function update(){
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='rgba(0,10,30,0.12)';
+  ctx.fillRect(0,0,w,h);
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx;
+    p.y+=p.vy;
+    p.vx*=0.97;
+    p.vy*=0.97;
+    p.life++;
+    const alpha=1-(p.life/p.ttl);
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+    ctx.fillStyle=`rgba(100,180,255,${alpha*0.6})`;'
+    ctx.fill();
+    if(p.life>p.ttl)particles.splice(i,1);
+  }
+  requestAnimationFrame(update);
+}
+update();
+
+canvas.addEventListener('pointerdown',e=>{addBurst(e.clientX,e.clientY);});
+canvas.addEventListener('pointermove',e=>{if(e.buttons){addBurst(e.clientX,e.clientY);}});
+
+const AudioContext=window.AudioContext||window.webkitAudioContext;
+const audioCtx=new AudioContext();
+let masterGain=audioCtx.createGain();
+masterGain.gain.value=0.2;
+masterGain.connect(audioCtx.destination);
+
+const drone=audioCtx.createOscillator();
+drone.type='sine';
+drone.frequency.value=30;
+const droneGain=audioCtx.createGain();
+droneGain.gain.value=0.1;
+drone.connect(droneGain).connect(masterGain);
+drone.start();
+
+function triggerPulse(){
+  const now=audioCtx.currentTime;
+  const osc=audioCtx.createOscillator();
+  osc.type='triangle';
+  osc.frequency.setValueAtTime(200,now);
+  osc.frequency.exponentialRampToValueAtTime(800,now+0.2);
+  const env=audioCtx.createGain();
+  env.gain.setValueAtTime(0,now);
+  env.gain.linearRampToValueAtTime(0.4,now+0.02);
+  env.gain.exponentialRampToValueAtTime(0.001,now+0.3);
+  osc.connect(env).connect(masterGain);
+  osc.start(now);
+  osc.stop(now+0.4);
+}
+
+function ambientPulse(){
+  triggerPulse();
+  setTimeout(ambientPulse,10000+Math.random()*5000);
+}
+ambientPulse();
+</script>
+</body>
+</html>
