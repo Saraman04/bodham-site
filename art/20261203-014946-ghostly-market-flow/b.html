@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ghostly Market Flow</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: linear-gradient(to bottom, #f0f8ff, #e6f0ff);
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      touch-action: manipulation;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: 100vh;
+    }
+    .tooltip {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.8);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #333;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 0.4; }
+    }
+    .grid-line {
+      stroke: #d4e6ff;
+      stroke-width: 0.5;
+      animation: pulse 4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <svg id="canvas"></svg>
+  <div class="tooltip" id="tooltip"></div>
+  <audio id="chime1" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+  <audio id="chime2" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+  <audio id="wind" src="data:audio/wav;base64,UklGRvCvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto" loop></audio>
+  <script>
+    const svg = document.getElementById('canvas');
+    const tooltip = document.getElementById('tooltip');
+    const chime1 = document.getElementById('chime1');
+    const chime2 = document.getElementById('chime2');
+    const wind = document.getElementById('wind');
+    wind.volume = 0.3;
+    wind.play();
+    
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const gridSize = 40;
+    const ghosts = [];
+    const maxGhosts = 50;
+    let sentiment = 0;
+    
+    // Create grid
+    for (let x = 0; x < width; x += gridSize) {
+      for (let y = 0; y < height; y += gridSize) {
+        const line1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line1.setAttribute('class', 'grid-line');
+        line1.setAttribute('x1', x);
+        line1.setAttribute('y1', y);
+        line1.setAttribute('x2', x + gridSize);
+        line1.setAttribute('y2', y);
+        svg.appendChild(line1);
+        
+        const line2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line2.setAttribute('class', 'grid-line');
+        line2.setAttribute('x1', x);
+        line2.setAttribute('y1', y);
+        line2.setAttribute('x2', x);
+        line2.setAttribute('y2', y + gridSize);
+        svg.appendChild(line2);
+      }
+    }
+    
+    // Ghost class
+    class Ghost {
+      constructor() {
+        this.x = Math.random() * width;
+        this.y = Math.random() * height;
+        this.size = 8 + Math.random() * 12;
+        this.speed = 0.5 + Math.random() * 1.5;
+        this.direction = Math.random() * Math.PI * 2;
+        this.turnSpeed = (Math.random() - 0.5) * 0.05;
+        this.opacity = 0.3 + Math.random() * 0.7;
+        this.hue = 180 + Math.random() * 60;
+        this.saturation = 50 + Math.random() * 50;
+        this.value = 70 + Math.random() * 30;
+        this.tail = [];
+        this.maxTail = 20 + Math.floor(Math.random() * 30);
+        this.polarity = Math.random() > 0.5 ? 1 : -1;
+        this.tradeSize = 1 + Math.random() * 9;
+        this.age = 0;
+        this.lifespan = 300 + Math.floor(Math.random() * 300);
+        this.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        this.element.setAttribute('fill', 'none');
+        this.element.setAttribute('stroke-linecap', 'round');
+        this.updateColor();
+        svg.appendChild(this.element);
+      }
+      
+      updateColor() {
+        const color = `hsla(${this.hue}, ${this.saturation}%, ${this.value}%, ${this.opacity})`;
+        this.element.setAttribute('stroke', color);
+        this.element.setAttribute('stroke-width', this.size * 0.3 * this.tradeSize * 0.1);
+      }
+      
+      update() {
+        this.age++;
+        if (this.age > this.lifespan) {
+          this.reset();
+        }
+        
+        this.direction += this.turnSpeed;
+        this.x += Math.cos(this.direction) * this.speed;
+        this.y += Math.sin(this.direction) * this.speed;
+        
+        // Wrap around edges
+        if (this.x < 0) this.x = width;
+        if (this.x > width) this.x = 0;
+        if (this.y < 0) this.y = height;
+        if (this.y > height) this.y = 0;
+        
+        this.tail.push({x: this.x, y: this.y});
+        if (this.tail.length > this.maxTail) {
+          this.tail.shift();
+        }
+        
+        // Update path
+        let path = `M ${this.tail[0].x} ${this.tail[0].y}`;
+        for (let i = 1; i < this.tail.length; i++) {
+          const prev = this.tail[i-1];
+          const curr = this.tail[i];
+          const cp1x = prev.x + (curr.x - prev.x) * 0.3;
+          const cp1y = prev.y + (curr.y - prev.y) * 0.3;
+          path += ` C ${cp1x} ${cp1y}, ${curr.x} ${curr.y}, ${curr.x} ${curr.y}`;
+        }
+        this.element.setAttribute('d', path);
+        
+        // Play chime occasionally
+        if (Math.random() < 0.005) {
+          const chime = Math.random() > 0.5 ? chime1 : chime2;
+          chime.currentTime = 0;
+          chime.volume = 0.2 + Math.random() * 0.3;
+          chime.play();
+        }
+      }
+      
+      reset() {
+        this.x = Math.random() * width;
+        this.y = Math.random() * height;
+        this.size = 8 + Math.random() * 12;
+        this.speed = 0.5 + Math.random() * 1.5;
+        this.direction = Math.random() * Math.PI * 2;
+        this.turnSpeed = (Math.random() - 0.5) * 0.05;
+        this.opacity = 0.3 + Math.random() * 0.7;
+        this.hue = 180 + Math.random() * 60 + sentiment * 20;
+        this.saturation = 50 + Math.random() * 50;
+        this.value = 70 + Math.random() * 30;
+        this.tail = [];
+        this.maxTail = 20 + Math.floor(Math.random() * 30);
+        this.polarity = Math.random() > 0.5 ? 1 : -1;
+        this.tradeSize = 1 + Math.random() * 9;
+        this.age = 0;
+        this.lifespan = 300 + Math.floor(Math.random() * 300);
+        this.updateColor();
+      }
+      
+      showTooltip() {
+        const sizeNames = ['Tiny', 'Small', 'Medium', 'Large', 'Huge'];
+        const sizeIndex = Math.min(Math.floor(this.tradeSize / 2), 4);
+        tooltip.style.left = `${this.x + 15}px`;
+        tooltip.style.top = `${this.y - 20}px`;
+        tooltip.style.opacity = 1;
+        tooltip.innerHTML = `
+          <strong>${sizeNames[sizeIndex]} ${this.polarity > 0 ? 'Buy' : 'Sell'}</strong><br>
+          Volume: ${Math.round(this.tradeSize * 10)}<br>
+          Speed: ${this.speed.toFixed(1)}<br>
+          Sentiment: ${(sentiment * 100).toFixed(0)}%
+        `;
+      }
+      
+      hideTooltip() {
+        tooltip.style.opacity = 0;
+      }
+    }
+    
+    // Initialize ghosts
+    for (let i = 0; i < maxGhosts; i++) {
+      ghosts.push(new Ghost());
+    }
+    
+    // Animation loop
+    function animate() {
+      // Update sentiment slowly
+      sentiment += (Math.random() * 0.02 - 0.01);
+      sentiment = Math.max(-1, Math.min(1, sentiment));
+      
+      // Update all ghosts
+      ghosts.forEach(ghost => ghost.update());
+      
+      requestAnimationFrame(animate);
+    }
+    animate();
+    
+    // Interaction
+    svg.addEventListener('mousemove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      ghosts.forEach(ghost => {
+        const dx = ghost.x - x;
+        const dy = ghost.y - y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance < 50) {
+          ghost.turnSpeed = (Math.random() - 0.5) * 0.2;
+          ghost.showTooltip();
+        }
+      });
+    });
+    
+    svg.addEventListener('mouseleave', () => {
+      ghosts.forEach(ghost => ghost.hideTooltip());
+    });
+    
+    // Touch support
+    svg.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const touch = e.touches[0];
+      const x = touch.clientX - rect.left;
+      const y = touch.clientY - rect.top;
+      
+      ghosts.forEach(ghost => {
+        const dx = ghost.x - x;
+        const dy = ghost.y - y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        
+        if (distance < 50) {
+          ghost.turnSpeed = (Math.random() - 0.5) * 0.2;
+          ghost.showTooltip();
+        }
+      });
+    });
+    
+    svg.addEventListener('touchend', () => {
+      ghosts.forEach(ghost => ghost.hideTooltip());
+    });
+    
+    // Handle resize
+    window.addEventListener('resize', () => {
+      const newWidth = window.innerWidth;
+      const newHeight = window.innerHeight;
+      svg.setAttribute('width', newWidth);
+      svg.setAttribute('height', newHeight);
+    });
+    
+    // Simple base64 audio placeholders (short silent sounds to avoid errors)
+    function silentAudio() {
+      return 'UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    }
+    chime1.src = silentAudio();
+    chime2.src = silentAudio();
+    wind.src = silentAudio();
+  </script>
+</body>
+</html>

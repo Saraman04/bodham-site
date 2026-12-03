@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Mu‑Rhythm Ticket Booth</title>
+<style>
+body{margin:0;background:#2b180f;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+#booth{position:absolute;bottom:20px;left:20px;width:200px;height:120px;background:#8c4a2b;border-radius:8px;box-shadow:0 0 20px rgba(255,140,0,0.6);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffae00;cursor:pointer;user-select:none;}
+#price{font-size:1.5em;margin-top:8px;}
+#canvas{flex:1;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="booth">
+<div>Ticket Booth</div>
+<div id="price">0.00</div>
+</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+let pulse=0;
+let radius=0;
+let time=0;
+function drawStadium(){
+  ctx.fillStyle='#3e210b';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width/2,canvas.height*0.7);
+  for(let r=0;r<8;r++){
+    let seats=20+r*5;
+    let rad=200+r*30;
+    for(let i=0;i<seats;i++){
+      let angle=Math.PI*(i/(seats-1)-0.5);
+      let x=Math.cos(angle)*rad;
+      let y=Math.sin(angle)*rad;
+      ctx.fillStyle=`rgba(255,140,0,${0.2+r*0.1})`;
+      ctx.beginPath();
+      ctx.arc(x,y,12,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function drawPulse(){
+  if(pulse>0){
+    ctx.save();
+    ctx.globalAlpha=0.4;
+    ctx.fillStyle='rgba(255,100,0,0.3)';
+    ctx.beginPath();
+    ctx.arc(canvas.width/2,canvas.height*0.7,radius,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+function update(dt){
+  time+=dt;
+  const priceBase=5;
+  const priceVar=2;
+  const price=priceBase+priceVar*Math.sin(time*0.5);
+  document.getElementById('price').textContent=price.toFixed(2);
+  if(pulse>0){
+    pulse-=dt;
+    radius+=dt*80;
+    if(radius>canvas.width) radius=canvas.width;
+  }
+}
+function loop(){
+  const dt=0.016;
+  update(dt);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawStadium();
+  drawPulse();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+// Audio – low‑frequency thump
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function playThump(){
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(60,audioCtx.currentTime);
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.3,audioCtx.currentTime+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.3);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.35);
+}
+function vibrate(){
+  const booth=document.getElementById('booth');
+  booth.style.transform='translateY(-2px)';
+  setTimeout(()=>{booth.style.transform='';},50);
+}
+// Interaction
+document.getElementById('booth').addEventListener('click',()=>{
+  pulse=1;
+  radius=0;
+  playThump();
+  vibrate();
+});
+// Subtle background shift with pointer
+document.body.addEventListener('pointermove',e=>{
+  const hue= (e.clientX/window.innerWidth)*30 + 10; // 10‑40 hue range
+  document.body.style.background=`hsl(${hue},30%,10%)`;
+});
+</script>
+</body>
+</html>

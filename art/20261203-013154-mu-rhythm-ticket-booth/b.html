@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mu-Rhythm Ticket Booth</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f5e6d3;
+            font-family: 'Georgia', serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: manipulation;
+        }
+        
+        #kiosk {
+            width: 300px;
+            height: 400px;
+            background: linear-gradient(145deg, #8B4513, #A0522D);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            position: relative;
+            overflow: hidden;
+            border: 8px solid #654321;
+        }
+        
+        #screen {
+            width: 260px;
+            height: 200px;
+            background-color: rgba(255, 165, 0, 0.8);
+            margin: 40px auto 0;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 0 15px rgba(255, 140, 0, 0.7);
+        }
+        
+        #price-display {
+            font-size: 2.5rem;
+            color: #8B0000;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+        
+        #buy-button {
+            width: 120px;
+            height: 50px;
+            background-color: #FF4500;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        
+        #buy-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            position: absolute;
+            background-color: rgba(255, 140, 0, 0.7);
+            box-shadow: 0 0 10px rgba(255, 140, 0, 0.9);
+        }
+        
+        #stadium {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            opacity: 0.8;
+        }
+        
+        .wave {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 100, 0, 0.3) 0%, rgba(255, 100, 0, 0) 70%);
+            transform: scale(0);
+            opacity: 0;
+        }
+        
+        #rhythm-indicator {
+            width: 20px;
+            height: 20px;
+            background-color: #FF4500;
+            border-radius: 50%;
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div id="stadium">
+        <svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
+            <path d="M400,50 C100,50 100,550 400,550 C700,550 700,50 400,50 Z" fill="#CD853F" opacity="0.7"/>
+            <ellipse cx="400" cy="300" rx="350" ry="150" fill="#A0522D" opacity="0.5"/>
+            <rect x="50" y="200" width="700" height="200" fill="#8B4513" opacity="0.3"/>
+            <circle cx="400" cy="300" r="100" fill="#654321" opacity="0.4"/>
+        </svg>
+    </div>
+    
+    <div id="kiosk">
+        <div id="rhythm-indicator"></div>
+        <div class="led" style="top: 20px; left: 30px;"></div>
+        <div class="led" style="top: 20px; right: 30px;"></div>
+        <div class="led" style="bottom: 20px; left: 30px;"></div>
+        <div class="led" style="bottom: 20px; right: 30px;"></div>
+        <div class="led" style="top: 50%; left: 10px; transform: translateY(-50%);"></div>
+        <div class="led" style="top: 50%; right: 10px; transform: translateY(-50%);"></div>
+        
+        <div id="screen">
+            <div id="price-display">$12</div>
+            <button id="buy-button">BUY</button>
+        </div>
+    </div>
+    
+    <script>
+        const buyButton = document.getElementById('buy-button');
+        const priceDisplay = document.getElementById('price-display');
+        const rhythmIndicator = document.getElementById('rhythm-indicator');
+        const stadium = document.getElementById('stadium');
+        const kiosk = document.getElementById('kiosk');
+        
+        let basePrice = 12;
+        let pulseScale = 1;
+        let collectiveRhythm = 60; // BPM
+        let lastPulseTime = 0;
+        let ticketsSold = 0;
+        
+        // Generate random LEDs
+        for (let i = 0; i < 15; i++) {
+            const led = document.createElement('div');
+            led.className = 'led';
+            led.style.top = `${Math.random() * 350 + 25}px`;
+            led.style.left = `${Math.random() * 250 + 25}px`;
+            led.style.animation = `flicker ${Math.random() * 2 + 1}s infinite alternate`;
+            kiosk.appendChild(led);
+        }
+        
+        // Add flicker animation
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes flicker {
+                0% { opacity: 0.3; }
+                100% { opacity: 0.9; }
+            }
+        `;
+        document.head.appendChild(style);
+        
+        // Generate price based on rhythm
+        function updatePrice() {
+            const priceVariation = Math.sin(Date.now() / 1000) * 2;
+            const rhythmicPrice = basePrice + priceVariation + (collectiveRhythm - 60) * 0.1;
+            priceDisplay.textContent = `$${Math.round(rhythmicPrice * 10) / 10}`;
+        }
+        
+        setInterval(updatePrice, 100);
+        
+        // Pulse animation
+        function createPulse() {
+            const wave = document.createElement('div');
+            wave.className = 'wave';
+            stadium.appendChild(wave);
+            
+            // Random position within stadium
+            const angle = Math.random() * Math.PI * 2;
+            const distance = Math.random() * 300 + 100;
+            const x = 400 + Math.cos(angle) * distance;
+            const y = 300 + Math.sin(angle) * distance * 0.7;
+            
+            wave.style.left = `${x - 400}px`;
+            wave.style.top = `${y - 300}px`;
+            
+            // Animate pulse
+            const startTime = Date.now();
+            const duration = 2000;
+            
+            function animatePulse() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                const scale = progress * 10;
+                const opacity = 1 - progress;
+                
+                wave.style.transform = `scale(${scale})`;
+                wave.style.opacity = opacity;
+                
+                if (progress < 1) {
+                    requestAnimationFrame(animatePulse);
+                } else {
+                    stadium.removeChild(wave);
+                }
+            }
+            
+            animatePulse();
+        }
+        
+        // Collective rhythm visualization
+        function updateRhythm() {
+            const now = Date.now();
+            const pulseInterval = 60000 / collectiveRhythm;
+            
+            if (now - lastPulseTime > pulseInterval) {
+                rhythmIndicator.style.transform = 'scale(1.5)';
+                rhythmIndicator.style.opacity = '1';
+                
+                setTimeout(() => {
+                    rhythmIndicator.style.transform = 'scale(1)';
+                    rhythmIndicator.style.opacity = '0.7';
+                }, 100);
+                
+                lastPulseTime = now;
+                createPulse();
+                
+                // Play subtle heartbeat sound
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(60, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.2);
+                
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.2);
+            }
+            
+            requestAnimationFrame(updateRhythm);
+        }
+        
+        // Buy ticket
+        buyButton.addEventListener('click', () => {
+            ticketsSold++;
+            collectiveRhythm = Math.min(100, 60 + ticketsSold * 2);
+            pulseScale = 1 + ticketsSold * 0.1;
+            
+            // Visual feedback
+            kiosk.style.transform = 'scale(1.05)';
+            setTimeout(() => {
+                kiosk.style.transform = 'scale(1)';
+            }, 100);
+            
+            // Create bonus pulse
+            createPulse();
+        });
+        
+        // Touch/mouse movement interaction
+        document.addEventListener('pointermove', (e) => {
+            const x = e.clientX / window.innerWidth;
+            const y = e.clientY / window.innerHeight;
+            
+            // Subtle price adjustment based on position
+            basePrice = 10 + x * 5 + (1 - y) * 3;
+            
+            // LED brightness adjustment
+            const leds = document.querySelectorAll('.led');
+            leds.forEach((led, i) => {
+                const distance = Math.hypot(
+                    (parseFloat(led.style.left) + 150 - e.clientX) / 300,
+                    (parseFloat(led.style.top) + 200 - e.clientY) / 300
+                );
+                const brightness = Math.max(0.3, 0.9 - distance * 0.5);
+                led.style.opacity = brightness;
+            });
+        });
+        
+        // Start rhythm visualization
+        updateRhythm();
+    </script>
+</body>
+</html>
