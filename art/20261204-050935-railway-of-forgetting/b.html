@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Railway of Forgetting</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #f0f8ff, #e6f0ff);
+            font-family: 'Arial', sans-serif;
+            height: 100vh;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 12px;
+            color: #555;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            user-select: none;
+        }
+        @media (max-width: 768px) {
+            #info {
+                font-size: 10px;
+                bottom: 5px;
+                left: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info">Click anywhere to dispatch a memory</div>
+    <audio id="ambient" loop>
+        <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+    </audio>
+    <audio id="trainDepart">
+        <source src="data:audio/wav;base64,UklGRjxvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+    </audio>
+    <audio id="nodeFade">
+        <source src="data:audio/wav;base64,UklGRjhvT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+    </audio>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        const ambient = document.getElementById('ambient');
+        const trainDepart = document.getElementById('trainDepart');
+        const nodeFade = document.getElementById('nodeFade');
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Base64 encoded minimal audio (placeholder sounds)
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let ambientSource;
+        let hapticFeedback = () => {};
+
+        // Try to enable haptic feedback if available
+        if (navigator.vibrate) {
+            hapticFeedback = () => navigator.vibrate(50);
+        }
+
+        // Create ambient hum
+        function createAmbientSound() {
+            const buffer = audioContext.createBuffer(1, 44100 * 2, 44100);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = Math.sin(i * 0.01) * 0.1 + Math.sin(i * 0.03) * 0.05;
+            }
+            ambientSource = audioContext.createBufferSource();
+            ambientSource.buffer = buffer;
+            ambientSource.loop = true;
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.2;
+            ambientSource.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            ambientSource.start();
+        }
+
+        // Create train departure sound
+        function playTrainDepart() {
+            const buffer = audioContext.createBuffer(1, 44100 * 0.5, 44100);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = Math.sin(i * 0.1) * 0.3 * (1 - i / data.length);
+            }
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.5;
+            source.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            source.start();
+        }
+
+        // Create node fade sound
+        function playNodeFade() {
+            const buffer = audioContext.createBuffer(1, 44100 * 0.3, 44100);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = Math.sin(i * 0.05) * 0.2 * (1 - i / data.length) + Math.random() * 0.02;
+            }
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            const gainNode = audioContext.createGain();
+            gainNode.gain.value = 0.3;
+            source.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            source.start();
+        }
+
+        // Railway tracks
+        const tracks = [];
+        const trackCount = 12;
+        const trackWidth = 2;
+        const trackSpacing = 40;
+        const trackHeight = canvas.height * 0.8;
+        
+        for (let i = 0; i < trackCount; i++) {
+            tracks.push({
+                x: canvas.width * 0.1 + i * trackSpacing,
+                y: canvas.height * 0.9,
+                width: trackWidth,
+                height: trackHeight,
+                color: `hsl(${200 + i * 3}, 70%, ${60 + i * 2}%)`,
+                targetY: canvas.height * 0.2 + Math.random() * 100,
+                progress: 0,
+                active: false
+            });
+        }
+
+        // Trains
+        const trains = [];
+        const maxTrains = 3;
+
+        // Nodes (memories)
+        const nodes = [];
+        const stationY = canvas.height * 0.3;
+
+        // Animation
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw tracks
+            tracks.forEach(track => {
+                const gradient = ctx.createLinearGradient(track.x, track.y, track.x, track.y - trackHeight);
+                gradient.addColorStop(0, track.color);
+                gradient.addColorStop(1, `hsl(${200 + tracks.indexOf(track) * 3}, 70%, 40%)`);
+                
+                ctx.beginPath();
+                ctx.moveTo(track.x, track.y);
+                ctx.quadraticCurveTo(
+                    track.x + 50,
+                    track.y - track.height / 2,
+                    track.x,
+                    track.y - track.height
+                );
+                ctx.lineWidth = track.width;
+                ctx.strokeStyle = gradient;
+                ctx.stroke();
+            });
+
+            // Update and draw trains
+            trains.forEach((train, index) => {
+                if (train.progress < 1) {
+                    train.progress += 0.005;
+                    train.x = train.track.x;
+                    train.y = train.track.y - train.track.height * train.progress;
+                    
+                    // Quadratic curve for track
+                    const controlX = train.track.x + 50;
+                    const controlY = train.track.y - train.track.height / 2;
+                    const t = train.progress;
+                    train.y = (1-t)*(1-t)*train.track.y + 2*(1-t)*t*controlY + t*t*(train.track.y - train.track.height);
+                } else {
+                    // Arrived at station
+                    if (!train.arrived) {
+                        train.arrived = true;
+                        train.node = {
+                            x: train.x,
+                            y: stationY,
+                            size: 15,
+                            opacity: 1,
+                            color: train.track.color
+                        };
+                        nodes.push(train.node);
+                        playNodeFade();
+                    }
+                    
+                    // Fade out train
+                    train.opacity -= 0.01;
+                    if (train.opacity <= 0) {
+                        trains.splice(index, 1);
+                    }
+                }
+                
+                // Draw train
+                if (train.progress < 1 || train.opacity > 0) {
+                    ctx.save();
+                    ctx.globalAlpha = train.opacity;
+                    ctx.beginPath();
+                    ctx.ellipse(train.x, train.y, 8, 15, 0, 0, Math.PI * 2);
+                    ctx.fillStyle = `hsl(${200 + tracks.indexOf(train.track) * 3}, 80%, 70%)`;
+                    ctx.fill();
+                    
+                    // Train body
+                    ctx.beginPath();
+                    ctx.roundRect(train.x - 15, train.y - 8, 30, 16, 3);
+                    ctx.fillStyle = `hsl(${200 + tracks.indexOf(train.track) * 3}, 80%, 60%)`;
+                    ctx.fill();
+                    
+                    // Windows
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+                    for (let i = 0; i < 3; i++) {
+                        ctx.beginPath();
+                        ctx.roundRect(train.x - 10 + i * 10, train.y - 4, 8, 6, 1);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+            });
+
+            // Update and draw nodes
+            nodes.forEach((node, index) => {
+                node.opacity -= 0.005;
+                if (node.opacity <= 0) {
+                    nodes.splice(index, 1);
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = node.opacity;
+                    ctx.beginPath();
+                    ctx.arc(node.x, node.y, node.size * node.opacity, 0, Math.PI * 2);
+                    ctx.fillStyle = node.color;
+                    ctx.fill();
+                    
+                    // Glow effect
+                    const gradient = ctx.createRadialGradient(
+                        node.x, node.y, 0,
+                        node.x, node.y, node.size * 2 * node.opacity
+                    );
+                    gradient.addColorStop(0, node.color);
+                    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = gradient;
+                    ctx.fill();
+                    ctx.restore();
+                }
+            });
+
+            // Draw station
+            ctx.beginPath();
+            ctx.roundRect(canvas.width * 0.3, stationY - 20, canvas.width * 0.4, 40, 5);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Station name
+            ctx.font = 'italic 14px Arial';
+            ctx.fillStyle = 'rgba(100, 100, 100, 0.7)';
+            ctx.textAlign = 'center';
+            ctx.fillText('Šķirotava Station', canvas.width * 0.5, stationY + 5);
+
+            requestAnimationFrame(animate);
+        }
+
+        // Handle click/tap
+        function handleInteraction(e) {
+            if (trains.length >= maxTrains) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            // Find closest track
+            let closestTrack = null;
+            let minDist = Infinity;
+
+            tracks.forEach(track => {
+                const dist = Math.abs(x - track.x);
+                if (dist < minDist && dist < trackSpacing / 2) {
+                    minDist = dist;
+                    closestTrack = track;
+                }
+            });
+
+            if (closestTrack) {
+                closestTrack.active = true;
+                trains.push({
+                    track: closestTrack,
+                    x: closestTrack.x,
+                    y: closestTrack.y,
+                    progress: 0,
+                    opacity: 1,
+                    arrived: false
+                });
+                playTrainDepart();
+                hapticFeedback();
+            }
+        }
+
+        canvas.addEventListener('click', handleInteraction);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInteraction(e.touches[0]);
+        });
+
+        // Start animation
+        createAmbientSound();
+        animate();
+        
+        // Fade in
+        canvas.style.opacity = 0;
+        let opacity = 0;
+        const fadeIn = setInterval(() => {
+            opacity += 0.05;
+            canvas.style.opacity = opacity;
+            if (opacity >= 1) clearInterval(fadeIn);
+        }, 50);
+    </script>
+</body>
+</html>

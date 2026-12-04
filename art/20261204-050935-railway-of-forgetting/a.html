@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Railway of Forgetting</title>
+<style>
+    body{margin:0;overflow:hidden;background:#0e0e1f;display:flex;justify-content:center;align-items:center;height:100vh;}
+    canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+// ---------- audio hum ----------
+let audioCtx=null;
+function startAudio(){
+    if(audioCtx) return;
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+    osc.type='sine';
+    osc.frequency.value=30; // low hum
+    gain.gain.value=0.02;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+}
+// start on first interaction (required by browsers)
+window.addEventListener('click',startAudio,{once:true});
+window.addEventListener('touchstart',startAudio,{once:true});
+
+// ---------- geometry helpers ----------
+function lerp(a,b,t){return a+(b-a)*t;}
+function dist2(ax,ay,bx,by){const dx=ax-bx, dy=ay-by;return dx*dx+dy*dy;}
+function pointOnLine(p1,p2,t){return {x:lerp(p1.x,p2.x,t), y:lerp(p1.y,p2.y,t)};}
+function nearestPointOnPoly(poly,x,y){let bestDist=Infinity, bestPt=null, bestSegIdx=0, bestT=0;
+    for(let i=0;i<poly.length-1;i++){
+        const a=poly[i], b=poly[i+1];
+        // project point onto segment
+        const vx=b.x-a.x, vy=b.y-a.y;
+        const len2=vx*vx+vy*vy;
+        let t= ((x-a.x)*vx + (y-a.y)*vy)/len2;
+        t=Math.max(0,Math.min(1,t));
+        const proj=pointOnLine(a,b,t);
+        const d=dist2(x,y,proj.x,proj.y);
+        if(d<bestDist){bestDist=d;bestPt=proj;bestSegIdx=i;bestT=t;}
+    }
+    return {pt:bestPt, seg:bestSegIdx, t:bestT, dist:Math.sqrt(bestDist)};
+}
+
+// ---------- ribbons ----------
+const ribbons=[
+    // each ribbon is an array of points (x,y) in canvas coordinates
+    [{x:0.1, y:0.8},{x:0.3, y:0.4},{x:0.5, y:0.5},{x:0.7, y:0.3},{x:0.9, y:0.7}],
+    [{x:0.15, y:0.2},{x:0.35, y:0.15},{x:0.55, y:0.35},{x:0.75, y:0.2},{x:0.95, y:0.4}],
+    [{x:0.05, y:0.5},{x:0.25, y:0.6},{x:0.45, y:0.2},{x:0.65, y:0.6},{x:0.85, y:0.5}]
+];
+// scale to canvas size
+function scaleRibbon(r){return r.map(p=>({x:p.x*canvas.width, y:p.y*canvas.height}));}
+let scaledRibbons=ribbons.map(scaleRibbon);
+
+// ---------- train ----------
+let train={active:false, ribbonIdx:0, t:0, speed:0.0015, stationT:0.6, nodeDropped:false};
+
+// ---------- nodes (deposited memory) ----------
+let nodes=[]; // {x,y,life}
+// ---------- particles ----------
+let particles=[]; // {x,y,vx,vy,life}
+
+// ---------- interaction ----------
+function launchTrain(x,y){
+    // find nearest ribbon overall
+    let best={dist:Infinity, idx:-1, seg:0, t:0, pt:null};
+    for(let i=0;i<scaledRibbons.length;i++){
+        const r=scaledRibbons[i];
+        const res=nearestPointOnPoly(r,x,y);
+        if(res.dist<best.dist){best={...res, idx:i};}
+    }
+    train.active=true;
+    train.ribbonIdx=best.idx;
+    train.t=0;
+    train.nodeDropped=false;
+    // vibrate if possible
+    if(navigator.vibrate) navigator.vibrate([30,20,30]);
+}
+canvas.addEventListener('pointerdown',e=>{
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const y=e.clientY-rect.top;
+    launchTrain(x,y);
+});
+
+// ---------- animation ----------
+function draw(){
+    // clear with slight fade for trails
+    ctx.fillStyle='rgba(14,14,31,0.9)';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    // draw ribbons
+    scaledRibbons.forEach((poly,i)=>{
+        const grad=ctx.createLinearGradient(poly[0].x,poly[0].y,poly[poly.length-1].x,poly[poly.length-1].y);
+        grad.addColorStop(0,'#5ed4c2'); // teal
+        grad.addColorStop(1,'#ffb347'); // amber
+        ctx.strokeStyle=grad;
+        ctx.lineWidth=4;
+        ctx.beginPath();
+        ctx.moveTo(poly[0].x,poly[0].y);
+        for(let p of poly.slice(1)) ctx.lineTo(p.x,p.y);
+        ctx.stroke();
+    });
+    // update train
+    if(train.active){
+        const poly=scaledRibbons[train.ribbonIdx];
+        // move along poly using parameter t that maps to length proportionally
+        // approximate by linear interpolation across total length
+        const totalLen=poly.reduce((sum,pt,i)=>i===0?0:sum+Math.hypot(pt.x-poly[i-1].x,pt.y-poly[i-1].y),0);
+        let traveled=0;
+        let segIdx=0;
+        while(segIdx<poly.length-1){
+            const segLen=Math.hypot(poly[segIdx+1].x-poly[segIdx].x, poly[segIdx+1].y-poly[segIdx].y);
+            const segPortion=segLen/totalLen;
+            if(train.t>traveled+segPortion){
+                traveled+=segPortion;
+                segIdx++;
+            } else break;
+        }
+        const segStart=poly[segIdx];
+        const segEnd=poly[segIdx+1];
+        const localT=(train.t-traveled)/((Math.hypot(segEnd.x-segStart.x,segEnd.y-segStart.y))/totalLen);
+        const pos=pointOnLine(segStart,segEnd,localT);
+        // draw train
+        ctx.save();
+        ctx.translate(pos.x,pos.y);
+        ctx.rotate(Math.atan2(segEnd.y-segStart.y, segEnd.x-segStart.x));
+        ctx.fillStyle='rgba(255,255,255,0.9)';
+        ctx.strokeStyle='rgba(200,200,255,0.8)';
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        ctx.moveTo(-12,-6); ctx.lineTo(12,-6); ctx.lineTo(12,6); ctx.lineTo(-12,6); ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        // check for station
+        if(!train.nodeDropped && train.t>=train.stationT){
+            // create node
+            nodes.push({x:pos.x, y:pos.y, life:100});
+            // particles burst
+            for(let i=0;i<30;i++){
+                const angle=Math.random()*2*Math.PI;
+                const speed=2+Math.random()*2;
+                particles.push({x:pos.x, y:pos.y, vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed, life:80});
+            }
+            train.nodeDropped=true;
+        }
+        // advance
+        train.t+=train.speed;
+        if(train.t>1){train.active=false;}
+    }
+    // draw nodes
+    nodes.forEach((n,i)=>{
+        const alpha=n.life/100;
+        ctx.fillStyle=`rgba(255,200,150,${alpha})`;
+        ctx.beginPath();
+        ctx.arc(n.x,n.y,12,0,2*Math.PI);
+        ctx.fill();
+        n.life-=1.5;
+    });
+    nodes=nodes.filter(n=>n.life>0);
+    // draw particles
+    particles.forEach(p=>{
+        ctx.fillStyle=`rgba(255,255,255,${p.life/80})`;
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,2,0,2*Math.PI);
+        ctx.fill();
+        p.x+=p.vx; p.y+=p.vy; p.life-=2;
+    });
+    particles=particles.filter(p=>p.life>0);
+    requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
