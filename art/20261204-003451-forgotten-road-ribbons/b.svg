@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="fade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4ECDC4" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#4ECDC4" stop-opacity="0.1"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+    <path id="highway" d="M50,500 C100,450 150,480 200,470 C250,460 300,490 350,480 C400,470 450,440 500,450 C550,460 600,430 650,440 C700,450 750,420 800,430 C850,440 900,410 950,420" fill="none" />
+  </defs>
+  
+  <!-- Background: minimalist Arkansas map outline -->
+  <path d="M50,50 L100,40 L150,60 L200,50 L250,70 L300,40 L350,60 L400,50 L450,30 L500,40 L550,60 L600,30 L650,50 L700,40 L750,60 L800,50 L850,70 L900,40 L950,60 L950,550 L50,550 Z" fill="#F8F8F8" stroke="#E0E0E0" stroke-width="1"/>
+  
+  <!-- Highway ribbon with traffic-modulated thickness and fading opacity -->
+  <g filter="url(#glow)">
+    <path d="M50,500 C100,450 150,480 200,470 C250,460 300,490 350,480" stroke="url(#fade)" stroke-width="12" stroke-linecap="round" fill="none"/>
+    <path d="M350,480 C400,470 450,440 500,450" stroke="url(#fade)" stroke-width="8" stroke-linecap="round" fill="none"/>
+    <path d="M500,450 C550,460 600,430 650,440" stroke="url(#fade)" stroke-width="6" stroke-linecap="round" fill="none"/>
+    <path d="M650,440 C700,450 750,420 800,430" stroke="url(#fade)" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M800,430 C850,440 900,410 950,420" stroke="url(#fade)" stroke-width="2" stroke-linecap="round" fill="none"/>
+  </g>
+  
+  <!-- Interactive segments with tooltips -->
+  <g>
+    <!-- Segment 1: Pocahontas (high traffic) -->
+    <path d="M50,500 C100,450 150,480 200,470" stroke="transparent" stroke-width="20" fill="none"
+          onmouseover="evt.target.setAttribute('stroke', '#4ECDC4'); evt.target.setAttribute('opacity', '0.3'); showTooltip(evt, '8,200 vehicles/day\nSchool run, local markets')"
+          onmouseout="evt.target.setAttribute('stroke', 'transparent'); hideTooltip()"/>
+    
+    <!-- Segment 2: Middle stretch (moderate traffic) -->
+    <path d="M350,480 C400,470 450,440 500,450" stroke="transparent" stroke-width="15" fill="none"
+          onmouseover="evt.target.setAttribute('stroke', '#4ECDC4'); evt.target.setAttribute('opacity', '0.3'); showTooltip(evt, '3,500 vehicles/day\nWeekend trips, farm routes')"
+          onmouseout="evt.target.setAttribute('stroke', 'transparent'); hideTooltip()"/>
+    
+    <!-- Segment 3: Northern stretch (low traffic) -->
+    <path d="M800,430 C850,440 900,410 950,420" stroke="transparent" stroke-width="10" fill="none"
+          onmouseover="evt.target.setAttribute('stroke', '#4ECDC4'); evt.target.setAttribute('opacity', '0.3'); showTooltip(evt, '1,200 vehicles/day\nScenic drives, quiet roads')"
+          onmouseout="evt.target.setAttribute('stroke', 'transparent'); hideTooltip()"/>
+  </g>
+  
+  <!-- Tooltip (hidden by default) -->
+  <rect id="tooltip-bg" x="0" y="0" width="200" height="60" rx="5" ry="5" fill="white" stroke="#4ECDC4" stroke-width="1" opacity="0"/>
+  <text id="tooltip-text" x="10" y="25" font-family="Arial" font-size="12" fill="#333" opacity="0">
+    <tspan x="10" dy="0">Vehicle count:</tspan>
+    <tspan x="10" dy="15">Mnemonic note:</tspan>
+  </text>
+  
+  <script type="application/ecmascript">
+    <![CDATA[
+      function showTooltip(evt, content) {
+        const tooltipBg = document.getElementById('tooltip-bg');
+        const tooltipText = document.getElementById('tooltip-text');
+        const lines = content.split('\n');
+        tooltipText.innerHTML = '';
+        lines.forEach((line, i) => {
+          const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+          tspan.setAttribute('x', '10');
+          tspan.setAttribute('dy', i === 0 ? '15' : '20');
+          tspan.textContent = line;
+          tooltipText.appendChild(tspan);
+        });
+        
+        const x = evt.clientX - 100;
+        const y = evt.clientY - 70;
+        tooltipBg.setAttribute('x', x);
+        tooltipBg.setAttribute('y', y);
+        tooltipBg.setAttribute('opacity', '1');
+        tooltipText.setAttribute('x', x + 10);
+        tooltipText.setAttribute('y', y + 20);
+        tooltipText.setAttribute('opacity', '1');
+      }
+      
+      function hideTooltip() {
+        document.getElementById('tooltip-bg').setAttribute('opacity', '0');
+        document.getElementById('tooltip-text').setAttribute('opacity', '0');
+      }
+    ]]>
+  </script>
+</svg>

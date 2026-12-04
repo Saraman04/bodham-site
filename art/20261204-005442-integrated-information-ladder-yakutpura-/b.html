@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integrated Information Ladder: Yakutpura Ascent</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #87CEEB, #E0F7FA);
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: manipulation;
+        }
+        canvas {
+            border: 3px solid #FFD700;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+        }
+        #counter {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            color: #333;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+        #addFriend {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 18px;
+            padding: 8px 15px;
+            background: #FFD700;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s;
+        }
+        #addFriend:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <div id="counter">Φ: 1</div>
+    <button id="addFriend">Add Friend</button>
+    <canvas id="canvas"></canvas>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const counter = document.getElementById('counter');
+        const addFriendBtn = document.getElementById('addFriend');
+        
+        // Set canvas size
+        canvas.width = Math.min(window.innerWidth - 40, 600);
+        canvas.height = canvas.width * 1.5;
+        
+        // Child-drawn style parameters
+        const stepHeight = canvas.height / 15;
+        const stepWidth = canvas.width * 0.8;
+        const stepX = canvas.width * 0.1;
+        const ladderWidth = 20;
+        const ladderX = canvas.width * 0.7;
+        
+        // Game state
+        let phi = 1;
+        let currentStep = 0;
+        let climbers = [];
+        let ladderRungs = [];
+        let lastTime = 0;
+        let audioContext;
+        let whistleSound, chimeSound, chatterSound;
+        let whistleNode, chimeNode, chatterNode;
+        
+        // Initialize audio
+        function initAudio() {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Create whistle sound
+            whistleSound = audioContext.createOscillator();
+            whistleSound.type = 'sine';
+            whistleSound.frequency.setValueAtTime(800, audioContext.currentTime);
+            whistleSound.frequency.exponentialRampToValueAtTime(400, audioContext.currentTime + 1);
+            whistleNode = audioContext.createGain();
+            whistleNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+            whistleSound.connect(whistleNode);
+            whistleNode.connect(audioContext.destination);
+            
+            // Create chime sound
+            chimeSound = audioContext.createOscillator();
+            chimeSound.type = 'sine';
+            chimeNode = audioContext.createGain();
+            chimeNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            chimeNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.5);
+            chimeSound.connect(chimeNode);
+            chimeNode.connect(audioContext.destination);
+            
+            // Create chatter sound
+            chatterSound = audioContext.createBufferSource();
+            const buffer = audioContext.createBuffer(1, audioContext.sampleRate * 2, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < data.length; i++) {
+                data[i] = Math.random() * 0.1;
+            }
+            chatterSound.buffer = buffer;
+            chatterSound.loop = true;
+            const chatterFilter = audioContext.createBiquadFilter();
+            chatterFilter.type = 'bandpass';
+            chatterFilter.frequency.value = 1000;
+            chatterSound.connect(chatterFilter);
+            chatterNode = audioContext.createGain();
+            chatterNode.gain.setValueAtTime(0.01, audioContext.currentTime);
+            chatterFilter.connect(chatterNode);
+            chatterNode.connect(audioContext.destination);
+            chatterSound.start();
+        }
+        
+        // Draw child-style sun
+        function drawSun() {
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(canvas.width * 0.2, canvas.height * 0.15, 30, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Sun rays
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                const x1 = canvas.width * 0.2 + Math.cos(angle) * 30;
+                const y1 = canvas.height * 0.15 + Math.sin(angle) * 30;
+                const x2 = canvas.width * 0.2 + Math.cos(angle) * 50;
+                const y2 = canvas.height * 0.15 + Math.sin(angle) * 50;
+                
+                ctx.strokeStyle = '#FFD700';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        }
+        
+        // Draw child-style stairs
+        function drawStairs() {
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 3;
+            
+            // Draw steps
+            for (let i = 0; i < 12; i++) {
+                ctx.beginPath();
+                ctx.moveTo(stepX, canvas.height - (i * stepHeight));
+                ctx.lineTo(stepX + stepWidth, canvas.height - (i * stepHeight));
+                ctx.stroke();
+                
+                // Draw side lines
+                ctx.beginPath();
+                ctx.moveTo(stepX, canvas.height - (i * stepHeight));
+                ctx.lineTo(stepX, canvas.height - ((i + 1) * stepHeight));
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(stepX + stepWidth, canvas.height - (i * stepHeight));
+                ctx.lineTo(stepX + stepWidth, canvas.height - ((i + 1) * stepHeight));
+                ctx.stroke();
+            }
+        }
+        
+        // Draw ladder
+        function drawLadder() {
+            ctx.strokeStyle = '#8B4513';
+            ctx.lineWidth = 5;
+            
+            // Draw sides
+            ctx.beginPath();
+            ctx.moveTo(ladderX, canvas.height - (12 * stepHeight));
+            ctx.lineTo(ladderX, canvas.height);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(ladderX + ladderWidth, canvas.height - (12 * stepHeight));
+            ctx.lineTo(ladderX + ladderWidth, canvas.height);
+            ctx.stroke();
+            
+            // Draw rungs
+            ladderRungs.forEach(rung => {
+                ctx.fillStyle = rung.color;
+                ctx.beginPath();
+                ctx.rect(ladderX, rung.y, ladderWidth, 5);
+                ctx.fill();
+            });
+        }
+        
+        // Draw climbers
+        function drawClimbers() {
+            climbers.forEach(climber => {
+                // Body
+                ctx.strokeStyle = climber.color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(climber.x, climber.y);
+                ctx.lineTo(climber.x, climber.y - 20);
+                ctx.stroke();
+                
+                // Arms
+                ctx.beginPath();
+                ctx.moveTo(climber.x - 10, climber.y - 10);
+                ctx.lineTo(climber.x + 10, climber.y - 10);
+                ctx.stroke();
+                
+                // Legs
+                ctx.beginPath();
+                ctx.moveTo(climber.x, climber.y);
+                ctx.lineTo(climber.x - 8, climber.y + 15);
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(climber.x, climber.y);
+                ctx.lineTo(climber.x + 8, climber.y + 15);
+                ctx.stroke();
+                
+                // Head
+                ctx.fillStyle = climber.color;
+                ctx.beginPath();
+                ctx.arc(climber.x, climber.y - 25, 8, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Smile
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(climber.x, climber.y - 22, 5, 0, Math.PI);
+                ctx.stroke();
+            });
+        }
+        
+        // Draw everything
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Background
+            ctx.fillStyle = '#E0F7FA';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            drawSun();
+            drawStairs();
+            drawLadder();
+            drawClimbers();
+        }
+        
+        // Create a new climber
+        function createClimber(x, color) {
+            return {
+                x: x,
+                y: canvas.height,
+                targetY: canvas.height - (currentStep * stepHeight),
+                color: color,
+                climbing: false
+            };
+        }
+        
+        // Animate climbers
+        function updateClimbers() {
+            climbers.forEach(climber => {
+                if (climber.climbing && climber.y > climber.targetY) {
+                    climber.y -= 2;
+                    if (climber.y <= climber.targetY) {
+                        climber.climbing = false;
+                        climber.targetY = canvas.height - ((currentStep) * stepHeight);
+                        
+                        // Play chime
+                        if (audioContext) {
+                            chimeSound.frequency.setValueAtTime(440 + (currentStep * 20), audioContext.currentTime);
+                            chimeNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                            chimeNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.5);
+                            chimeSound.start();
+                            chimeSound.stop(audioContext.currentTime + 0.5);
+                        }
+                        
+                        // Vibrate
+                        if (window.navigator.vibrate) {
+                            window.navigator.vibrate(50);
+                        }
+                        
+                        // Add rung to ladder
+                        const rungY = canvas.height - ((currentStep) * stepHeight) + (stepHeight / 2);
+                        ladderRungs.push({
+                            y: rungY,
+                            color: `hsl(${Math.random() * 60 + 10}, 80%, 60%)`
+                        });
+                        
+                        // Update phi
+                        phi = Math.floor(Math.log2(ladderRungs.length + 1) * 10);
+                        counter.textContent = `Φ: ${phi}`;
+                        
+                        // Increase chatter volume
+                        if (audioContext && chatterNode) {
+                            chatterNode.gain.setValueAtTime(0.01 + (ladderRungs.length * 0.005), audioContext.currentTime);
+                        }
+                        
+                        // Start next climb
+                        currentStep++;
+                        if (currentStep < 12) {
+                            setTimeout(() => {
+                                climber.climbing = true;
+                            }, 500);
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Start the climb
+        function startClimb() {
+            if (currentStep >= 12) return;
+            
+            climbers.forEach(climber => {
+                climber.climbing = true;
+            });
+            
+            // Play whistle
+            if (audioContext) {
+                whistleSound.start();
+                whistleSound.stop(audioContext.currentTime + 1);
+            }
+        }
+        
+        // Add a new friend
+        function addFriend() {
+            const colors = ['#FF5733', '#33FF57', '#3357FF', '#F033FF', '#FF33F0'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            const x = stepX + stepWidth * 0.2 + (Math.random() * stepWidth * 0.6);
+            
+            climbers.push(createClimber(x, color));
+            
+            if (climbers.length === 1) {
+                startClimb();
+            }
+        }
+        
+        // Initialize
+        function init() {
+            draw();
+            
+            // Add first climber
+            climbers.push(createClimber(stepX + stepWidth / 2, '#FF5733'));
+            
+            // Set up event listeners
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                if (x >= stepX && x <= stepX + stepWidth && y >= canvas.height - (12 * stepHeight)) {
+                    startClimb();
+                }
+            });
+            
+            addFriendBtn.addEventListener('click', addFriend);
+            
+            // Handle touch
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const x = e.touches[0].clientX - rect.left;
+                const y = e.touches[0].clientY - rect.top;
+                
+                if (x >= stepX && x <= stepX + stepWidth && y >= canvas.height - (12 * stepHeight)) {
+                    startClimb();
+                }
+            });
+            
+            // Initialize audio
+            try {
+                initAudio();
+            } catch (e) {
+                console.log('Audio not supported:', e);
+            }
+            
+            // Start animation loop
+            function animate(currentTime) {
+                if (!lastTime) lastTime = currentTime;
+                const deltaTime = currentTime - lastTime;
+                lastTime = currentTime;
+                
+                updateClimbers();
+                draw();
+                
+                requestAnimationFrame(animate);
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            canvas.width = Math.min(window.innerWidth - 40, 600);
+            canvas.height = canvas.width * 1.5;
+            draw();
+        });
+        
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Integrated Information Ladder: Yakutpura Ascent</title>
+<style>
+body{margin:0;background:#fff;font-family:sans-serif;}
+#ui{position:absolute;top:10px;left:10px;}
+button{font-size:16px;padding:6px 12px;}
+#counter{margin-top:8px;font-size:18px;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+<button id="addFriend">Add friend</button>
+<div id="counter">Φ ≈ 0</div>
+</div>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const steps=8;
+const stepHeight=50;
+const baseY=canvas.height-100;
+const stairX=200;
+const stairWidth=200;
+const stepGap=30;
+
+let rungCount=0;
+let participants=[]; // each {x,y,step, color}
+const colors=['#e91e63','#3f51b5','#ff9800','#4caf50','#9c27b0'];
+
+function addParticipant(){
+  const p={step:0, x:stairX+20, color:colors[participants.length%colors.length]};
+  p.y=baseY - p.step*stepHeight;
+  participants.push(p);
+}
+addParticipant(); // initial child
+
+document.getElementById('addFriend').addEventListener('click',()=>addParticipant());
+
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  participants.forEach(p=>{
+    if(Math.hypot(p.x-x,p.y-y)<20){
+      if(p.step<steps){
+        p.step++;
+        p.y=baseY - p.step*stepHeight;
+        rungCount++;
+        if(rungCount>steps) rungCount=steps;
+        playChime();
+        vibrate();
+        updatePhi();
+      }
+    }
+  });
+});
+
+function playChime(){
+  const ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=ctxAudio.createOscillator();
+  const gain=ctxAudio.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(440,ctxAudio.currentTime);
+  gain.gain.setValueAtTime(0,ctxAudio.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2,ctxAudio.currentTime+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.2);
+  osc.connect(gain).connect(ctxAudio.destination);
+  osc.start();
+  osc.stop(ctxAudio.currentTime+0.25);
+}
+
+function vibrate(){
+  if(navigator.vibrate){
+    const pattern=50+ rungCount*5;
+    navigator.vibrate(pattern);
+  }
+}
+
+function updatePhi(){
+  const phi=Math.log10(rungCount+1).toFixed(2);
+  document.getElementById('counter').textContent='Φ ≈ '+phi;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawSun();
+  drawStairs();
+  drawLadder();
+  participants.forEach(drawPerson);
+  requestAnimationFrame(draw);
+}
+function drawSun(){
+  ctx.fillStyle='#ffeb3b';
+  ctx.beginPath();
+  ctx.arc(80,80,40,0,Math.PI*2);
+  ctx.fill();
+}
+function drawStairs(){
+  ctx.strokeStyle='#555';
+  ctx.lineWidth=3;
+  for(let i=0;i<steps;i++){
+    const y=baseY - i*stepHeight;
+    ctx.beginPath();
+    ctx.moveTo(stairX, y);
+    ctx.lineTo(stairX+stairWidth - i*stepGap, y);
+    ctx.stroke();
+  }
+}
+function drawLadder(){
+  const ladderX=stairX-30;
+  ctx.strokeStyle='#aa0000';
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.moveTo(ladderX, baseY);
+  ctx.lineTo(ladderX, baseY - steps*stepHeight);
+  ctx.stroke();
+  for(let i=1;i<=rungCount;i++){
+    const y=baseY - i*stepHeight;
+    const intensity= Math.min(1, i/steps);
+    ctx.strokeStyle=`rgba(255,0,0,${0.3+0.7*intensity})`;
+    ctx.beginPath();
+    ctx.moveTo(ladderX-15, y);
+    ctx.lineTo(ladderX+15, y);
+    ctx.stroke();
+  }
+}
+function drawPerson(p){
+  ctx.strokeStyle=p.color;
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y-20, 8,0,Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y-12);
+  ctx.lineTo(p.x, p.y+10);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(p.x-10, p.y-2);
+  ctx.lineTo(p.x+10, p.y-2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y+10);
+  ctx.lineTo(p.x-8, p.y+20);
+  ctx.moveTo(p.x, p.y+10);
+  ctx.lineTo(p.x+8, p.y+20);
+  ctx.stroke();
+}
+draw();
+</script>
+</body>
+</html>
