@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Scoreboard Lattice</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#f5f5f5;overflow:hidden;}
+#canvas{display:block;}
+.slider{position:absolute;transform:translate(-50%,-50%);}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui"></div>
+<script>
+const roles=['LW','LB','CB','RB','RW','CM','CDM','CAM','ST'];
+const N=roles.length;
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let width,height;
+function resize(){width=canvas.width=window.innerWidth;height=canvas.height=200;}
+window.addEventListener('resize',resize);
+resize();
+const nodes=[];
+for(let i=0;i<N;i++){
+  nodes.push({
+    role:roles[i],
+    x:(i+0.5)/N*width,
+    y:height/2,
+    incentive:0,
+    targetIncentive:0
+  });
+}
+let edges=[];
+function computeEdges(){
+  edges=[];
+  for(let i=0;i<N-1;i++){
+    const a=nodes[i],b=nodes[i+1];
+    const phi=Math.abs(a.incentive-b.incentive)+0.1; // baseline
+    edges.push({a,b,phi,displayPhi:phi});
+  }
+}
+computeEdges();
+let audioCtx=null,humOsc=null,humGain=null;
+function startAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  humOsc=audioCtx.createOscillator();
+  humGain=audioCtx.createGain();
+  humOsc.type='sine';
+  humOsc.frequency.value=30;
+  humOsc.connect(humGain).connect(audioCtx.destination);
+  humGain.gain.value=0;
+  humOsc.start();
+}
+function updateAudio(){
+  startAudio();
+  let total=0;
+  for(let e of edges) total+=e.displayPhi;
+  const vol=Math.min(total/(N*2),0.3);
+  humGain.gain.setTargetAtTime(vol,audioCtx.currentTime,0.05);
+}
+function playChime(){
+  startAudio();
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type='triangle';
+  osc.frequency.value=800;
+  gain.gain.setValueAtTime(0,audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.2,audioCtx.currentTime+0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.3);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime+0.35);
+}
+function draw(){
+  ctx.clearRect(0,0,width,height);
+  // edges
+  for(let e of edges){
+    const {a,b,displayPhi}=e;
+    const t=(displayPhi-0.1)/1.5; // approx 0‑1
+    const col=t<0.5?`rgb(${Math.floor(255*t*2)},${Math.floor(200*t*2)},0)`:`rgb(255,${Math.floor(200*(1-t)*2)},0)`;
+    ctx.strokeStyle=col;
+    ctx.lineWidth=2+displayPhi*4;
+    ctx.beginPath();
+    ctx.moveTo(a.x,a.y);
+    ctx.lineTo(b.x,b.y);
+    ctx.stroke();
+  }
+  // nodes
+  ctx.fillStyle='#333';
+  ctx.font='14px sans-serif';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  for(let n of nodes){
+    ctx.beginPath();
+    ctx.arc(n.x,n.y,12,0,Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.fillText(n.role,n.x,n.y);
+    ctx.fillStyle='#333';
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+let draggingNode=null;
+function showSlider(node){
+  const ui=document.getElementById('ui');
+  ui.innerHTML='';
+  const slider=document.createElement('input');
+  slider.type='range';
+  slider.min='-100';
+  slider.max='100';
+  slider.value=(node.incentive*100).toString();
+  slider.className='slider';
+  slider.style.left=node.x+'px';
+  slider.style.top=node.y+'px';
+  slider.oninput=e=>{
+    const val=parseInt(e.target.value)/100;
+    node.targetIncentive=val;
+    if(Math.abs(val-node.incentive)>0.2) playChime();
+  };
+  ui.appendChild(slider);
+}
+canvas.addEventListener('pointerdown',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  let best=null,bestDist=30;
+  for(let n of nodes){
+    const d=Math.hypot(n.x-x,n.y-y);
+    if(d<bestDist){best=n;bestDist=d;}
+  }
+  if(best){
+    showSlider(best);
+    draggingNode=best;
+  }
+});
+canvas.addEventListener('pointerup',()=>{draggingNode=null;});
+canvas.addEventListener('pointercancel',()=>{draggingNode=null;});
+function animate(){
+  let changed=false;
+  for(let n of nodes){
+    if(Math.abs(n.incentive-n.targetIncentive)>0.001){
+      n.incentive+= (n.targetIncentive-n.incentive)*0.1;
+      changed=true;
+    }
+  }
+  if(changed){
+    computeEdges();
+    for(let e of edges){
+      e.displayPhi+= (e.phi-e.displayPhi)*0.2;
+    }
+    updateAudio();
+    if(navigator.vibrate) navigator.vibrate(10);
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>

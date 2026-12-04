@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volatile Scents of Market Flow</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            color: #333;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #canvas-container {
+            width: 90vw;
+            height: 90vh;
+            position: relative;
+            border-radius: 12px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.3);
+            backdrop-filter: blur(10px);
+        }
+        
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 10px 15px;
+            border-radius: 20px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: none;
+            background: rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: #555;
+            transition: all 0.3s ease;
+        }
+        
+        .control-btn:hover {
+            background: #fff;
+            transform: scale(1.1);
+        }
+        
+        .scent-meter {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 20px;
+            height: 200px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 10px;
+            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        .scent-level {
+            position: absolute;
+            width: 100%;
+            bottom: 0;
+            transition: height 0.5s ease;
+            background: linear-gradient(to top, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
+        }
+        
+        .network-graph {
+            position: absolute;
+            right: 20px;
+            top: 20px;
+            width: 150px;
+            height: 150px;
+            opacity: 0.8;
+        }
+        
+        .network-node {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ff6b6b;
+            transition: all 0.5s ease;
+        }
+        
+        .network-edge {
+            position: absolute;
+            height: 2px;
+            background: rgba(255, 107, 107, 0.5);
+            transform-origin: left center;
+            transition: all 0.5s ease;
+        }
+        
+        .info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            max-width: 200px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .scent-icon {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: #ff6b6b;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        @media (max-width: 768px) {
+            #canvas-container {
+                width: 95vw;
+                height: 95vh;
+            }
+            
+            .network-graph {
+                width: 100px;
+                height: 100px;
+                right: 10px;
+                top: 10px;
+            }
+            
+            .scent-meter {
+                left: 10px;
+                width: 15px;
+                height: 150px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <canvas id="main-canvas"></canvas>
+        <div class="info">
+            Volatile Scents of Market Flow<br>
+            <small>Hover or drag to explore</small>
+        </div>
+        <div class="scent-meter">
+            <div class="scent-level" id="scent-level"></div>
+        </div>
+        <div class="network-graph" id="network-graph">
+            <!-- Nodes and edges will be added by JS -->
+        </div>
+        <div class="scent-icon">🌬️</div>
+        <div class="controls">
+            <button class="control-btn" id="add-tier">+</button>
+            <button class="control-btn" id="remove-tier">−</button>
+        </div>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('main-canvas');
+        const ctx = canvas.getContext('2d');
+        const scentLevel = document.getElementById('scent-level');
+        const networkGraph = document.getElementById('network-graph');
+        const addTierBtn = document.getElementById('add-tier');
+        const removeTierBtn = document.getElementById('remove-tier');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Market data simulation
+        let volatility = 0;
+        let volatilityHistory = [];
+        const maxHistory = 100;
+        let currentTiers = 1;
+        const maxTiers = 5;
+        
+        // Particle system
+        class Particle {
+            constructor() {
+                this.reset();
+                this.tier = Math.floor(Math.random() * currentTiers);
+                this.color = this.getTierColor();
+                this.size = 1 + Math.random() * 2;
+                this.complexity = 0.1 + Math.random() * 0.3;
+            }
+            
+            getTierColor() {
+                const colors = [
+                    { base: [255, 154, 158], alpha: 0.7 },   // Tier 1: Citrus
+                    { base: [181, 234, 215], alpha: 0.6 },   // Tier 2: Woody
+                    { base: [255, 223, 186], alpha: 0.5 },   // Tier 3: Floral
+                    { base: [200, 230, 255], alpha: 0.4 },   // Tier 4: Spicy
+                    { base: [230, 200, 255], alpha: 0.3 }    // Tier 5: Earthy
+                ];
+                return colors[this.tier % colors.length];
+            }
+            
+            reset() {
+                const edge = Math.floor(Math.random() * 4);
+                switch (edge) {
+                    case 0: // Top
+                        this.x = Math.random() * canvas.width;
+                        this.y = 0;
+                        break;
+                    case 1: // Right
+                        this.x = canvas.width;
+                        this.y = Math.random() * canvas.height;
+                        break;
+                    case 2: // Bottom
+                        this.x = Math.random() * canvas.width;
+                        this.y = canvas.height;
+                        break;
+                    case 3: // Left
+                        this.x = 0;
+                        this.y = Math.random() * canvas.height;
+                        break;
+                }
+                
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.life = 100 + Math.random() * 100;
+                this.maxLife = this.life;
+            }
+            
+            update() {
+                this.x += this.vx * (0.5 + volatility * 0.05);
+                this.y += this.vy * (0.5 + volatility * 0.05);
+                
+                // Add turbulence based on volatility
+                this.vx += (Math.random() - 0.5) * volatility * 0.1;
+                this.vy += (Math.random() - 0.5) * volatility * 0.1;
+                
+                // Boundary check
+                if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+                    this.reset();
+                }
+                
+                this.life--;
+                if (this.life <= 0) {
+                    this.reset();
+                }
+            }
+            
+            draw() {
+                const alpha = this.color.alpha * (this.life / this.maxLife) * (0.5 + volatility * 0.1);
+                ctx.fillStyle = `rgba(${this.color.base[0]}, ${this.color.base[1]}, ${this.color.base[2]}, ${alpha})`;
+                ctx.beginPath();
+                
+                // Draw more complex shapes when volatility is high
+                if (volatility > 0.5) {
+                    const points = 3 + Math.floor(this.complexity * volatility * 10);
+                    const angleStep = (Math.PI * 2) / points;
+                    
+                    for (let i = 0; i <= points; i++) {
+                        const angle = i * angleStep;
+                        const radius = this.size * (0.5 + Math.random() * volatility * 0.5);
+                        const x = this.x + Math.cos(angle) * radius;
+                        const y = this.y + Math.sin(angle) * radius;
+                        
+                        if (i === 0) {
+                            ctx.moveTo(x, y);
+                        } else {
+                            ctx.lineTo(x, y);
+                        }
+                    }
+                } else {
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                }
+                
+                ctx.fill();
+            }
+        }
+        
+        // Create particles
+        const particles = [];
+        const particleCount = 300;
+        
+        for (let i = 0; i < particleCount; i++) {
+            particles.push(new Particle());
+        }
+        
+        // Update volatility simulation
+        function updateVolatility() {
+            // Simulate market volatility with some randomness and trends
+            const randomChange = (Math.random() - 0.5) * 0.2;
+            const trend = (Math.random() > 0.5) ? 0.01 : -0.01;
+            volatility = Math.max(0, Math.min(1, volatility + randomChange + trend));
+            
+            // Add to history
+            volatilityHistory.push(volatility);
+            if (volatilityHistory.length > maxHistory) {
+                volatilityHistory.shift();
+            }
+            
+            // Update scent level
+            const scentHeight = volatility * 100;
+            scentLevel.style.height = `${scentHeight}%`;
+            
+            // Change color based on volatility
+            if (volatility < 0.3) {
+                scentLevel.style.background = 'linear-gradient(to top, #a8e6cf 0%, #dcedc1 100%)';
+            } else if (volatility < 0.6) {
+                scentLevel.style.background = 'linear-gradient(to top, #ffd3a5 0%, #fd9853 100%)';
+            } else {
+                scentLevel.style.background = 'linear-gradient(to top, #ff9a9e 0%, #fecfef 100%)';
+            }
+            
+            // Update network graph
+            updateNetworkGraph();
+        }
+        
+        // Network graph visualization
+        function updateNetworkGraph() {
+            networkGraph.innerHTML = '';
+            
+            const centerX = networkGraph.clientWidth / 2;
+            const centerY = networkGraph.clientHeight / 2;
+            const radius = Math.min(centerX, centerY) * 0.8;
+            
+            // Create nodes
+            const nodeCount = 3 + Math.floor(volatility * 5);
+            const nodes = [];
+            
+            for (let i = 0; i < nodeCount; i++) {
+                const angle = (i / nodeCount) * Math.PI * 2;
+                const nodeRadius = radius * (0.5 + Math.random() * 0.5);
+                const x = centerX + Math.cos(angle) * nodeRadius;
+                const y = centerY + Math.sin(angle) * nodeRadius;
+                
+                const node = document.createElement('div');
+                node.className = 'network-node';
+                node.style.left = `${x}px`;
+                node.style.top = `${y}px`;
+                node.style.background = `hsl(${i * (360 / nodeCount)}, 70%, 60%)`;
+                node.style.transform = 'scale(1)';
+                
+                networkGraph.appendChild(node);
+                nodes.push(node);
+            }
+            
+            // Create edges
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    if (Math.random() > 0.5) continue;
+                    
+                    const rect1 = nodes[i].getBoundingClientRect();
+                    const rect2 = nodes[j].getBoundingClientRect();
+                    const graphRect = networkGraph.getBoundingClientRect();
+                    
+                    const x1 = rect1.left + rect1.width / 2 - graphRect.left;
+                    const y1 = rect1.top + rect1.height / 2 - graphRect.top;
+                    const x2 = rect2.left + rect2.width / 2 - graphRect.left;
+                    const y2 = rect2.top + rect2.height / 2 - graphRect.top;
+                    
+                    const angle = Math.atan2(y2 - y1, x2 - x1);
+                    const length = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+                    
+                    const edge = document.createElement('div');
+                    edge.className = 'network-edge';
+                    edge.style.width = `${length}px`;
+                    edge.style.left = `${x1}px`;
+                    edge.style.top = `${y1}px`;
+                    edge.style.transform = `rotate(${angle}rad)`;
+                    edge.style.opacity = 0.3 + volatility * 0.7;
+                    edge.style.background = `linear-gradient(to right, rgba(255, 107, 107, 0.1), rgba(${Math.floor(Math.random() * 256)}, ${Math.floor(Math.random() * 256)}, ${Math.floor(Math.random() * 256)}, 0.7))`;
+                    
+                    networkGraph.appendChild(edge);
+                }
+            }
+        }
+        
+        // Wind effect from mouse/touch
+        let windX = 0;
+        let windY = 0;
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.touches[0].clientX - rect.left;
+            mouseY = e.touches[0].clientY - rect.top;
+        });
+        
+        // Tier controls
+        addTierBtn.addEventListener('click', () => {
+            if (currentTiers < maxTiers) {
+                currentTiers++;
+                updateParticles();
+            }
+        });
+        
+        removeTierBtn.addEventListener('click', () => {
+            if (currentTiers > 1) {
+                currentTiers--;
+                updateParticles();
+            }
+        });
+        
+        function updateParticles() {
+            particles.forEach(particle => {
+                particle.tier = Math.floor(Math.random() * currentTiers);
+                particle.color = particle.getTierColor();
+            });
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Create a subtle radial gradient based on mouse position
+            const gradient = ctx.createRadialGradient(
+                mouseX, mouseY, 0,
+                mouseX, mouseY, Math.max(canvas.width, canvas.height) * 0.8
+            );
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and draw particles
+            particles.forEach(particle => {
+                // Apply wind effect
+                const dx = mouseX - particle.x;
+                const dy = mouseY - particle.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < 200) {
+                    const force = (200 - distance) / 200;
+                    particle.vx += dx / distance * force * 0.5;
+                    particle.vy += dy / distance * force * 0.5;
+                }
+                
+                particle.update();
+                particle.draw();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start simulation
+        setInterval(updateVolatility, 1000);
+        animate();
+        
+        // Initial network graph
+        updateNetworkGraph();
+        
+        // Haptic feedback for high volatility (if supported)
+        function triggerHaptic() {
+            if (navigator.vibrate) {
+                navigator.vibrate(50);
+            }
+        }
+        
+        // Audio feedback
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        function playVolatilityTone() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.value = 220 + volatility * 440;
+            gainNode.gain.value = 0.1 + volatility * 0.2;
+            
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+        
+        // Check volatility level and provide feedback
+        setInterval(() => {
+            if (volatility > 0.7) {
+                triggerHaptic();
+                playVolatilityTone();
+            }
+        }, 2000);
+    </script>
+</body>
+</html>
