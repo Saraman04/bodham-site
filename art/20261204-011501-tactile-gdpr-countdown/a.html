@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tactile GDPR Countdown</title>
+<style>
+body{font-family:sans-serif;background:#f0f4f8;color:#2c3e50;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;}
+.container{max-width:320px;width:100%;text-align:center;}
+.select{margin-bottom:1rem;}
+button{background:#5a9bd4;color:#fff;border:none;padding:0.6rem 1.2rem;border-radius:4px;font-size:1rem;cursor:pointer;}
+button:disabled{background:#aab8c2;cursor:default;}
+#halo{width:200px;height:200px;margin:auto;position:relative;}
+#circle{fill:none;stroke:#5a9bd4;stroke-width:8;stroke-opacity:0.6;}
+.timer{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:2rem;font-weight:bold;color:#2c3e50;}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="select">
+<label for="stage">Assessment stage:</label>
+<select id="stage">
+<option value="identify">Identify risk</option>
+<option value="evaluate">Evaluate impact</option>
+<option value="mitigate">Mitigate</option>
+</select>
+</div>
+<button id="startBtn">Start Countdown</button>
+<div id="halo" style="display:none;">
+<svg viewBox="0 0 200 200">
+<circle id="circle" cx="100" cy="100" r="80"/>
+<text id="timerText" x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" class="timer"></text>
+</svg>
+</div>
+</div>
+<script>
+const startBtn=document.getElementById('startBtn');
+const halo=document.getElementById('halo');
+const timerText=document.getElementById('timerText');
+let duration=180; // seconds
+let intervalId;
+function start(){
+  startBtn.disabled=true;
+  halo.style.display='block';
+  let remaining=duration;
+  updateDisplay(remaining);
+  let startTime=Date.now();
+  intervalId=setInterval(()=>{
+    let elapsed=Math.floor((Date.now()-startTime)/1000);
+    remaining=duration-elapsed;
+    if(remaining<0)remaining=0;
+    updateDisplay(remaining);
+    vibratePattern(remaining);
+    if(remaining===0){
+      clearInterval(intervalId);
+      startBtn.disabled=false;
+      startBtn.textContent='Done';
+    }
+  },1000);
+  playAmbient();
+}
+function updateDisplay(sec){
+  let mins=Math.floor(sec/60);
+  let secs=sec%60;
+  timerText.textContent=`${mins}:${secs.toString().padStart(2,'0')}`;
+  let progress=1-sec/duration;
+  let r=80*progress+20;
+  document.getElementById('circle').setAttribute('r',r);
+}
+function vibratePattern(sec){
+  if(!navigator.vibrate) return;
+  // Increase vibration frequency as time runs out
+  let intensity=Math.max(1,Math.floor((duration-sec)/duration*5));
+  let pattern=[];
+  for(let i=0;i<5;i++){
+    pattern.push(100/intensity);
+    pattern.push(100);
+  }
+  navigator.vibrate(pattern);
+}
+function playAmbient(){
+  if(!window.AudioContext) return;
+  let ctx=new (window.AudioContext||window.webkitAudioContext)();
+  let osc=ctx.createOscillator();
+  let gain=ctx.createGain();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(40,ctx.currentTime);
+  gain.gain.setValueAtTime(0.02,ctx.currentTime);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime+duration);
+}
+startBtn.addEventListener('click',start);
+</script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Luminous Φ Forest</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #0a1a0a;
+            height: 100vh;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="forest"></canvas>
+    <script>
+        const canvas = document.getElementById('forest');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let ribbons = [];
+        let heuristicDepth = 0.5;
+        let targetDepth = Math.random();
+        let audioContext, oscillator, gainNode;
+        let isPlaying = false;
+        let mouseX = 0, mouseY = 0;
+        let lastMouseX = 0, lastMouseY = 0;
+        let deltaX = 0, deltaY = 0;
+        let lastTime = 0;
+        let brightness = 0;
+        let lastBrightness = 0;
+        const goldenRatio = (1 + Math.sqrt(5)) / 2;
+
+        function resizeCanvas() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            initRibbons();
+        }
+
+        function initRibbons() {
+            ribbons = [];
+            const rootCount = Math.floor(width / 100);
+            for (let i = 0; i < rootCount; i++) {
+                const x = (i + 0.5) * (width / rootCount);
+                const root = {
+                    x: x,
+                    y: height,
+                    angle: -Math.PI / 2 + (Math.random() - 0.5) * 0.2,
+                    length: Math.random() * 50 + 50,
+                    width: Math.random() * 2 + 1,
+                    depth: 0,
+                    children: []
+                };
+                growRibbon(root, 8);
+                ribbons.push(root);
+            }
+        }
+
+        function growRibbon(ribbon, maxDepth) {
+            if (ribbon.depth >= maxDepth) return;
+            const childCount = Math.floor(Math.random() * 3) + 1;
+            for (let i = 0; i < childCount; i++) {
+                const angleOffset = (Math.random() - 0.5) * Math.PI / 2 * (1 - ribbon.depth / maxDepth);
+                const child = {
+                    x: ribbon.x + Math.cos(ribbon.angle) * ribbon.length,
+                    y: ribbon.y + Math.sin(ribbon.angle) * ribbon.length,
+                    angle: ribbon.angle + angleOffset,
+                    length: ribbon.length * (0.6 + Math.random() * 0.3),
+                    width: ribbon.width * (0.7 + Math.random() * 0.3),
+                    depth: ribbon.depth + 1,
+                    children: [],
+                    curvature: (Math.random() - 0.5) * 0.2 * goldenRatio
+                };
+                ribbon.children.push(child);
+                growRibbon(child, maxDepth);
+            }
+        }
+
+        function drawRibbon(ribbon) {
+            ctx.beginPath();
+            ctx.moveTo(ribbon.x, ribbon.y);
+            const endX = ribbon.x + Math.cos(ribbon.angle) * ribbon.length;
+            const endY = ribbon.y + Math.sin(ribbon.angle) * ribbon.length;
+            const cp1X = ribbon.x + Math.cos(ribbon.angle + ribbon.curvature) * ribbon.length * 0.3;
+            const cp1Y = ribbon.y + Math.sin(ribbon.angle + ribbon.curvature) * ribbon.length * 0.3;
+            const cp2X = endX - Math.cos(ribbon.angle + ribbon.curvature) * ribbon.length * 0.3;
+            const cp2Y = endY - Math.sin(ribbon.angle + ribbon.curvature) * ribbon.length * 0.3;
+            ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+            
+            const gradient = ctx.createLinearGradient(ribbon.x, ribbon.y, endX, endY);
+            const hue = 100 + ribbon.depth * 5;
+            const saturation = 80 + ribbon.depth * 2;
+            const lightness = 50 + ribbon.depth * 5;
+            const opacity = 0.3 + 0.7 * Math.pow(brightness, 0.5) * (1 - ribbon.depth / 8);
+            gradient.addColorStop(0, `hsla(${hue}, ${saturation}%, ${lightness}%, ${opacity * 0.7})`);
+            gradient.addColorStop(1, `hsla(${hue}, ${saturation}%, ${lightness + 10}%, ${opacity})`);
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = ribbon.width;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            
+            ribbon.children.forEach(child => drawRibbon(child));
+        }
+
+        function updateHeuristic() {
+            deltaX = mouseX - lastMouseX;
+            deltaY = mouseY - lastMouseY;
+            const movement = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+            heuristicDepth += (movement * 0.0001) * (targetDepth - heuristicDepth);
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
+            
+            const distance = Math.abs(heuristicDepth - targetDepth);
+            brightness = 1 - Math.pow(distance, 0.3);
+            
+            if (brightness > 0.9 && !isPlaying) {
+                startAudio();
+            } else if (brightness <= 0.9 && isPlaying) {
+                stopAudio();
+            }
+            
+            if (isPlaying) {
+                const volume = Math.pow(brightness, 2);
+                gainNode.gain.value = volume * 0.5;
+            }
+        }
+
+        function startAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                oscillator = audioContext.createOscillator();
+                gainNode = audioContext.createGain();
+                gainNode.gain.value = 0;
+                oscillator.type = 'sine';
+                oscillator.frequency.value = 220 + Math.random() * 440;
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                oscillator.start();
+            }
+            isPlaying = true;
+        }
+
+        function stopAudio() {
+            if (isPlaying) {
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1);
+                setTimeout(() => {
+                    oscillator.stop();
+                    oscillator.disconnect();
+                    gainNode.disconnect();
+                    audioContext = null;
+                    isPlaying = false;
+                }, 1000);
+            }
+        }
+
+        function animate(currentTime) {
+            if (!lastTime) lastTime = currentTime;
+            const deltaTime = currentTime - lastTime;
+            lastTime = currentTime;
+            
+            ctx.clearRect(0, 0, width, height);
+            updateHeuristic();
+            
+            if (brightness > lastBrightness) {
+                const flare = ctx.createRadialGradient(
+                    width / 2, height / 2, 0,
+                    width / 2, height / 2, width
+                );
+                flare.addColorStop(0, `hsla(100, 80%, 60%, ${(brightness - lastBrightness) * 0.5})`);
+                flare.addColorStop(1, 'transparent');
+                ctx.fillStyle = flare;
+                ctx.fillRect(0, 0, width, height);
+            }
+            lastBrightness = brightness;
+            
+            ribbons.forEach(ribbon => drawRibbon(ribbon));
+            
+            ctx.fillStyle = `hsla(100, 30%, 90%, ${brightness * 0.3})`;
+            ctx.font = '12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('Lucca Sicula', width / 2, height - 20);
+            
+            requestAnimationFrame(animate);
+        }
+
+        function handleMove(e) {
+            mouseX = e.clientX || e.touches[0].clientX;
+            mouseY = e.clientY || e.touches[0].clientY;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('touchmove', handleMove, {passive: true});
+        canvas.addEventListener('click', () => {
+            targetDepth = Math.random();
+        });
+        
+        resizeCanvas();
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>

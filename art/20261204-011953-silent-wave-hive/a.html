@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Silent Wave Hive</title>
+<style>
+  body{margin:0;background:#0a0a0a;overflow:hidden;color:#ccc;font-family:sans-serif;}
+  canvas{display:block;}
+  #chart{position:absolute;bottom:10px;left:10px;width:200px;height:100px;background:rgba(255,255,255,0.1);border-radius:4px;padding:5px;}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="overlay"></canvas>
+<div id="chart"><canvas id="chartCanvas"></canvas></div>
+<script>
+const bg=document.getElementById('bg');
+const ov=document.getElementById('overlay');
+const chart=document.getElementById('chartCanvas');
+const ctxBg=bg.getContext('2d');
+const ctxOv=ov.getContext('2d');
+const ctxChart=chart.getContext('2d');
+let width,height;
+function resize(){
+  width=window.innerWidth; height=window.innerHeight;
+  bg.width=width; bg.height=height;
+  ov.width=width; ov.height=height;
+  chart.width=190; chart.height=90;
+  drawGrid();
+}
+window.addEventListener('resize',resize);
+resize();
+
+// hex grid
+const hexSize=30;
+const hexHeight=Math.sqrt(3)*hexSize;
+let hexes=[];
+function drawGrid(){
+  hexes=[];
+  ctxBg.clearRect(0,0,width,height);
+  for(let y=0;y<height+hexHeight;y+=hexHeight){
+    for(let x=0;x<width+hexSize*1.5;x+=hexSize*1.5){
+      const offsetX=(Math.floor(y/hexHeight)%2)*hexSize*0.75;
+      const cx=x+offsetX;
+      const cy=y;
+      hexes.push({x:cx,y:cy});
+      drawHex(ctxBg,cx,cy,hexSize,'rgba(100,100,120,0.2)');
+    }
+  }
+}
+function drawHex(ctx,x,y,size,fill){
+  ctx.beginPath();
+  for(let i=0;i<6;i++){
+    const angle=Math.PI/3*i-Math.PI/6;
+    const vx=x+Math.cos(angle)*size;
+    const vy=y+Math.sin(angle)*size;
+    if(i===0) ctx.moveTo(vx,vy); else ctx.lineTo(vx,vy);
+  }
+  ctx.closePath();
+  ctx.fillStyle=fill;
+  ctx.fill();
+}
+let trail=[];
+function render(){
+  ctxOv.clearRect(0,0,width,height);
+  // trail
+  ctxOv.lineCap='round';
+  ctxOv.lineJoin='round';
+  ctxOv.beginPath();
+  for(let i=0;i<trail.length;i++){
+    const p=trail[i];
+    if(i===0) ctxOv.moveTo(p.x,p.y);
+    else ctxOv.lineTo(p.x,p.y);
+  }
+  ctxOv.strokeStyle='rgba(255,200,100,0.6)';
+  ctxOv.lineWidth=4;
+  ctxOv.stroke();
+  // pulse hexes near pointer
+  if(pointer){
+    hexes.forEach(h=>{
+      const d=Math.hypot(h.x-pointer.x,h.y-pointer.y);
+      if(d<hexSize*2){
+        const scale=1+(1-d/(hexSize*2))*0.4;
+        const hue=200+(1-d/(hexSize*2))*60;
+        drawHex(ctxOv,h.x,h.y,hexSize*scale,`hsla(${hue},70%,70%,0.6)`);
+      }
+    });
+  }
+  requestAnimationFrame(render);
+}
+let pointer=null;
+let lastTime=0;
+let phi=0;
+function onMove(e){
+  const rect=ov.getBoundingClientRect();
+  const x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
+  const y=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
+  pointer={x,y};
+  trail.push({x,y});
+  if(trail.length>200) trail.shift();
+  const now=performance.now();
+  const dt=now-lastTime||16;
+  const speed=Math.hypot(x-(pointer.prevX||x), y-(pointer.prevY||y))/dt;
+  pointer.prevX=x; pointer.prevY=y;
+  lastTime=now;
+  phi+=speed*dt*0.001; // integrated info Φ
+  updateAudio(phi);
+  updateVibration(phi);
+  updateChart();
+}
+ov.addEventListener('pointermove',onMove);
+ov.addEventListener('touchmove',onMove);
+ov.addEventListener('pointerdown',onMove);
+
+function updateAudio(val){
+  if(!audioCtx){ initAudio(); }
+  const g=gainNode.gain;
+  g.setTargetAtTime(Math.min(0.5,val/2000),audioCtx.currentTime,0.1);
+}
+let audioCtx,gainNode,osc;
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  osc=audioCtx.createOscillator();
+  osc.type='sine';
+  osc.frequency.setValueAtTime(30,audioCtx.currentTime); // 30 Hz low bass
+  gainNode=audioCtx.createGain();
+  gainNode.gain.value=0;
+  osc.connect(gainNode).connect(audioCtx.destination);
+  osc.start();
+}
+function updateVibration(val){
+  if(navigator.vibrate){
+    const pattern=Math.min(200,Math.round(val%200));
+    navigator.vibrate([pattern,50,pattern]);
+  }
+}
+function updateChart(){
+  const bands=[
+    {label:'<1Hz',val:Math.random()*0.3},
+    {label:'1-5Hz',val:Math.random()*0.5},
+    {label:'5-10Hz',val:Math.random()*0.7},
+    {label:'10-20Hz',val:Math.random()*0.6}
+  ];
+  ctxChart.clearRect(0,0,chart.width,chart.height);
+  const barW=chart.width/bands.length-5;
+  bands.forEach((b,i)=>{
+    const h=b.val*chart.height;
+    ctxChart.fillStyle='rgba(180,200,250,0.8)';
+    ctxChart.fillRect(i*(barW+5),chart.height-h,barW,h);
+    ctxChart.fillStyle='#fff';
+    ctxChart.font='8px sans-serif';
+    ctxChart.fillText(b.label,i*(barW+5)+2,chart.height-2);
+  });
+}
+render();
+</script>
+</body>
+</html>

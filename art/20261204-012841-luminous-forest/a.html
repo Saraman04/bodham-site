@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Luminous Φ Forest</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#0f0;}
+#canvas{display:block;width:100%;height:100%;}
+.overlay{position:absolute;top:10px;left:10px;font-family:sans-serif;font-size:24px;color:#0f0;}
+.faint{position:absolute;right:10px;bottom:10px;font-family:sans-serif;font-size:14px;color:#0f0;opacity:0.1;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="overlay">Luminous Φ Forest</div>
+<div class="faint">Lucca Sicula</div>
+<script>
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let W,H;
+function resize(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const phi=(1+Math.sqrt(5))/2;
+const goldenAngle=2*Math.PI*(1-1/phi); // ~2.39996 rad
+let guess=0.5;
+let targetGuess=0.5;
+const hiddenTarget=0.73; // hidden depth‑guess target
+let audioCtx;
+let masterGain;
+let oscillators=[];
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  masterGain=audioCtx.createGain();
+  masterGain.gain.value=0;
+  masterGain.connect(audioCtx.destination);
+  const freqs=[220,277,330,440];
+  for(const f of freqs){
+    const osc=audioCtx.createOscillator();
+    osc.frequency.value=f;
+    osc.type='sine';
+    osc.connect(masterGain);
+    osc.start();
+    oscillators.push(osc);
+  }
+}
+function resumeAudio(){
+  if(audioCtx && audioCtx.state==='suspended'){
+    audioCtx.resume();
+  }
+}
+function updateGuess(){
+  guess+= (targetGuess-guess)*0.05;
+}
+function drawBranch(x,y,angle,length,depth){
+  if(depth>8) return;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.quadraticCurveTo(0,-length*0.5,0,-length);
+  const opacity = depth>5 ? (0.2+0.6*Math.min(1,Math.abs(guess-hiddenTarget))) : 0.3;
+  ctx.strokeStyle=`rgba(0,255,128,${opacity})`;
+  ctx.lineWidth=Math.max(1,4-depth);
+  ctx.stroke();
+  const endX=0;
+  const endY=-length;
+  ctx.restore();
+  const newLength=length*0.7;
+  const childAngle1=angle+goldenAngle;
+  const childAngle2=angle-goldenAngle;
+  drawBranch(x+endX, y+endY, childAngle1, newLength, depth+1);
+  drawBranch(x+endX, y+endY, childAngle2, newLength, depth+1);
+}
+function render(){
+  ctx.clearRect(0,0,W,H);
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<5;i++) {
+    const startX=W/2 + (Math.random()-0.5)*W*0.1;
+    const startY=H;
+    const angle=-Math.PI/2 + (Math.random()-0.5)*0.3;
+    drawBranch(startX,startY,angle,H*0.2,0);
+  }
+  requestAnimationFrame(render);
+}
+canvas.addEventListener('pointermove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX-rect.left)/W;
+  targetGuess=x;
+});
+canvas.addEventListener('click',()=>{initAudio();resumeAudio();});
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  const touch=e.touches[0];
+  const rect=canvas.getBoundingClientRect();
+  const x=(touch.clientX-rect.left)/W;
+  targetGuess=x;
+},{passive:false});
+function audioLoop(){
+  if(audioCtx){
+    const match=1-Math.abs(guess-hiddenTarget);
+    masterGain.gain.setTargetAtTime(Math.max(0,match)*0.4, audioCtx.currentTime, 0.05);
+  }
+  requestAnimationFrame(audioLoop);
+}
+setInterval(updateGuess,16);
+render();
+audioLoop();
+</script>
+</body>
+</html>

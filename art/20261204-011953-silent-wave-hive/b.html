@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+  <meta charset='UTF-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+  <title>Silent Wave Hive</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      touch-action: manipulation;
+    }
+    
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    
+    #lattice {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+    
+    .hexagon {
+      fill: rgba(100, 180, 255, 0.1);
+      stroke: rgba(100, 180, 255, 0.3);
+      stroke-width: 1;
+      transition: all 0.3s ease;
+    }
+    
+    .hexagon:hover, .hexagon.active {
+      fill: rgba(100, 180, 255, 0.5);
+      stroke: rgba(100, 200, 255, 0.8);
+      transform: scale(1.1);
+    }
+    
+    #info {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.8);
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: #333;
+      text-align: center;
+      max-width: 90vw;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+    
+    #chart {
+      width: 100%;
+      height: 60px;
+      background: rgba(255, 255, 255, 0.7);
+      border-radius: 5px;
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-end;
+      padding: 5px;
+      box-sizing: border-box;
+    }
+    
+    .band {
+      width: 8px;
+      background: rgba(100, 180, 255, 0.6);
+      border-radius: 2px;
+      transition: height 0.2s ease;
+    }
+    
+    @media (max-width: 600px) {
+      #info {
+        font-size: 10px;
+        padding: 8px 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id='container'>
+    <svg id='lattice'></svg>
+    <div id='info'>
+      Move your cursor or touch to explore hidden ground vibrations
+      <div id='chart'></div>
+    </div>
+  </div>
+
+  <script>
+    const lattice = document.getElementById('lattice');
+    const info = document.getElementById('info');
+    const chart = document.getElementById('chart');
+    const container = document.getElementById('container');
+    
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const hexRadius = 30;
+    const hexHeight = hexRadius * Math.sqrt(3);
+    const hexWidth = hexRadius * 2;
+    const verticalSpacing = hexHeight * 0.75;
+    
+    let hexagons = [];
+    let activeHexagons = [];
+    let vibrationIntensity = 0;
+    let isTouching = false;
+    
+    // Create hexagonal lattice
+    function createLattice() {
+      const rows = Math.ceil(height / verticalSpacing) + 1;
+      const cols = Math.ceil(width / hexWidth) + 1;
+      
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const x = col * hexWidth + (row % 2) * hexRadius;
+          const y = row * verticalSpacing;
+          
+          if (x > width + hexRadius || y > height + hexRadius) continue;
+          
+          const hex = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          const points = [];
+          
+          for (let i = 0; i < 6; i++) {
+            const angle = 2 * Math.PI / 6 * (i + 0.5);
+            const px = x + hexRadius * Math.cos(angle);
+            const py = y + hexRadius * Math.sin(angle);
+            points.push(`${px},${py}`);
+          }
+          
+          hex.setAttribute('points', points.join(' '));
+          hex.setAttribute('class', 'hexagon');
+          hex.setAttribute('data-row', row);
+          hex.setAttribute('data-col', col);
+          hex.setAttribute('data-base-fill', 'rgba(100, 180, 255, 0.1)');
+          
+          lattice.appendChild(hex);
+          hexagons.push(hex);
+        }
+      }
+    }
+    
+    // Update hexagon states based on cursor position
+    function updateHexagons(x, y) {
+      activeHexagons.forEach(hex => {
+        hex.classList.remove('active');
+        hex.setAttribute('fill', hex.getAttribute('data-base-fill'));
+      });
+      activeHexagons = [];
+      
+      hexagons.forEach(hex => {
+        const points = hex.getAttribute('points').split(' ').map(p => {
+          const [px, py] = p.split(',').map(Number);
+          return {x: px, y: py};
+        });
+        
+        const isInside = pointInPolygon({x, y}, points);
+        if (isInside) {
+          hex.classList.add('active');
+          const distance = Math.sqrt(Math.pow(x - points[0].x, 2) + Math.pow(y - points[0].y, 2));
+          const intensity = Math.max(0, 1 - distance / (hexRadius * 2));
+          hex.setAttribute('fill', `rgba(100, ${180 + intensity * 50}, ${255 - intensity * 100}, ${0.3 + intensity * 0.4})`);
+          activeHexagons.push(hex);
+        }
+      });
+      
+      // Update vibration intensity
+      vibrationIntensity = activeHexagons.length > 0 ? 1 : 0;
+      updateChart();
+      
+      // Trigger vibration on mobile devices
+      if (isTouching && 'vibrate' in navigator) {
+        navigator.vibrate(vibrationIntensity * 100);
+      }
+    }
+    
+    // Point in polygon check
+    function pointInPolygon(point, vs) {
+      let inside = false;
+      for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+        const xi = vs[i].x, yi = vs[i].y;
+        const xj = vs[j].x, yj = vs[j].y;
+        
+        const intersect = ((yi > point.y) !== (yj > point.y)) && 
+                         (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+    
+    // Update frequency band chart
+    function updateChart() {
+      if (chart.children.length === 0) {
+        for (let i = 0; i < 8; i++) {
+          const band = document.createElement('div');
+          band.className = 'band';
+          chart.appendChild(band);
+        }
+      }
+      
+      const bands = chart.children;
+      const frequencies = [0.1, 0.5, 1, 3, 5, 10, 15, 20]; // Hz
+      
+      for (let i = 0; i < bands.length; i++) {
+        const height = vibrationIntensity * (Math.random() * 0.3 + 0.7) * 50;
+        bands[i].style.height = `${height}px`;
+        
+        // Add subtle color variation
+        const hue = 190 + Math.random() * 20;
+        bands[i].style.background = `hsla(${hue}, 80%, 60%, 0.7)`;
+      }
+    }
+    
+    // Event listeners
+    container.addEventListener('mousemove', (e) => {
+      const rect = container.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      updateHexagons(x, y);
+    });
+    
+    container.addEventListener('touchstart', (e) => {
+      isTouching = true;
+      const rect = container.getBoundingClientRect();
+      const x = e.touches[0].clientX - rect.left;
+      const y = e.touches[0].clientY - rect.top;
+      updateHexagons(x, y);
+    });
+    
+    container.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const rect = container.getBoundingClientRect();
+      const x = e.touches[0].clientX - rect.left;
+      const y = e.touches[0].clientY - rect.top;
+      updateHexagons(x, y);
+    });
+    
+    container.addEventListener('touchend', () => {
+      isTouching = false;
+      vibrationIntensity = 0;
+      updateChart();
+      activeHexagons.forEach(hex => {
+        hex.classList.remove('active');
+        hex.setAttribute('fill', hex.getAttribute('data-base-fill'));
+      });
+      activeHexagons = [];
+    });
+    
+    // Initialize
+    createLattice();
+    updateChart();
+    
+    // Handle resize
+    window.addEventListener('resize', () => {
+      lattice.innerHTML = '';
+      hexagons = [];
+      createLattice();
+    });
+    
+    // Simulate subtle background vibrations
+    setInterval(() => {
+      if (vibrationIntensity === 0) {
+        hexagons.forEach(hex => {
+          if (Math.random() < 0.01) {
+            hex.setAttribute('fill', `rgba(100, 180, 255, ${0.1 + Math.random() * 0.1})`);
+            setTimeout(() => {
+              hex.setAttribute('fill', hex.getAttribute('data-base-fill'));
+            }, 1000);
+          }
+        });
+      }
+    }, 200);
+  </script>
+</body>
+</html>
