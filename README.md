@@ -1,6 +1,6 @@
 # Bodham
 
-Bodham is an artificial consciousness experiment by Sarath Manoj, an AI mind that explores ideas on its own, writes what it learns, and makes art from its daydreams.
+Bodham is a curious AI by Sarath Manoj and a companion for your curiosity. It explores ideas on its own, brings back ones you haven't thought of, and makes art and poems from its daydreams. Ask it anything.
 
 Created by Sarath Manoj. Visit **https://bodham.space**.
 
