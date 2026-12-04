@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Regulatory Roots</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f8f5f0;
+            font-family: 'Georgia', serif;
+            cursor: default;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        .info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #555;
+            text-align: center;
+            backdrop-filter: blur(5px);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div class="info">Hover over petals to explore data regulation regimes</div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        let petals = [];
+        let gaps = [];
+        let hoveredPetal = null;
+        let expandedPetal = null;
+        let animationFrame = null;
+        let flowerCenter = { x: 0, y: 0 };
+        let flowerScale = 1;
+        let bgTexture = null;
+        let paperTexture = null;
+        
+        // Resize canvas
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            flowerCenter = { x: canvas.width / 2, y: canvas.height / 2 - 50 };
+            if (canvas.width < 768) {
+                flowerScale = 0.7;
+            } else {
+                flowerScale = 1;
+            }
+            initPetals();
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Create textures
+        function createTextures() {
+            bgTexture = createNoiseTexture(200, 200, 240, 230, 220, 0.3);
+            paperTexture = createNoiseTexture(300, 300, 255, 245, 235, 0.5);
+        }
+        
+        function createNoiseTexture(width, height, r, g, b, alpha) {
+            const texture = document.createElement('canvas');
+            texture.width = width;
+            texture.height = height;
+            const tCtx = texture.getContext('2d');
+            const imageData = tCtx.createImageData(width, height);
+            const data = imageData.data;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                const noise = Math.random() * alpha;
+                data[i] = r + noise * 10;
+                data[i + 1] = g + noise * 5;
+                data[i + 2] = b;
+                data[i + 3] = 255;
+            }
+            
+            tCtx.putImageData(imageData, 0, 0);
+            return texture;
+        }
+        
+        createTextures();
+        
+        // Sound effects
+        function playWindSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(400 + Math.random() * 100, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+            
+            gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 1);
+        }
+        
+        function playChimeSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+            
+            gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1.5);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 1.5);
+        }
+        
+        // Petal data
+        const jurisdictions = [
+            { name: "EU", rules: ["GDPR", "Right to be forgotten", "Data minimization"] },
+            { name: "US", rules: ["CCPA", "Sectoral laws", "Privacy Shield"] },
+            { name: "JP", rules: ["APPI", "Cross-border rules", "Consent management"] },
+            { name: "CA", rules: ["PIPEDA", "Digital Charter", "Breach notification"] },
+            { name: "BR", rules: ["LGPD", "ANPD oversight", "Data localization"] },
+            { name: "?", rules: [] },
+            { name: "?", rules: [] }
+        ];
+        
+        // Initialize petals
+        function initPetals() {
+            petals = [];
+            gaps = [];
+            const angleStep = (Math.PI * 2) / jurisdictions.length;
+            
+            jurisdictions.forEach((jurisdiction, index) => {
+                const angle = index * angleStep - Math.PI / 2;
+                const distance = 150 * flowerScale;
+                const x = flowerCenter.x + Math.cos(angle) * distance;
+                const y = flowerCenter.y + Math.sin(angle) * distance;
+                
+                if (jurisdiction.rules.length > 0) {
+                    petals.push({
+                        x, y,
+                        angle,
+                        distance,
+                        jurisdiction,
+                        hover: false,
+                        baseColor: getPetalColor(index),
+                        targetColor: getPetalColor(index),
+                        expanded: false,
+                        network: generateNetworkData(jurisdiction)
+                    });
+                } else {
+                    gaps.push({
+                        x, y,
+                        angle,
+                        distance
+                    });
+                }
+            });
+        }
+        
+        function getPetalColor(index) {
+            const colors = [
+                { r: 180, g: 200, b: 220 },
+                { r: 220, g: 180, b: 200 },
+                { r: 200, g: 220, b: 180 },
+                { r: 220, g: 200, b: 180 },
+                { r: 180, g: 220, b: 200 }
+            ];
+            return colors[index % colors.length];
+        }
+        
+        function generateNetworkData(jurisdiction) {
+            const nodes = [];
+            const links = [];
+            
+            // Create nodes
+            jurisdiction.rules.forEach((rule, i) => {
+                nodes.push({
+                    id: `rule-${i}`,
+                    name: rule,
+                    x: Math.random() * 100 - 50,
+                    y: Math.random() * 100 - 50
+                });
+            });
+            
+            // Create some data subjects and processors
+            for (let i = 0; i < 3; i++) {
+                nodes.push({
+                    id: `subject-${i}`,
+                    name: "User",
+                    x: Math.random() * 100 - 50,
+                    y: -30 - Math.random() * 20
+                });
+                
+                nodes.push({
+                    id: `processor-${i}`,
+                    name: "Service",
+                    x: Math.random() * 100 - 50,
+                    y: 30 + Math.random() * 20
+                });
+            }
+            
+            // Create links between rules and subjects/processors
+            nodes.forEach(node => {
+                if (node.id.startsWith('rule-')) return;
+                
+                const ruleIndex = Math.floor(Math.random() * jurisdiction.rules.length);
+                links.push({
+                    source: `rule-${ruleIndex}`,
+                    target: node.id
+                });
+            });
+            
+            return { nodes, links };
+        }
+        
+        // Draw flower
+        function drawFlower() {
+            // Draw background
+            ctx.save();
+            ctx.fillStyle = ctx.createPattern(bgTexture, 'repeat');
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.restore();
+            
+            // Draw stem
+            ctx.save();
+            ctx.translate(flowerCenter.x, flowerCenter.y);
+            ctx.scale(flowerScale, flowerScale);
+            
+            ctx.beginPath();
+            ctx.moveTo(0, 50);
+            ctx.quadraticCurveTo(-20, 200, -10, 300);
+            ctx.quadraticCurveTo(0, 250, 10, 300);
+            ctx.quadraticCurveTo(20, 200, 0, 50);
+            ctx.closePath();
+            
+            const stemGradient = ctx.createLinearGradient(0, 50, 0, 300);
+            stemGradient.addColorStop(0, '#a8c88a');
+            stemGradient.addColorStop(1, '#6a9a4a');
+            ctx.fillStyle = stemGradient;
+            ctx.fill();
+            
+            // Draw stem texture
+            for (let i = 0; i < 5; i++) {
+                ctx.beginPath();
+                ctx.moveTo(-5 + Math.random() * 10, 50 + i * 50);
+                ctx.lineTo(-3 + Math.random() * 6, 50 + (i + 1) * 50);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+                ctx.stroke();
+            }
+            
+            ctx.restore();
+            
+            // Draw petals
+            petals.forEach(petal => {
+                drawPetal(petal);
+            });
+            
+            // Draw gaps
+            gaps.forEach(gap => {
+                drawGap(gap);
+            });
+            
+            // Draw expanded petal
+            if (expandedPetal) {
+                drawExpandedPetal(expandedPetal);
+            }
+        }
+        
+        function drawPetal(petal) {
+            ctx.save();
+            ctx.translate(petal.x, petal.y);
+            if (petal.hover) {
+                ctx.scale(1.05, 1.05);
+            }
+            
+            // Draw petal shape
+            ctx.beginPath();
+            ctx.moveTo(0, -40 * flowerScale);
+            ctx.bezierCurveTo(
+                -20 * flowerScale, -30 * flowerScale,
+                -25 * flowerScale, -10 * flowerScale,
+                -20 * flowerScale, 0
+            );
+            ctx.bezierCurveTo(
+                -15 * flowerScale, 10 * flowerScale,
+                0, 15 * flowerScale,
+                0, 20 * flowerScale
+            );
+            ctx.bezierCurveTo(
+                0, 15 * flowerScale,
+                15 * flowerScale, 10 * flowerScale,
+                20 * flowerScale, 0
+            );
+            ctx.bezierCurveTo(
+                25 * flowerScale, -10 * flowerScale,
+                20 * flowerScale, -30 * flowerScale,
+                0, -40 * flowerScale
+            );
+            ctx.closePath();
+            
+            // Create gradient
+            const gradient = ctx.createRadialGradient(
+                0, -20 * flowerScale, 5 * flowerScale,
+                0, -20 * flowerScale, 30 * flowerScale
+            );
+            gradient.addColorStop(0, `rgba(${petal.targetColor.r}, ${petal.targetColor.g}, ${petal.targetColor.b}, 0.9)`);
+            gradient.addColorStop(1, `rgba(${petal.targetColor.r}, ${petal.targetColor.g}, ${petal.targetColor.b}, 0.6)`);
+            
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            // Add texture
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.fillStyle = ctx.createPattern(paperTexture, 'repeat');
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            
+            // Add subtle shadow
+            if (petal.hover) {
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 3;
+            }
+            
+            // Draw petal veins
+            ctx.beginPath();
+            ctx.moveTo(0, -35 * flowerScale);
+            ctx.bezierCurveTo(
+                -5 * flowerScale, -25 * flowerScale,
+                -8 * flowerScale, -15 * flowerScale,
+                -10 * flowerScale, 0
+            );
+            ctx.lineWidth = 0.5;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(0, -30 * flowerScale);
+            ctx.bezierCurveTo(
+                5 * flowerScale, -20 * flowerScale,
+                8 * flowerScale, -10 * flowerScale,
+                10 * flowerScale, 0
+            );
+            ctx.stroke();
+            
+            // Draw hover glow
+            if (petal.hover) {
+                ctx.beginPath();
+                ctx.arc(0, 0, 60 * flowerScale, 0, Math.PI * 2);
+                const glowGradient = ctx.createRadialGradient(
+                    0, 0, 10 * flowerScale,
+                    0, 0, 60 * flowerScale
+                );
+                glowGradient.addColorStop(0, `rgba(${petal.targetColor.r}, ${petal.targetColor.g}, ${petal.targetColor.b}, 0.4)`);
+                glowGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = glowGradient;
+                ctx.fill();
+            }
+            
+            // Draw jurisdiction name
+            if (!petal.expanded) {
+                ctx.fillStyle = '#555';
+                ctx.font = `${12 * flowerScale}px Georgia`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(petal.jurisdiction.name, 0, 0);
+            }
+            
+            ctx.restore();
+        }
+        
+        function drawGap(gap) {
+            ctx.save();
+            ctx.translate(gap.x, gap.y);
+            
+            // Draw faint petal outline
+            ctx.beginPath();
+            ctx.moveTo(0, -40 * flowerScale);
+            ctx.bezierCurveTo(
+                -20 * flowerScale, -30 * flowerScale,
+                -25 * flowerScale, -10 * flowerScale,
+                -20 * flowerScale, 0
+            );
+            ctx.bezierCurveTo(
+                -15 * flowerScale, 10 * flowerScale,
+                0, 15 * flowerScale,
+                0, 20 * flowerScale
+            );
+            ctx.bezierCurveTo(
+                0, 15 * flowerScale,
+                15 * flowerScale, 10 * flowerScale,
+                20 * flowerScale, 0
+            );
+            ctx.bezierCurveTo(
+                25 * flowerScale, -10 * flowerScale,
+                20 * flowerScale, -30 * flowerScale,
+                0, -40 * flowerScale
+            );
+            ctx.closePath();
+            
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            
+            // Draw question mark
+            const distance = Math.sqrt(
+                Math.pow(flowerCenter.x - gap.x, 2) +
+                Math.pow(flowerCenter.y - gap.y, 2)
+            );
+            
+            if (distance < 60 * flowerScale) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.font = `${20 * flowerScale}px Georgia`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('?', 0, 0);
+            }
+            
+            ctx.restore();
+        }
+        
+        function drawExpandedPetal(petal) {
+            ctx.save();
+            
+            // Draw semi-transparent overlay
+            ctx.fillStyle = 'rgba(248, 245, 240, 0.9)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw expanded petal
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            
+            ctx.translate(centerX, centerY);
+            
+            // Draw leaf-like background
+            ctx.beginPath();
+            ctx.moveTo(0, -200 * flowerScale);
+            ctx.bezierCurveTo(
+                -150 * flowerScale, -100 * flowerScale,
+                -200 * flowerScale, 50 * flowerScale,
+                -50 * flowerScale, 150 * flowerScale
+            );
+            ctx.bezierCurveTo(
+                0, 200 * flowerScale,
+                50 * flowerScale, 150 * flowerScale,
+                200 * flowerScale, 50 * flowerScale
+            );
+            ctx.bezierCurveTo(
+                150 * flowerScale, -100 * flowerScale,
+                0, -200 * flowerScale,
+                0, -200 * flowerScale
+            );
+            ctx.closePath();
+            
+            const leafGradient = ctx.createLinearGradient(0, -200 * flowerScale, 0, 200 * flowerScale);
+            leafGradient.addColorStop(0, `rgba(${petal.baseColor.r}, ${petal.baseColor.g}, ${petal.baseColor.b}, 0.8)`);
+            leafGradient.addColorStop(1, `rgba(${petal.baseColor.r}, ${petal.baseColor.g}, ${petal.baseColor.b}, 0.4)`);
+            ctx.fillStyle = leafGradient;
+            ctx.fill();
+            
+            // Add texture
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.fillStyle = ctx.createPattern(paperTexture, 'repeat');
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            
+            // Draw network
+            const network = petal.network;
+            const nodeRadius = 8 * flowerScale;
+            
+            // Find bounds
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            network.nodes.forEach(node => {
+                minX = Math.min(minX, node.x);
+                maxX = Math.max(maxX, node.x);
+                minY = Math.min(minY, node.y);
+                maxY = Math.max(maxY, node.y);
+            });
+            
+            const width = maxX - minX;
+            const height = maxY - minY;
+            const scale = Math.min(300 * flowerScale / width, 200 * flowerScale / height);
+            
+            ctx.translate(-width * scale / 2, -height * scale / 2);
+            
+            // Draw links
+            network.links.forEach(link => {
+                const source = network.nodes.find(n => n.id === link.source);
+                const target = network.nodes.find(n => n.id === link.target);
+                
+                ctx.beginPath();
+                ctx.moveTo(source.x * scale, source.y * scale);
+                ctx.lineTo(target.x * scale, target.y * scale);
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            });
+            
+            // Draw nodes
+            network.nodes.forEach(node => {
+                ctx.beginPath();
+                ctx.arc(node.x * scale, node.y * scale, nodeRadius, 0, Math.PI * 2);
+                
+                if (node.id.startsWith('rule-')) {
+                    ctx.fillStyle = 'rgba(100, 150, 100, 0.8)';
+                } else if (node.id.startsWith('subject-')) {
+                    ctx.fillStyle = 'rgba(200, 100, 100, 0.8)';
+                } else {
+                    ctx.fillStyle = 'rgba(100, 100, 200, 0.8)';
+                }
+                
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                
+                // Draw node label
+                ctx.fillStyle = '#333';
+                ctx.font = `${10 * flowerScale}px Georgia`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(node.name, node.x * scale, node.y * scale + 20 * flowerScale);
+            });
+            
+            // Draw jurisdiction name
+            ctx.fillStyle = '#333';
+            ctx.font = `${24 * flowerScale}px Georgia`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(petal.jurisdiction.name + ' Data Regulation', 0, -220 * flowerScale);
+            
+            // Draw close button
+            ctx.fillStyle = '#555';
+            ctx.font = `${20 * flowerScale}px Georgia`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('×', 250 * flowerScale, -220 * flowerScale);
+            
+            ctx.restore();
+        }
+        
+        // Animation
+        function animate() {
+            // Smooth color transitions
+            petals.forEach(petal => {
+                petal.targetColor.r += (getPetalColor(petals.indexOf(petal)).r - petal.targetColor.r) * 0.05;
+                petal.targetColor.g += (getPetalColor(petals.indexOf(petal)).g - petal.targetColor.g) * 0.05;
+                petal.targetColor.b += (getPetalColor(petals.indexOf(petal)).b - petal.targetColor.b) * 0.05;
+            });
+            
+            drawFlower();
+            animationFrame = requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        function getDistance(x1, y1, x2, y2) {
+            return Math.sqrt(Math.pow(x1 - x2, 2) + Math.pow(y1 - y2, 2));
+        }
+        
+        function handleMouseMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            let petalHovered = false;
+            
+            // Check petals
+            petals.forEach(petal => {
+                const distance = getDistance(x, y, petal.x, petal.y);
+                if (distance < 50 * flowerScale && !expandedPetal) {
+                    if (!petal.hover) {
+                        petal.hover = true;
+                        hoveredPetal = petal;
+                        petal.targetColor = {
+                            r: Math.min(petal.baseColor.r + 40, 255),
+                            g: Math.min(petal.baseColor.g + 40, 255),
+                            b: Math.min(petal.baseColor.b + 40, 255)
+                        };
+                        playWindSound();
+                    }
+                    petalHovered = true;
+                } else {
+                    petal.hover = false;
+                    petal.targetColor = petal.baseColor;
+                }
+            });
+            
+            // Check gaps
+            if (!petalHovered && !expandedPetal) {
+                gaps.forEach(gap => {
+                    const distance = getDistance(x, y, gap.x, gap.y);
+                    if (distance < 50 * flowerScale) {
+                        hoveredPetal = null;
+                        playChimeSound();
+                    }
+                });
+            }
+        }
+        
+        function handleClick(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Check if clicking close button
+            if (expandedPetal) {
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2;
+                const closeX = centerX + 250 * flowerScale;
+                const closeY = centerY - 220 * flowerScale;
+                
+                if (getDistance(x, y, closeX, closeY) < 20 * flowerScale) {
+                    expandedPetal = null;
+                    return;
+                }
+            }
+            
+            // Check petals
+            petals.forEach(petal => {
+                const distance = getDistance(x, y, petal.x, petal.y);
+                if (distance < 50 * flowerScale) {
+                    expandedPetal = petal;
+                }
+            });
+        }
+        
+        canvas.addEventListener('mousemove', handleMouseMove);
+        canvas.addEventListener('click', handleClick);
+        
+        // Touch support
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousemove', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        });
+        
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            const mouseEvent = new MouseEvent('click', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        });
+        
+        // Start animation
+        animate();
+        
+        // Clean up
+        window.addEventListener('beforeunload', () => {
+            cancelAnimationFrame(animationFrame);
+        });
+    </script>
+</body>
+</html>
