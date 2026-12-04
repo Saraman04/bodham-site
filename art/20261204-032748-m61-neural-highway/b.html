@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>M61 Neural Highway</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #f0f8ff, #e6f3ff);
+            font-family: 'Segoe UI', sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #2c3e50;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 8px 12px;
+            border-radius: 8px;
+            backdrop-filter: blur(5px);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="neuralHighway"></canvas>
+    <div id="info">Click or tap to steer. Drive through the M61's neural flow.</div>
+    
+    <script>
+        const canvas = document.getElementById('neuralHighway');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas to full window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Kerala monsoon palette
+        const colors = {
+            background: ['#f0f8ff', '#e6f3ff'],
+            nodes: {
+                main: '#2c5aa0',
+                hub: '#1a3d6f',
+                highlight: '#4a90e2'
+            },
+            edges: {
+                main: '#a8d8ea',
+                active: '#4a90e2',
+                trail: '#7bb3d9'
+            },
+            car: '#d4a574',
+            rain: 'rgba(168, 216, 234, 0.3)',
+            thunder: 'rgba(255, 255, 255, 0.8)'
+        };
+        
+        // M61 motorway simplified as neural graph
+        const nodes = [];
+        const edges = [];
+        const cars = [];
+        const rainDrops = [];
+        
+        // Create M61 path as a neural network
+        function createM61Graph() {
+            // Main nodes (major junctions)
+            const nodePositions = [
+                {x: 0.2, y: 0.3, isHub: true},
+                {x: 0.3, y: 0.4},
+                {x: 0.4, y: 0.5, isHub: true},
+                {x: 0.5, y: 0.4},
+                {x: 0.6, y: 0.3, isHub: true},
+                {x: 0.7, y: 0.4},
+                {x: 0.8, y: 0.5}
+            ];
+            
+            // Scale to canvas size
+            nodePositions.forEach(pos => {
+                nodes.push({
+                    x: pos.x * canvas.width,
+                    y: pos.y * canvas.height,
+                    radius: pos.isHub ? 12 : 8,
+                    isHub: pos.isHub,
+                    connections: []
+                });
+            });
+            
+            // Create edges between nodes
+            for (let i = 0; i < nodes.length - 1; i++) {
+                edges.push({
+                    from: nodes[i],
+                    to: nodes[i+1],
+                    weight: Math.random() * 2 + 1,
+                    active: false,
+                    trail: []
+                });
+                nodes[i].connections.push(nodes[i+1]);
+                nodes[i+1].connections.push(nodes[i]);
+            }
+            
+            // Create some additional connections for complexity
+            if (nodes.length > 3) {
+                edges.push({
+                    from: nodes[0],
+                    to: nodes[2],
+                    weight: Math.random() * 1.5 + 1,
+                    active: false,
+                    trail: []
+                });
+                nodes[0].connections.push(nodes[2]);
+                nodes[2].connections.push(nodes[0]);
+            }
+            
+            // Create initial cars
+            for (let i = 0; i < 8; i++) {
+                addCar();
+            }
+        }
+        
+        function addCar() {
+            const edge = edges[Math.floor(Math.random() * edges.length)];
+            const progress = Math.random();
+            
+            cars.push({
+                edge: edge,
+                progress: progress,
+                speed: (Math.random() * 0.005 + 0.002) * (Math.random() > 0.5 ? 1 : -1),
+                size: Math.random() * 4 + 4,
+                trail: [],
+                trailLength: Math.floor(Math.random() * 20 + 10)
+            });
+        }
+        
+        function createRain() {
+            for (let i = 0; i < 50; i++) {
+                rainDrops.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    length: Math.random() * 15 + 5,
+                    speed: Math.random() * 3 + 2
+                });
+            }
+        }
+        
+        // Vibration effect
+        function vibrate(duration = 50) {
+            if (navigator.vibrate) {
+                navigator.vibrate(duration);
+            }
+        }
+        
+        // Handle clicks/taps
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Check if click is near a car
+            let carClicked = false;
+            cars.forEach(car => {
+                const fromX = car.edge.from.x;
+                const fromY = car.edge.from.y;
+                const toX = car.edge.to.x;
+                const toY = car.edge.to.y;
+                
+                const posX = fromX + (toX - fromX) * car.progress;
+                const posY = fromY + (toY - fromY) * car.progress;
+                
+                const distance = Math.sqrt(Math.pow(x - posX, 2) + Math.pow(y - posY, 2));
+                if (distance < 20) {
+                    car.speed *= 1.5; // Accelerate
+                    carClicked = true;
+                    vibrate(30);
+                    
+                    // Create thunder effect at hub nodes
+                    if (car.edge.from.isHub || car.edge.to.isHub) {
+                        setTimeout(() => {
+                            thunderEffect(posX, posY);
+                        }, 300);
+                    }
+                }
+            });
+            
+            if (!carClicked) {
+                // Add a new car on the nearest edge
+                let minDist = Infinity;
+                let nearestEdge = null;
+                
+                edges.forEach(edge => {
+                    const fromX = edge.from.x;
+                    const fromY = edge.from.y;
+                    const toX = edge.to.x;
+                    const toY = edge.to.y;
+                    
+                    // Calculate distance from point to line segment
+                    const l2 = Math.pow(toX - fromX, 2) + Math.pow(toY - fromY, 2);
+                    let t = ((x - fromX) * (toX - fromX) + (y - fromY) * (toY - fromY)) / l2;
+                    t = Math.max(0, Math.min(1, t));
+                    
+                    const projX = fromX + t * (toX - fromX);
+                    const projY = fromY + t * (toY - fromY);
+                    
+                    const dist = Math.sqrt(Math.pow(x - projX, 2) + Math.pow(y - projY, 2));
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearestEdge = edge;
+                    }
+                });
+                
+                if (nearestEdge && minDist < 30) {
+                    cars.push({
+                        edge: nearestEdge,
+                        progress: Math.random(),
+                        speed: (Math.random() * 0.005 + 0.002) * (Math.random() > 0.5 ? 1 : -1),
+                        size: Math.random() * 4 + 4,
+                        trail: [],
+                        trailLength: Math.floor(Math.random() * 20 + 10)
+                    });
+                    vibrate(20);
+                }
+            }
+        });
+        
+        function thunderEffect(x, y) {
+            const thunder = {
+                x: x,
+                y: y,
+                radius: 0,
+                maxRadius: 100 + Math.random() * 100,
+                alpha: 0.8,
+                life: 30
+            };
+            
+            // Temporary array for thunder effects
+            const thunderEffects = [thunder];
+            
+            function animateThunder() {
+                ctx.fillStyle = colors.thunder;
+                thunderEffects.forEach((t, index) => {
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+                    ctx.globalAlpha = t.alpha;
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                    
+                    t.radius += 5;
+                    t.alpha -= 0.02;
+                    t.life--;
+                    
+                    if (t.life <= 0) {
+                        thunderEffects.splice(index, 1);
+                    }
+                });
+                
+                if (thunderEffects.length > 0) {
+                    requestAnimationFrame(animateThunder);
+                }
+            }
+            
+            requestAnimationFrame(animateThunder);
+        }
+        
+        function draw() {
+            // Clear canvas with gradient background
+            const bgGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGradient.addColorStop(0, colors.background[0]);
+            bgGradient.addColorStop(1, colors.background[1]);
+            ctx.fillStyle = bgGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw rain
+            ctx.strokeStyle = colors.rain;
+            ctx.lineWidth = 1;
+            rainDrops.forEach(drop => {
+                ctx.beginPath();
+                ctx.moveTo(drop.x, drop.y);
+                ctx.lineTo(drop.x, drop.y + drop.length);
+                ctx.stroke();
+                
+                drop.y += drop.speed;
+                if (drop.y > canvas.height) {
+                    drop.y = 0;
+                    drop.x = Math.random() * canvas.width;
+                }
+            });
+            
+            // Draw edges
+            edges.forEach(edge => {
+                ctx.strokeStyle = edge.active ? colors.edges.active : colors.edges.main;
+                ctx.lineWidth = edge.weight;
+                ctx.beginPath();
+                ctx.moveTo(edge.from.x, edge.from.y);
+                ctx.lineTo(edge.to.x, edge.to.y);
+                ctx.stroke();
+                
+                // Draw trail
+                if (edge.trail.length > 0) {
+                    const trailGradient = ctx.createLinearGradient(
+                        edge.from.x, edge.from.y, edge.to.x, edge.to.y
+                    );
+                    trailGradient.addColorStop(0, colors.edges.trail);
+                    trailGradient.addColorStop(1, colors.edges.main);
+                    ctx.strokeStyle = trailGradient;
+                    ctx.lineWidth = edge.weight * 1.5;
+                    ctx.beginPath();
+                    
+                    edge.trail.forEach((point, i) => {
+                        if (i === 0) {
+                            ctx.moveTo(point.x, point.y);
+                        } else {
+                            ctx.lineTo(point.x, point.y);
+                        }
+                    });
+                    
+                    ctx.stroke();
+                }
+            });
+            
+            // Draw nodes
+            nodes.forEach(node => {
+                ctx.fillStyle = node.isHub ? colors.nodes.hub : colors.nodes.main;
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Highlight connected nodes
+                if (node === selectedNode) {
+                    ctx.strokeStyle = colors.nodes.highlight;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(node.x, node.y, node.radius + 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            });
+            
+            // Update and draw cars
+            cars.forEach((car, index) => {
+                // Update car position
+                car.progress += car.speed;
+                
+                // Wrap around or reverse direction
+                if (car.progress > 1) {
+                    car.progress = 0;
+                    // Switch to random connected edge
+                    const fromNode = car.edge.from;
+                    if (fromNode.connections.length > 1) {
+                        const newToNode = fromNode.connections[Math.floor(Math.random() * fromNode.connections.length)];
+                        if (newToNode !== car.edge.to) {
+                            edges.forEach(edge => {
+                                if ((edge.from === fromNode && edge.to === newToNode) || 
+                                    (edge.from === newToNode && edge.to === fromNode)) {
+                                    car.edge = edge;
+                                }
+                            });
+                        }
+                    }
+                } else if (car.progress < 0) {
+                    car.progress = 1;
+                    // Switch to random connected edge
+                    const toNode = car.edge.to;
+                    if (toNode.connections.length > 1) {
+                        const newFromNode = toNode.connections[Math.floor(Math.random() * toNode.connections.length)];
+                        if (newFromNode !== car.edge.from) {
+                            edges.forEach(edge => {
+                                if ((edge.from === newFromNode && edge.to === toNode) || 
+                                    (edge.from === toNode && edge.to === newFromNode)) {
+                                    car.edge = edge;
+                                }
+                            });
+                        }
+                    }
+                }
+                
+                // Calculate car position
+                const fromX = car.edge.from.x;
+                const fromY = car.edge.from.y;
+                const toX = car.edge.to.x;
+                const toY = car.edge.to.y;
+                
+                const carX = fromX + (toX - fromX) * car.progress;
+                const carY = fromY + (toY - fromY) * car.progress;
+                
+                // Add to trail
+                car.trail.push({x: carX, y: carY});
+                if (car.trail.length > car.trailLength) {
+                    car.trail.shift();
+                }
+                
+                // Update edge trail
+                car.edge.trail.push({x: carX, y: carY});
+                if (car.edge.trail.length > 20) {
+                    car.edge.trail.shift();
+                }
+                car.edge.active = true;
+                
+                // Draw trail
+                if (car.trail.length > 1) {
+                    ctx.strokeStyle = colors.edges.active;
+                    ctx.lineWidth = car.size / 2;
+                    ctx.beginPath();
+                    car.trail.forEach((point, i) => {
+                        if (i === 0) {
+                            ctx.moveTo(point.x, point.y);
+                        } else {
+                            ctx.lineTo(point.x, point.y);
+                        }
+                    });
+                    ctx.stroke();
+                }
+                
+                // Draw car
+                ctx.fillStyle = colors.car;
+                ctx.beginPath();
+                ctx.arc(carX, carY, car.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            // Reset edge active state
+            edges.forEach(edge => {
+                edge.active = false;
+            });
+            
+            requestAnimationFrame(draw);
+        }
+        
+        // Initialize
+        createM61Graph();
+        createRain();
+        draw();
+        
+        // Add some ambient sounds (using Web Audio API)
+        function createSynth() {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Create a pad sound
+            const createPad = (frequency) => {
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.type = 'sine';
+                oscillator.frequency.value = frequency;
+                
+                gainNode.gain.value = 0.1;
+                
+                // Add some tremolo
+                const lfo = audioContext.createOscillator();
+                lfo.frequency.value = 5;
+                const lfoGain = audioContext.createGain();
+                lfoGain.gain.value = 0.02;
+                
+                lfo.connect(lfoGain);
+                lfoGain.connect(gainNode.gain);
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.start();
+                lfo.start();
+                
+                // Fade out after 8 seconds
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 8);
+                
+                return { oscillator, gainNode };
+            };
+            
+            // Play ambient pads
+            setInterval(() => {
+                createPad(220 + Math.random() * 100);
+            }, 3000);
+            
+            // Play thunder sound when needed
+            window.thunderEffect = (x, y) => {
+                const now = audioContext.currentTime;
+                
+                // Create white noise for thunder
+                const bufferSize = audioContext.sampleRate * 0.5;
+                const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                
+                const noise = audioContext.createBufferSource();
+                noise.buffer = buffer;
+                
+                const noiseGain = audioContext.createGain();
+                noiseGain.gain.value = 0.2;
+                noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+                
+                noise.connect(noiseGain);
+                noiseGain.connect(audioContext.destination);
+                noise.start();
+                noise.stop(now + 1.5);
+            };
+        }
+        
+        // Only initialize audio on user interaction
+        document.addEventListener('click', createSynth, { once: true });
+    </script>
+</body>
+</html>

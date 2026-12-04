@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+<meta charset=\"UTF-8\" />
+<title>M61 Neural Highway</title>
+<style>
+  html, body {margin:0; padding:0; height:100%; overflow:hidden; background:#0b0b30;}
+  canvas {display:block; width:100%; height:100%;}
+</style>
+</head>
+<body>
+<canvas id=\"c\"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+  function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight;}
+  window.addEventListener('resize', resize);
+  resize();
+
+  // colour palette
+  const palette = {
+    background: '#0b0b30', // deep indigo
+    node: '#7a7a9c', // misty grey
+    hub: '#2ecc71', // emerald green
+    edge: '#7a7a9c',
+    car: '#00ffff', // bright cyan trail
+    trail: 'rgba(0,255,255,0.6)'
+  };
+
+  // Simple graph loosely mimicking M61 (nodes are normalized 0‑1)
+  const nodes = [
+    {id:0, x:0.1, y:0.8, hub:false},
+    {id:1, x:0.2, y:0.6, hub:false},
+    {id:2, x:0.35, y:0.5, hub:true},
+    {id:3, x:0.55, y:0.45, hub:false},
+    {id:4, x:0.75, y:0.4, hub:true},
+    {id:5, x:0.9, y:0.35, hub:false},
+    {id:6, x:0.7, y:0.6, hub:false},
+    {id:7, x:0.5, y:0.7, hub:true},
+    {id:8, x:0.3, y:0.75, hub:false}
+  ];
+  const edges = [
+    {from:0,to:1}, {from:1,to:2}, {from:2,to:3}, {from:3,to:4}, {from:4,to:5},
+    {from:2,to:6}, {from:6,to:5}, {from:1,to:7}, {from:7,to:4}, {from:0,to:8}, {from:8,to:7}
+  ];
+  // adjacency for routing
+  const adj = {};
+  edges.forEach(e=>{if(!adj[e.from])adj[e.from]=[];adj[e.from].push(e.to);if(!adj[e.to])adj[e.to]=[];adj[e.to].push(e.from);});
+
+  // cars
+  const cars = [];
+  const CAR_COUNT = 12;
+  for(let i=0;i<CAR_COUNT;i++){
+    const startEdge = Math.floor(Math.random()*edges.length);
+    cars.push({edge:startEdge, t:Math.random(), speed:0.001+Math.random()*0.0005, boost:0});
+  }
+
+  // audio setup
+  let audioCtx;
+  function initAudio(){
+    if(audioCtx) return;
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    // rain (filtered noise loop)
+    const bufferSize = 2*audioCtx.sampleRate;
+    const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = noiseBuf;
+    noise.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type='lowpass'; filter.frequency.value=800;
+    const gain = audioCtx.createGain();
+    gain.gain.value=0.02;
+    noise.connect(filter).connect(gain).connect(audioCtx.destination);
+    noise.start();
+    // thunder scheduler
+    function thunder(){
+      const osc = audioCtx.createOscillator();
+      const thGain = audioCtx.createGain();
+      osc.type='sawtooth';
+      osc.frequency.setValueAtTime(60, audioCtx.currentTime);
+      thGain.gain.setValueAtTime(0, audioCtx.currentTime);
+      thGain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime+0.02);
+      thGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.8);
+      osc.connect(thGain).connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime+1);
+      setTimeout(thunder, 15000+Math.random()*15000);
+    }
+    setTimeout(thunder, 12000+Math.random()*8000);
+  }
+
+  // interaction
+  canvas.addEventListener('pointerdown', e=>{
+    initAudio(); // unlock audio on first user interaction
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX-rect.left)/W;
+    const my = (e.clientY-rect.top)/H;
+    let nearest=null, ndist=0.03; // normalized distance
+    cars.forEach(car=>{
+      const pos = carPos(car);
+      const d = Math.hypot(pos.x-mx, pos.y-my);
+      if(d<ndist){nearest=car; ndist=d;}
+    });
+    if(nearest){
+      // vibration (if supported)
+      if(navigator.vibrate) navigator.vibrate(80);
+      // temporary speed boost
+      nearest.boost = 0.004;
+    }
+  });
+
+  function carPos(car){
+    const edge = edges[car.edge];
+    const a = nodes[edge.from];
+    const b = nodes[edge.to];
+    const x = a.x+(b.x-a.x)*car.t;
+    const y = a.y+(b.y-a.y)*car.t;
+    return {x,y};
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    // background
+    ctx.fillStyle = palette.background;
+    ctx.fillRect(0,0,W,H);
+    // edges
+    ctx.strokeStyle = palette.edge;
+    ctx.lineWidth = 2;
+    edges.forEach(e=>{
+      const a = nodes[e.from], b = nodes[e.to];
+      ctx.beginPath();
+      ctx.moveTo(a.x*W, a.y*H);
+      ctx.lineTo(b.x*W, b.y*H);
+      ctx.stroke();
+    });
+    // nodes
+    nodes.forEach(n=>{
+      ctx.beginPath();
+      ctx.arc(n.x*W, n.y*H, n.hub?8:5, 0, Math.PI*2);
+      ctx.fillStyle = n.hub?palette.hub:palette.node;
+      ctx.fill();
+    });
+    // cars
+    cars.forEach(car=>{
+      const pos = carPos(car);
+      // trail
+      ctx.beginPath();
+      ctx.moveTo(pos.x*W, pos.y*H);
+      const prev = {x: pos.x - (nodes[edges[car.edge].to].x - nodes[edges[car.edge].from].x)*0.02,
+                    y: pos.y - (nodes[edges[car.edge].to].y - nodes[edges[car.edge].from].y)*0.02};
+      ctx.lineTo(prev.x*W, prev.y*H);
+      ctx.strokeStyle = palette.trail;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      // car body
+      ctx.beginPath();
+      ctx.arc(pos.x*W, pos.y*H, 6, 0, Math.PI*2);
+      ctx.fillStyle = palette.car;
+      ctx.fill();
+    });
+  }
+
+  function update(){
+    cars.forEach(car=>{
+      const edgeLen = Math.hypot(nodes[edges[car.edge].to].x - nodes[edges[car.edge].from].x,
+                                 nodes[edges[car.edge].to].y - nodes[edges[car.edge].from].y);
+      const adv = (car.speed + car.boost) * (1/edgeLen);
+      car.t += adv;
+      if(car.boost>0) car.boost *= 0.9; // decay boost
+      if(car.t>=1){
+        // arrive at node, pick next edge (avoid immediate backtrack)
+        const curNode = edges[car.edge].to;
+        const choices = adj[curNode].filter(id=>id!==edges[car.edge].from);
+        const nextNode = choices[Math.floor(Math.random()*choices.length)];
+        // find edge index connecting curNode to nextNode
+        const nextEdge = edges.findIndex(e=> (e.from===curNode && e.to===nextNode) || (e.from===nextNode && e.to===curNode));
+        if(nextEdge!==-1){
+          car.edge = nextEdge;
+          car.t = 0;
+        } else {
+          car.t = 0; // stuck, stay
+        }
+      }
+    });
+  }
+
+  function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+</script>
+</body>
+</html>
