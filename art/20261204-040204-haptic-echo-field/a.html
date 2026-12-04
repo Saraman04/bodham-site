@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Haptic Echo Field</title>
+<style>
+body,html{margin:0;height:100%;background:#111;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;font-family:sans-serif;}
+#pad{width:120px;height:120px;background:#222;border-radius:12px;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+#pad::after{content:"Tap";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:14px;color:#777;}
+.pulse{position:absolute;border:2px solid #a0e7ff;border-radius:50%;opacity:0.8;animation:expand 0.6s forwards;pointer-events:none;}
+@keyframes expand{0%{transform:scale(0.2);opacity:0.8;}100%{transform:scale(4);opacity:0;}}
+</style>
+</head>
+<body>
+<div id="pad"></div>
+<script>
+const pad=document.getElementById('pad');
+function getIncentive(){return Math.floor(Math.random()*101);} // 0‑100
+function createPulse(x,y,size,color){
+  const el=document.createElement('div');
+  el.className='pulse';
+  el.style.width=size+'px';
+  el.style.height=size+'px';
+  el.style.left=(x-size/2)+'px';
+  el.style.top=(y-size/2)+'px';
+  el.style.borderColor=color;
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(),600);
+}
+pad.addEventListener('pointerdown',e=>{
+  const rect=pad.getBoundingClientRect();
+  const cx=rect.left+rect.width/2;
+  const cy=rect.top+rect.height/2;
+  const incentive=getIncentive();
+  const vibDur=Math.min(100,incentive); // ms
+  if(navigator.vibrate){navigator.vibrate(vibDur);} // primary buzz
+  createPulse(cx,cy,120,'#a0e7ff'); // primary visual
+  setTimeout(()=>{
+    const angle=Math.random()*2*Math.PI;
+    const radius=Math.random()*200; // within ~1 m visual scale
+    const ex=cx+radius*Math.cos(angle);
+    const ey=cy+radius*Math.sin(angle);
+    if(navigator.vibrate){navigator.vibrate(vibDur/2);} // secondary buzz
+    createPulse(ex,ey,80,'#c0e0ff'); // secondary visual
+  },300);
+});
+</script>
+</body>
+</html>

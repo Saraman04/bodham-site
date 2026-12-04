@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pheromone Diffusion: Ant Alarm</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #121212;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Courier New', monospace;
+        }
+        canvas {
+            border: 1px solid #333;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            color: #aaa;
+            font-size: 12px;
+            text-align: center;
+            width: 80%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="pheromoneCanvas"></canvas>
+    <div id="info">Move your cursor to simulate ant alarm pheromone release (click to reset)</div>
+
+    <script>
+        const canvas = document.getElementById('pheromoneCanvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas size
+        canvas.width = Math.min(window.innerWidth, 800);
+        canvas.height = Math.min(window.innerHeight, 600);
+        
+        // Pheromone parameters
+        const particles = [];
+        const particleCount = 100;
+        const maxDistance = 150;
+        const decayRate = 0.98;
+        const spawnRadius = 10;
+        
+        // Mouse position
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        let isMouseActive = false;
+        
+        // Initialize particles
+        function init() {
+            particles.length = 0;
+            for (let i = 0; i < particleCount; i++) {
+                particles.push({
+                    x: mouseX,
+                    y: mouseY,
+                    vx: (Math.random() - 0.5) * 2,
+                    vy: (Math.random() - 0.5) * 2,
+                    size: Math.random() * 3 + 1,
+                    life: 1,
+                    maxLife: Math.random() * 50 + 50
+                });
+            }
+        }
+        
+        // Update particle positions
+        function update() {
+            // Spawn new particles at mouse position if active
+            if (isMouseActive) {
+                for (let i = 0; i < 5; i++) {
+                    particles.push({
+                        x: mouseX + (Math.random() - 0.5) * spawnRadius,
+                        y: mouseY + (Math.random() - 0.5) * spawnRadius,
+                        vx: (Math.random() - 0.5) * 1.5,
+                        vy: (Math.random() - 0.5) * 1.5,
+                        size: Math.random() * 2 + 1,
+                        life: 1,
+                        maxLife: Math.random() * 30 + 30
+                    });
+                }
+            }
+            
+            // Update all particles
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                
+                // Update position
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                // Add slight randomness to movement
+                p.vx += (Math.random() - 0.5) * 0.1;
+                p.vy += (Math.random() - 0.5) * 0.1;
+                
+                // Decay
+                p.life *= decayRate;
+                
+                // Remove dead particles
+                if (p.life < 0.01 || p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+        }
+        
+        // Draw particles
+        function draw() {
+            // Fade background slightly
+            ctx.fillStyle = 'rgba(18, 18, 18, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw particles
+            for (const p of particles) {
+                const alpha = p.life * (1 - (p.size / 4));
+                const size = p.size * p.life;
+                
+                // Color based on distance from mouse
+                const dx = mouseX - p.x;
+                const dy = mouseY - p.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                let hue = 0;
+                if (distance < maxDistance) {
+                    hue = 30 + (1 - distance/maxDistance) * 30;
+                }
+                
+                ctx.fillStyle = `hsla(${hue}, 100%, 50%, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        // Animation loop
+        function animate() {
+            update();
+            draw();
+            requestAnimationFrame(animate);
+        }
+        
+        // Event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+            isMouseActive = true;
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+            isMouseActive = false;
+        });
+        
+        canvas.addEventListener('click', () => {
+            init();
+        });
+        
+        window.addEventListener('resize', () => {
+            canvas.width = Math.min(window.innerWidth, 800);
+            canvas.height = Math.min(window.innerHeight, 600);
+        });
+        
+        // Start
+        init();
+        animate();
+    </script>
+</body>
+</html>
