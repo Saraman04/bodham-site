@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Echoes of the Forgotten Synagogue</title>
+<style>
+body{margin:0; overflow:hidden; font-family:sans-serif; background:#f4f0e8;}
+#ui{position:absolute; top:10px; left:10px; color:#333; z-index:10;}
+#counter{font-size:1.2em; margin-bottom:5px;}
+#tooltip{position:absolute; padding:4px 8px; background:rgba(255,255,255,0.8); border-radius:4px; pointer-events:none; font-size:0.9em; display:none;}
+</style>
+</head>
+<body>
+<div id="ui"><div id="counter">Φ total: 0</div>Click to fade</div>
+<div id="tooltip"></div>
+<audio id="ambient" loop></audio>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+let scene, camera, renderer, controls;
+let meshes=[];
+let totalPhi=0;
+const stories = [
+  "Founded by immigrants escaping persecution, 1908.",
+  "The main sanctuary hosted weekly chants.",
+  "A community school taught Hebrew to children.",
+  "The kitchen served meals during festivals.",
+  "Stained glass windows depicted ancient tales."
+];
+init();
+animate();
+function init(){
+  const container = document.body;
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  container.appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf4f0e8);
+  camera = new THREE.PerspectiveCamera(45, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(5,5,5);
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  const hemi = new THREE.HemisphereLight(0xffffff,0x444444,1);
+  scene.add(hemi);
+  const geometries = [
+    {geom:new THREE.BoxGeometry(6,0.2,6), pos:[0,0,0]},
+    {geom:new THREE.BoxGeometry(6,3,0.2), pos:[0,1.5,-3]},
+    {geom:new THREE.BoxGeometry(6,3,0.2), pos:[0,1.5,3]},
+    {geom:new THREE.BoxGeometry(0.2,3,6), pos:[-3,1.5,0]},
+    {geom:new THREE.BoxGeometry(0.2,3,6), pos:[3,1.5,0]},
+    {geom:new THREE.ConeGeometry(4,2,4), pos:[0,4,0]},
+    {geom:new THREE.CylinderGeometry(0.1,0.1,2.5,16), pos:[-2,1.25,0]},
+    {geom:new THREE.CylinderGeometry(0.1,0.1,2.5,16), pos:[2,1.25,0]},
+  ];
+  geometries.forEach((g,i)=>{
+    const phi = Math.random()*0.8+0.2;
+    totalPhi+=phi;
+    const color = phiToColor(phi);
+    const material = new THREE.MeshStandardMaterial({color, transparent:true, opacity:1});
+    const mesh = new THREE.Mesh(g.geom, material);
+    mesh.position.set(...g.pos);
+    mesh.userData = {phi, story:stories[i%stories.length]};
+    scene.add(mesh);
+    meshes.push(mesh);
+  });
+  updateCounter();
+  const audio = document.getElementById('ambient');
+  audio.src = "data:audio/ogg;base64,T2dnUwACAAAAAAAAAAA+AAAAAAABAAACcGRhdGEAAAAAAABkAAAAAQAAAAEAAABkZgAAABJrYXRvZmRhdGE=";
+  audio.volume=0.5;
+  audio.play().catch(()=>{});
+  renderer.domElement.addEventListener('pointerdown', onClick);
+  window.addEventListener('resize', onWindowResize);
+}
+function phiToColor(phi){
+  const hue = phi*30/360;
+  const sat = phi*0.7+0.3;
+  const light = 0.6;
+  return new THREE.Color().setHSL(hue, sat, light);
+}
+function onClick(){
+  const next = meshes.find(m=>m.material.opacity>0);
+  if(!next) return;
+  const start = {op:next.material.opacity, vol:audio.volume};
+  const duration=1000;
+  const startTime=performance.now();
+  const storyDiv=document.getElementById('tooltip');
+  storyDiv.textContent=next.userData.story;
+  const rect = renderer.domElement.getBoundingClientRect();
+  storyDiv.style.left = (rect.left+window.innerWidth/2)+'px';
+  storyDiv.style.top = (rect.top+window.innerHeight/2)+'px';
+  storyDiv.style.display='block';
+  function animateFade(t){
+    const elapsed = t-startTime;
+    const prog = Math.min(elapsed/duration,1);
+    next.material.opacity = THREE.MathUtils.lerp(start.op,0,prog);
+    audio.volume = THREE.MathUtils.lerp(start.vol,0,prog);
+    if(prog<1){
+      requestAnimationFrame(animateFade);
+    }else{
+      totalPhi-=next.userData.phi;
+      updateCounter();
+      storyDiv.style.display='none';
+    }
+  }
+  requestAnimationFrame(animateFade);
+}
+function updateCounter(){
+  document.getElementById('counter').textContent='Φ total: '+totalPhi.toFixed(2);
+}
+function onWindowResize(){
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene,camera);
+}
+</script>
+</body>
+</html>
