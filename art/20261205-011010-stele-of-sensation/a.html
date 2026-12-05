@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Stele of Sensation</title>
+<style>
+body{margin:0;background:#111;color:#eee;font-family:sans-serif;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;}
+#title{position:absolute;top:10px;font-size:1.5rem;opacity:0.7;pointer-events:none;}
+#grid{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(12,1fr);gap:1px;width:600px;height:600px;position:relative;cursor:crosshair;}
+.cell{background:#222;transition:background 0.2s;}
+canvas{position:absolute;top:0;left:0;pointer-events:none;}
+</style>
+</head>
+<body>
+<div id="title">Stele of Sensation</div>
+<div id="grid"></div>
+<canvas id="trail"></canvas>
+<script>
+const grid=document.getElementById('grid');
+const size=12;
+const cellSize=600/size;
+for(let i=0;i<size*size;i++){
+  const d=document.createElement('div');
+  d.className='cell';
+  d.dataset.idx=i;
+  grid.appendChild(d);
+}
+const canvas=document.getElementById('trail');
+canvas.width=600;canvas.height=600;
+const ctx=canvas.getContext('2d');
+let points=[];
+let lastPos=null;
+let lastTime=0;
+let audioCtx=null;
+let osc=null;
+let gain=null;
+function initAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  osc=audioCtx.createOscillator();
+  gain=audioCtx.createGain();
+  osc.type='sine';
+  osc.connect(gain).connect(audioCtx.destination);
+  gain.gain.value=0.001;
+  osc.start();
+}
+function setFreq(v){
+  if(!audioCtx){initAudio();}
+  osc.frequency.value=v;
+}
+function handleMove(e){
+  const rect=grid.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  if(x<0||y<0||x>rect.width||y>rect.height) return;
+  const col=Math.floor(x/cellSize);
+  const row=Math.floor(y/cellSize);
+  const idx=row*size+col;
+  const cell=grid.children[idx];
+  if(!cell) return;
+  // cyan flash with lingering afterglow
+  cell.style.background='#00ffff';
+  clearTimeout(cell._fadeTimeout);
+  cell._fadeTimeout=setTimeout(()=>{cell.style.background='#111';},5000);
+  // neighbor pulse
+  const neighbors=[[ -1,0],[1,0],[0,-1],[0,1 ]];
+  neighbors.forEach(([dx,dy])=>{
+    const ncol=col+dx, nrow=row+dy;
+    if(ncol>=0&&ncol<size&&nrow>=0&&nrow<size){
+      const ncell=grid.children[nrow*size+ncol];
+      ncell.style.background='#66ff66';
+      setTimeout(()=>{ncell.style.background='#222';},200);
+    }
+  });
+  // vibration feedback
+  if(navigator.vibrate){navigator.vibrate(10);}
+  const now=performance.now();
+  if(lastPos){
+    const dt=now-lastTime;
+    const dist=Math.hypot(x-lastPos.x,y-lastPos.y);
+    const speed=dist/dt; // px per ms
+    const freq=200+speed*2000; // 200‑800 Hz range
+    setFreq(freq);
+    points.push({x,y,time:now});
+  }
+  lastPos={x,y};
+  lastTime=now;
+}
+function animate(){
+  const now=performance.now();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.lineCap='round';
+  for(let i=points.length-1;i>0;i--){
+    const p1=points[i-1], p2=points[i];
+    const age=now-p2.time;
+    if(age>3000){points.splice(0,i);break;}
+    const alpha=1-age/3000;
+    const hue= age<1500 ? 30 : 300; // amber → magenta
+    ctx.strokeStyle=`hsla(${hue},100%,60%,${alpha})`;
+    ctx.lineWidth=5*alpha;
+    ctx.beginPath();
+    ctx.moveTo(p1.x,p1.y);
+    ctx.lineTo(p2.x,p2.y);
+    ctx.stroke();
+  }
+  requestAnimationFrame(animate);
+}
+grid.addEventListener('pointerdown',e=>{handleMove(e);grid.setPointerCapture(e.pointerId);});
+grid.addEventListener('pointermove',e=>{if(e.buttons){handleMove(e);} });
+grid.addEventListener('pointerup',e=>{lastPos=null; if(audioCtx){gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);} });
+animate();
+</script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entangled Echoes of Ants</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #2a1e18;
+            height: 100vh;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            color: #d4b896;
+            font-family: 'Georgia', serif;
+            font-size: 12px;
+            opacity: 0.7;
+        }
+        @media (max-width: 600px) {
+            #info {
+                font-size: 10px;
+                bottom: 5px;
+                right: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <div id="info">click or tap to release pheromone waves</div>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const info = document.getElementById('info');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Pheromone waves
+        const waves = [];
+        const ants = [];
+        const maxAnts = 150;
+        const antTrails = [];
+        const maxTrails = 500;
+        
+        // Colors
+        const colors = {
+            background: '#2a1e18',
+            waveStart: '#f5e6c8',
+            waveMid: '#d4a574',
+            waveEnd: '#8b5a2b',
+            ant: '#f0d8a8',
+            trail: '#5a3d2b'
+        };
+        
+        // Sound setup
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const gainNode = audioContext.createGain();
+        gainNode.gain.value = 0.1;
+        gainNode.connect(audioContext.destination);
+        
+        function createOscillator(frequency) {
+            const oscillator = audioContext.createOscillator();
+            oscillator.frequency.value = frequency;
+            oscillator.type = 'sine';
+            oscillator.connect(gainNode);
+            return oscillator;
+        }
+        
+        function createNoise() {
+            const bufferSize = 2 * audioContext.sampleRate;
+            const noiseBuffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            
+            for (let i = 0; i < bufferSize; i++) {
+                output[i] = Math.random() * 2 - 1;
+            }
+            
+            const noise = audioContext.createBufferSource();
+            noise.buffer = noiseBuffer;
+            noise.loop = true;
+            return noise;
+        }
+        
+        // Create initial noise
+        const noise = createNoise();
+        const noiseGain = audioContext.createGain();
+        noiseGain.gain.value = 0.05;
+        noise.connect(noiseGain);
+        noiseGain.connect(gainNode);
+        noise.start();
+        
+        // Wave class
+        class Wave {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 0;
+                this.maxRadius = Math.min(canvas.width, canvas.height) * 0.8;
+                this.speed = 2;
+                this.opacity = 1;
+                this.life = 0;
+                this.maxLife = 180;
+                this.oscillator = createOscillator(100 + Math.random() * 50);
+                this.oscillator.start();
+                
+                // Add ants
+                for (let i = 0; i < 10; i++) {
+                    if (ants.length < maxAnts) {
+                        ants.push({
+                            x: this.x,
+                            y: this.y,
+                            wave: this,
+                            angle: Math.random() * Math.PI * 2,
+                            speed: 1 + Math.random() * 2,
+                            size: 2 + Math.random() * 3,
+                            trail: [],
+                            trailLength: 10 + Math.floor(Math.random() * 10)
+                        });
+                    }
+                }
+            }
+            
+            update() {
+                this.radius += this.speed;
+                this.life++;
+                
+                // Update oscillator frequency based on radius
+                this.oscillator.frequency.value = 100 + (this.radius / this.maxRadius) * 200;
+                
+                // Fade out
+                if (this.life > this.maxLife * 0.8) {
+                    this.opacity = 1 - (this.life - this.maxLife * 0.8) / (this.maxLife * 0.2);
+                }
+                
+                // Remove if dead
+                if (this.life >= this.maxLife) {
+                    this.oscillator.stop();
+                    return true;
+                }
+                return false;
+            }
+            
+            draw() {
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, this.radius * 0.1,
+                    this.x, this.y, this.radius
+                );
+                
+                gradient.addColorStop(0, colors.waveStart + (Math.floor(this.opacity * 100) / 100 * 255).toString(16).padStart(2, '0'));
+                gradient.addColorStop(0.5, colors.waveMid + (Math.floor(this.opacity * 100) / 100 * 200).toString(16).padStart(2, '0'));
+                gradient.addColorStop(1, colors.waveEnd + (Math.floor(this.opacity * 100) / 100 * 100).toString(16).padStart(2, '0'));
+                
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+            }
+        }
+        
+        // Ant class
+        function updateAnts() {
+            for (let i = ants.length - 1; i >= 0; i--) {
+                const ant = ants[i];
+                
+                // Update position
+                ant.x += Math.cos(ant.angle) * ant.speed;
+                ant.y += Math.sin(ant.angle) * ant.speed;
+                
+                // Add trail point
+                ant.trail.push({x: ant.x, y: ant.y});
+                if (ant.trail.length > ant.trailLength) {
+                    ant.trail.shift();
+                }
+                
+                // Add to global trails
+                if (antTrails.length < maxTrails) {
+                    antTrails.push({
+                        x: ant.x,
+                        y: ant.y,
+                        opacity: 0.8,
+                        size: ant.size * 0.5
+                    });
+                }
+                
+                // Remove if out of bounds or wave is dead
+                if (ant.wave.life >= ant.wave.maxLife || 
+                    ant.x < 0 || ant.x > canvas.width || 
+                    ant.y < 0 || ant.y > canvas.height) {
+                    ants.splice(i, 1);
+                }
+            }
+        }
+        
+        function drawAnts() {
+            // Draw trails
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 0; i < antTrails.length; i++) {
+                const trail = antTrails[i];
+                ctx.beginPath();
+                ctx.arc(trail.x, trail.y, trail.size, 0, Math.PI * 2);
+                ctx.fillStyle = colors.trail + (Math.floor(trail.opacity * 100) / 100 * 255).toString(16).padStart(2, '0');
+                ctx.fill();
+                
+                // Fade out
+                trail.opacity *= 0.98;
+                trail.size *= 0.99;
+                
+                if (trail.opacity < 0.01) {
+                    antTrails.splice(i, 1);
+                    i--;
+                }
+            }
+            
+            // Draw ants
+            ctx.globalCompositeOperation = 'source-over';
+            for (const ant of ants) {
+                // Draw trail
+                if (ant.trail.length > 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(ant.trail[0].x, ant.trail[0].y);
+                    for (let i = 1; i < ant.trail.length; i++) {
+                        ctx.lineTo(ant.trail[i].x, ant.trail[i].y);
+                    }
+                    ctx.strokeStyle = colors.ant + '33';
+                    ctx.lineWidth = ant.size * 0.3;
+                    ctx.lineCap = 'round';
+                    ctx.stroke();
+                }
+                
+                // Draw ant
+                ctx.beginPath();
+                ctx.ellipse(ant.x, ant.y, ant.size, ant.size * 0.5, ant.angle, 0, Math.PI * 2);
+                ctx.fillStyle = colors.ant;
+                ctx.fill();
+            }
+        }
+        
+        // Main animation loop
+        function animate() {
+            // Clear with slight transparency for trail effect
+            ctx.fillStyle = colors.background + '05';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and draw waves
+            for (let i = waves.length - 1; i >= 0; i--) {
+                const wave = waves[i];
+                const isDead = wave.update();
+                wave.draw();
+                
+                if (isDead) {
+                    waves.splice(i, 1);
+                }
+            }
+            
+            // Update and draw ants
+            updateAnts();
+            drawAnts();
+            
+            // Draw cursor hint when no waves are active
+            if (waves.length === 0) {
+                const cursorSize = 10;
+                ctx.beginPath();
+                ctx.arc(mouseX, mouseY, cursorSize, 0, Math.PI * 2);
+                ctx.fillStyle = colors.waveStart + '55';
+                ctx.fill();
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Interaction
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        let canClick = true;
+        
+        function handleInteraction(e) {
+            mouseX = e.clientX || e.touches[0].clientX;
+            mouseY = e.clientY || e.touches[0].clientY;
+            
+            if (canClick && waves.length === 0) {
+                waves.push(new Wave(mouseX, mouseY));
+                canClick = false;
+                
+                // Re-enable clicking after cooldown
+                setTimeout(() => {
+                    canClick = true;
+                }, 10000);
+            }
+        }
+        
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+        });
+        
+        canvas.addEventListener('click', handleInteraction);
+        canvas.addEventListener('touchstart', handleInteraction);
+        
+        // Start animation
+        animate();
+        
+        // Adjust gain based on wave activity
+        setInterval(() => {
+            const targetGain = waves.length > 0 ? 0.2 : 0.05;
+            gainNode.gain.linearRampToValueAtTime(targetGain, audioContext.currentTime + 0.5);
+        }, 100);
+    </script>
+</body>
+</html>

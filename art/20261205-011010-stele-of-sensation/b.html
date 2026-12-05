@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stele of Sensation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f0f0f0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        #stele {
+            width: 240px;
+            height: 600px;
+            background-color: #ffffff;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+            border-radius: 4px;
+        }
+        .panel {
+            width: 20px;
+            height: 20px;
+            float: left;
+            position: relative;
+            transition: background-color 0.1s ease;
+        }
+        .trail {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            animation: fadeOut 2s ease-out;
+        }
+        @keyframes fadeOut {
+            0% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(3); }
+        }
+        #stylus {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: #333;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10;
+            transform: translate(-50%, -50%);
+        }
+        #ambient {
+            position: fixed;
+            bottom: 20px;
+            font-size: 12px;
+            color: #666;
+        }
+        @media (max-width: 600px) {
+            #stele {
+                width: 180px;
+                height: 450px;
+            }
+            .panel {
+                width: 15px;
+                height: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="stele">
+        <div id="stylus"></div>
+    </div>
+    <audio id="hum" loop>
+        <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+    </audio>
+    <div id="ambient">Stele of Sensation — Brush to remap</div>
+    <script>
+        const stele = document.getElementById('stele');
+        const stylus = document.getElementById('stylus');
+        const hum = document.getElementById('hum');
+        const panels = [];
+        const panelCount = 12 * 30;
+        const panelSize = 20;
+        const trails = [];
+        let isTouching = false;
+        let lastX = 0;
+        let lastY = 0;
+        let speed = 0;
+        let lastTime = 0;
+        let remapPhase = 0;
+        let boundaryCrossed = false;
+        
+        // Create panels
+        for (let i = 0; i < panelCount; i++) {
+            const panel = document.createElement('div');
+            panel.className = 'panel';
+            panel.dataset.index = i;
+            panel.dataset.baseX = (i % 12) * panelSize;
+            panel.dataset.baseY = Math.floor(i / 12) * panelSize;
+            panel.style.left = `${panel.dataset.baseX}px`;
+            panel.style.top = `${panel.dataset.baseY}px`;
+            stele.appendChild(panel);
+            panels.push(panel);
+        }
+        
+        // Initialize audio
+        hum.volume = 0.3;
+        hum.currentTime = 0;
+        
+        // Touch/mouse events
+        stele.addEventListener('mousedown', startInteraction);
+        stele.addEventListener('mousemove', moveInteraction);
+        document.addEventListener('mouseup', endInteraction);
+        stele.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            startInteraction(e.touches[0]);
+        });
+        stele.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            moveInteraction(e.touches[0]);
+        });
+        document.addEventListener('touchend', endInteraction);
+        
+        function startInteraction(e) {
+            isTouching = true;
+            lastX = e.clientX - stele.getBoundingClientRect().left;
+            lastY = e.clientY - stele.getBoundingClientRect().top;
+            updateStylus(lastX, lastY);
+            activatePanel(lastX, lastY);
+            hum.play();
+        }
+        
+        function moveInteraction(e) {
+            if (!isTouching) return;
+            const rect = stele.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Calculate speed
+            const now = Date.now();
+            const deltaTime = now - lastTime;
+            if (deltaTime > 0) {
+                speed = Math.sqrt(Math.pow(x - lastX, 2) + Math.pow(y - lastY, 2)) / deltaTime;
+                hum.volume = 0.3 + Math.min(speed * 0.2, 0.5);
+                hum.playbackRate = 1 + speed * 0.1;
+            }
+            lastX = x;
+            lastY = y;
+            lastTime = now;
+            
+            updateStylus(x, y);
+            activatePanel(x, y);
+        }
+        
+        function endInteraction() {
+            isTouching = false;
+            hum.pause();
+            hum.currentTime = 0;
+        }
+        
+        function updateStylus(x, y) {
+            stylus.style.left = `${x}px`;
+            stylus.style.top = `${y}px`;
+        }
+        
+        function activatePanel(x, y) {
+            const col = Math.floor(x / panelSize);
+            const row = Math.floor(y / panelSize);
+            const index = row * 12 + col;
+            
+            if (index < 0 || index >= panelCount) return;
+            
+            // Base activation (cyan)
+            const panel = panels[index];
+            panel.style.backgroundColor = '#00bcd4';
+            setTimeout(() => {
+                if (!isTouching) panel.style.backgroundColor = '';
+            }, 200);
+            
+            // Neighbor activation (checkerboard)
+            for (let r = -1; r <= 1; r++) {
+                for (let c = -1; c <= 1; c++) {
+                    if (Math.abs(r) + Math.abs(c) !== 1) continue;
+                    const neighborIndex = (row + r) * 12 + (col + c);
+                    if (neighborIndex >= 0 && neighborIndex < panelCount) {
+                        const neighbor = panels[neighborIndex];
+                        neighbor.style.backgroundColor = '#00bcd4';
+                        setTimeout(() => {
+                            if (!isTouching) neighbor.style.backgroundColor = '';
+                        }, 200);
+                    }
+                }
+            }
+            
+            // Dynamic remapping (amber/magenta trails)
+            remapPhase += 0.1;
+            const remapX = panel.dataset.baseX + Math.sin(remapPhase + index * 0.1) * 10;
+            const remapY = panel.dataset.baseY + Math.cos(remapPhase + index * 0.1) * 10;
+            
+            // Create trail
+            const trail = document.createElement('div');
+            trail.className = 'trail';
+            trail.style.left = `${remapX + panelSize/2}px`;
+            trail.style.top = `${remapY + panelSize/2}px`;
+            trail.style.width = '4px';
+            trail.style.height = '4px';
+            trail.style.backgroundColor = `hsl(${(index * 5 + remapPhase * 20) % 360}, 80%, 60%)`;
+            stele.appendChild(trail);
+            trails.push(trail);
+            
+            // Remove old trails
+            if (trails.length > 20) {
+                stele.removeChild(trails.shift());
+            }
+            
+            // Boundary cross detection
+            const boundaryCross = Math.sin(remapPhase * 0.5 + index * 0.2) > 0.9;
+            if (boundaryCross && !boundaryCrossed) {
+                boundaryCrossed = true;
+                stylus.style.transform = 'translate(-50%, -50%) scale(2)';
+                setTimeout(() => {
+                    stylus.style.transform = 'translate(-50%, -50%)';
+                    boundaryCrossed = false;
+                }, 200);
+            }
+        }
+    </script>
+</body>
+</html>
