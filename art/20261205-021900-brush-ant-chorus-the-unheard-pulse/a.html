@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Brush Ant Chorus: The Unheard Pulse</title>
+<style>
+body,html{margin:0;height:100%;background:#2b2b2b;display:flex;justify-content:center;align-items:center;overflow:hidden;font-family:sans-serif;color:#ddd}
+#container{position:relative;width:90vmin;height:90vmin;background:#3e2723;border-radius:50%;overflow:hidden;box-shadow:0 0 30px #000}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#info{position:absolute;bottom:5%;width:100%;text-align:center;font-size:0.8rem;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="container">
+<canvas id="trail"></canvas>
+<canvas id="pad"></canvas>
+<div id="info">Touch / move to guide the colony</div>
+</div>
+<script>
+const container=document.getElementById('container');
+const w=container.clientWidth, h=container.clientHeight;
+const trailCanvas=document.getElementById('trail');
+const padCanvas=document.getElementById('pad');
+trailCanvas.width=w;trailCanvas.height=h;
+padCanvas.width=w;padCanvas.height=h;
+const trailCtx=trailCanvas.getContext('2d');
+const padCtx=padCanvas.getContext('2d');
+
+const cols=200, rows=200;
+const pheromone=new Float32Array(cols*rows);
+const decay=0.995;
+function idx(x,y){return (y*cols+x);}
+function addPheromone(x,y,amt){
+  const ix=Math.floor(x*cols);
+  const iy=Math.floor(y*rows);
+  if(ix>=0&&ix<cols&&iy>=0&&iy<rows){
+    pheromone[idx(ix,iy)]+=amt;
+  }
+}
+function getPheromone(x,y){
+  const ix=Math.floor(x*cols);
+  const iy=Math.floor(y*rows);
+  if(ix>=0&&ix<cols&&iy>=0&&iy<rows){
+    return pheromone[idx(ix,iy)];
+  }
+  return 0;
+}
+class Ant{
+  constructor(){
+    this.x=Math.random();
+    this.y=Math.random();
+    this.dir=Math.random()*Math.PI*2;
+  }
+  step(){
+    const senseDist=0.02;
+    const offsets=[[0,0],[senseDist,0],[-senseDist,0],[0,senseDist],[0,-senseDist]];
+    let best=0, bestAngle=this.dir;
+    for(let o of offsets){
+      const nx=this.x+o[0];
+      const ny=this.y+o[1];
+      const val=getPheromone(nx,ny);
+      if(val>best){
+        best=val;
+        bestAngle=Math.atan2(o[1],o[0]);
+      }
+    }
+    this.dir+= (Math.random()-0.5)*0.3 + (best>0? (bestAngle-this.dir)*0.5:0);
+    this.x+=Math.cos(this.dir)*0.01;
+    this.y+=Math.sin(this.dir)*0.01;
+    if(this.x<0) this.x+=1;
+    if(this.x>1) this.x-=1;
+    if(this.y<0) this.y+=1;
+    if(this.y>1) this.y-=1;
+    addPheromone(this.x,this.y,0.8);
+    triggerVibration(best);
+  }
+}
+const ants=[];
+for(let i=0;i<500;i++) ants.push(new Ant());
+
+let lastVib=0;
+function triggerVibration(strength){
+  const now=performance.now();
+  if(now-lastVib<30) return;
+  const dur = Math.min(30, Math.max(5, strength*30));
+  if(navigator.vibrate){
+    navigator.vibrate([dur]);
+    lastVib=now;
+  }
+}
+function update(){
+  for(let i=0;i<pheromone.length;i++) pheromone[i]*=decay;
+  for(const a of ants) a.step();
+}
+function draw(){
+  trailCtx.fillStyle='rgba(0,0,0,0.07)';
+  trailCtx.fillRect(0,0,w,h);
+  trailCtx.fillStyle='rgba(255,200,50,0.8)';
+  for(const a of ants){
+    const px=a.x*w, py=a.y*h;
+    trailCtx.beginPath();
+    trailCtx.arc(px,py,2,0,Math.PI*2);
+    trailCtx.fill();
+  }
+}
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+let pointerActive=false;
+function pointer(e){
+  const rect=container.getBoundingClientRect();
+  const x=(e.clientX-rect.left)/w;
+  const y=(e.clientY-rect.top)/h;
+  addPheromone(x,y,2);
+}
+container.addEventListener('pointerdown',e=>{pointerActive=true; pointer(e);});
+container.addEventListener('pointermove',e=>{if(pointerActive) pointer(e);});
+container.addEventListener('pointerup',()=>pointerActive=false);
+container.addEventListener('pointerleave',()=>pointerActive=false);
+</script>
+</body>
+</html>
