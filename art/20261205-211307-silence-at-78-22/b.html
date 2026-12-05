@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Silence at 78.22</title>
+<style>
+body{margin:0;height:100vh;display:flex;justify-content:center;align-items:center;background:#111;color:#eee;font-family:sans-serif;}
+#container{position:relative;width:300px;height:600px;}
+#playBtn{position:absolute;top:10px;left:50%;transform:translateX(-50%);padding:8px 16px;background:#444;border:none;color:#fff;cursor:pointer;font-size:16px;}
+#playBtn:hover{background:#666;}
+svg{width:100%;height:100%;}
+.ribbon{stroke:#bbb;stroke-width:4;}
+.rail{fill:#555;}
+@keyframes pulse{from{opacity:1;transform:scaleY(1);}to{opacity:0.3;transform:scaleY(0.5);}}
+</style>
+</head>
+<body>
+<div id="container">
+<button id="playBtn">Play</button>
+<svg viewBox="0 0 100 200">
+<line x1="50" y1="20" x2="50" y2="180" class="ribbon"/>
+<rect x="30" y="185" width="40" height="10" class="rail" id="rail"/>
+</svg>
+</div>
+<script>
+(()=>{
+ const ctx=new (window.AudioContext||window.webkitAudioContext)();
+ const totalClicks=30;
+ let clickCount=0;
+ const baseInterval=2000; // ms
+ const intervalInc=1500; // ms added each step
+ const baseGain=0.8;
+ const gainDec=0.02;
+ const baseRelease=0.05; // seconds
+ const releaseInc=0.08; // seconds added each step
+ const rail=document.getElementById('rail');
+ const ribbon=document.querySelector('.ribbon');
+ const playBtn=document.getElementById('playBtn');
+ function createClick(time,gain,release){
+   const bufferSize=ctx.sampleRate*0.02;
+   const buffer=ctx.createBuffer(1,bufferSize,ctx.sampleRate);
+   const data=buffer.getChannelData(0);
+   for(let i=0;i<bufferSize;i++){
+     data[i]=(Math.random()*2-1)*Math.pow(1-i/bufferSize,2);
+   }
+   const source=ctx.createBufferSource();
+   source.buffer=buffer;
+   const gainNode=ctx.createGain();
+   gainNode.gain.setValueAtTime(gain,time);
+   gainNode.gain.exponentialRampToValueAtTime(0.001,time+release);
+   source.connect(gainNode).connect(ctx.destination);
+   source.start(time);
+ }
+ function scheduleNext(){
+   if(clickCount>=totalClicks) return;
+   const now=ctx.currentTime;
+   const interval=baseInterval/1000+clickCount*intervalInc/1000;
+   const gain=Math.max(baseGain-clickCount*gainDec,0.01);
+   const release=baseRelease+clickCount*releaseInc;
+   createClick(now,gain,release);
+   // visual ripple on ribbon
+   ribbon.animate([
+     {transform:'translateX(0)'},
+     {transform:'translateX(-2px)'},
+     {transform:'translateX(2px)'},
+     {transform:'translateX(0)'}
+   ],{duration:120,easing:'ease-out'});
+   // pulse handrail
+   rail.style.animation='none';
+   void rail.offsetWidth; // reset animation
+   rail.style.animation='pulse 0.6s ease-out';
+   clickCount++;
+   setTimeout(scheduleNext,interval*1000);
+ }
+ playBtn.addEventListener('click',()=>{
+   playBtn.disabled=true;playBtn.style.opacity='0.5';
+   if(ctx.state==='suspended') ctx.resume();
+   scheduleNext();
+ });
+})();
+</script>
+</body>
+</html>

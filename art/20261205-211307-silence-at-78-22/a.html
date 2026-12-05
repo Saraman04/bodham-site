@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Silence at 78.22</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0a0a14 0%, #1a1a2e 100%);
+            color: #e0e0e8;
+            font-family: 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #title {
+            position: absolute;
+            top: 2rem;
+            text-align: center;
+            font-size: 1.2rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            opacity: 0.7;
+            z-index: 10;
+        }
+        
+        #subtitle {
+            position: absolute;
+            top: 4rem;
+            text-align: center;
+            font-size: 0.9rem;
+            letter-spacing: 0.1em;
+            opacity: 0.5;
+            z-index: 10;
+        }
+        
+        #playButton {
+            position: absolute;
+            bottom: 3rem;
+            background: transparent;
+            border: 1px solid rgba(120, 200, 255, 0.3);
+            color: #78c8ff;
+            padding: 0.8rem 2rem;
+            font-size: 1rem;
+            letter-spacing: 0.1em;
+            border-radius: 2px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            z-index: 10;
+        }
+        
+        #playButton:hover {
+            background: rgba(120, 200, 255, 0.1);
+            border-color: rgba(120, 200, 255, 0.6);
+        }
+        
+        #playButton.playing {
+            background: rgba(120, 200, 255, 0.15);
+            border-color: #78c8ff;
+        }
+        
+        #canvasContainer {
+            width: 100%;
+            height: 60%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #ribbonContainer {
+            position: absolute;
+            width: 2px;
+            height: 300px;
+            transform-origin: center top;
+        }
+        
+        #ribbon {
+            width: 2px;
+            height: 100%;
+            background: linear-gradient(to bottom, 
+                rgba(255, 255, 255, 0.9) 0%, 
+                rgba(200, 220, 255, 0.7) 30%, 
+                rgba(120, 200, 255, 0.4) 70%, 
+                rgba(80, 150, 220, 0.2) 100%);
+            box-shadow: 0 0 10px rgba(120, 200, 255, 0.5);
+        }
+        
+        #distanceDisplay {
+            position: absolute;
+            bottom: 6rem;
+            font-size: 1.4rem;
+            letter-spacing: 0.1em;
+            opacity: 0.8;
+            z-index: 10;
+        }
+        
+        #clickCounter {
+            position: absolute;
+            top: 6rem;
+            right: 2rem;
+            font-size: 0.9rem;
+            opacity: 0.6;
+            z-index: 10;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 1.5rem;
+            font-size: 0.8rem;
+            opacity: 0.4;
+            z-index: 10;
+        }
+        
+        .pulse {
+            animation: pulse 0.5s ease-out;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        @keyframes ribbonVibrate {
+            0% { transform: translateX(0px); }
+            25% { transform: translateX(-1px); }
+            50% { transform: translateX(1px); }
+            75% { transform: translateX(-0.5px); }
+            100% { transform: translateX(0px); }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="title">Silence at 78.22</div>
+        <div id="subtitle">From flight to fixed measure</div>
+        
+        <div id="canvasContainer">
+            <canvas id="backgroundCanvas"></canvas>
+            <div id="ribbonContainer">
+                <div id="ribbon"></div>
+            </div>
+        </div>
+        
+        <div id="distanceDisplay">78.22</div>
+        <div id="clickCounter">Clicks: 0</div>
+        <button id="playButton">BEGIN MEASUREMENT</button>
+        <div id="instructions">Place hand on spacebar to feel haptic memory</div>
+    </div>
+
+    <script>
+        // DOM elements
+        const playButton = document.getElementById('playButton');
+        const ribbon = document.getElementById('ribbon');
+        const ribbonContainer = document.getElementById('ribbonContainer');
+        const distanceDisplay = document.getElementById('distanceDisplay');
+        const clickCounter = document.getElementById('clickCounter');
+        const backgroundCanvas = document.getElementById('backgroundCanvas');
+        const ctx = backgroundCanvas.getContext('2d');
+        
+        // Audio context
+        let audioContext;
+        let isPlaying = false;
+        let clickCount = 0;
+        let clickInterval = 60000; // Start at 1 minute
+        let clickTimer;
+        let lastClickTime = 0;
+        
+        // Canvas setup
+        function resizeCanvas() {
+            backgroundCanvas.width = window.innerWidth;
+            backgroundCanvas.height = window.innerHeight * 0.6;
+            drawBackground();
+        }
+        
+        function drawBackground() {
+            const width = backgroundCanvas.width;
+            const height = backgroundCanvas.height;
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            // Draw subtle gradient field
+            const gradient = ctx.createRadialGradient(
+                width/2, height/2, 0,
+                width/2, height/2, Math.min(width, height)/2
+            );
+            gradient.addColorStop(0, 'rgba(26, 26, 46, 0.1)');
+            gradient.addColorStop(0.7, 'rgba(10, 10, 20, 0.3)');
+            gradient.addColorStop(1, 'rgba(5, 5, 15, 0.5)');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+            
+            // Draw measurement lines (like a ruler)
+            ctx.strokeStyle = 'rgba(120, 200, 255, 0.1)';
+            ctx.lineWidth = 1;
+            
+            for (let i = 0; i < 78; i++) {
+                const x = width/2 - 150 + (i * 4);
+                const lineHeight = i % 10 === 0 ? 20 : i % 5 === 0 ? 15 : 10;
+                
+                ctx.beginPath();
+                ctx.moveTo(x, height/2 - lineHeight/2);
+                ctx.lineTo(x, height/2 + lineHeight/2);
+                ctx.stroke();
+            }
+            
+            // Draw final marker at 78.22
+            const finalX = width/2 - 150 + (78.22 * 4);
+            ctx.strokeStyle = 'rgba(255, 100, 100, 0.6)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(finalX, height/2 - 30);
+            ctx.lineTo(finalX, height/2 + 30);
+            ctx.stroke();
+            
+            // Draw trajectory curve
+            ctx.strokeStyle = 'rgba(120, 200, 255, 0.2)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(width/2, height);
+            for (let i = 0; i <= 100; i++) {
+                const t = i / 100;
+                const x = width/2 + (finalX - width/2) * t;
+                const y = height - (t * t) * (height - height/3);
+                ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+        }
+        
+        // Audio functions
+        function createClickSound(time, volume = 0.7, frequency = 1200) {
+            if (!audioContext) return;
+            
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(frequency, time);
+            oscillator.frequency.exponentialRampToValueAtTime(100, time + 0.1);
+            
+            gainNode.gain.setValueAtTime(0, time);
+            gainNode.gain.linearRampToValueAtTime(volume, time + 0.001);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+            
+            oscillator.start(time);
+            oscillator.stop(time + 0.2);
+            
+            // Create haptic-like low frequency pulse
+            const pulseOsc = audioContext.createOscillator();
+            const pulseGain = audioContext.createGain();
+            
+            pulseOsc.connect(pulseGain);
+            pulseGain.connect(audioContext.destination);
+            
+            pulseOsc.type = 'sine';
+            pulseOsc.frequency.setValueAtTime(40 + (clickCount * 2), time);
+            
+            pulseGain.gain.setValueAtTime(0, time);
+            pulseGain.gain.linearRampToValueAtTime(0.05 * (1 - clickCount/100), time + 0.1);
+            pulseGain.gain.exponentialRampToValueAtTime(0.001, time + 1.0);
+            
+            pulseOsc.start(time);
+            pulseOsc.stop(time + 1.0);
+        }
+        
+        function scheduleNextClick() {
+            if (!isPlaying) return;
+            
+            const now = audioContext.currentTime;
+            const nextClickTime = Math.max(now, lastClickTime + (clickInterval / 1000));
+            
+            // Calculate volume and frequency based on click count
+            const volume = Math.max(0.1, 0.7 - (clickCount * 0.006));
+            const frequency = Math.max(400, 1200 - (clickCount * 8));
+            
+            createClickSound(nextClickTime, volume, frequency);
+            
+            // Visual feedback
+            setTimeout(() => {
+                ribbon.style.animation = 'ribbonVibrate 0.5s ease-out';
+                distanceDisplay.classList.add('pulse');
+                
+                clickCount++;
+                clickCounter.textContent = `Clicks: ${clickCount}`;
+                
+                // Gradually increase interval and decrease volume
+                clickInterval = Math.min(300000, 60000 + (clickCount * 1200)); // Up to 5 minutes
+                
+                // Update distance display with slight variation
+                const variation = (Math.random() - 0.5) * 0.02;
+                distanceDisplay.textContent = (78.22 + variation).toFixed(2);
+                
+                // Remove animation classes
+                setTimeout(() => {
+                    ribbon.style.animation = '';
+                    distanceDisplay.classList.remove('pulse');
+                }, 500);
+                
+            }, (nextClickTime - now) * 1000);
+            
+            lastClickTime = nextClickTime;
+            
+            // Schedule next click
+            clickTimer = setTimeout(scheduleNextClick, clickInterval);
+        }
+        
+        function startAudio() {
+            if (isPlaying) return;
+            
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            isPlaying = true;
+            playButton.textContent = 'MEASUREMENT RUNNING';
+            playButton.classList.add('playing');
+            
+            clickCount = 0;
+            clickInterval = 60000;
+            lastClickTime = audioContext.currentTime;
+            
+            // Initial click
+            createClickSound(audioContext.currentTime + 0.1);
+            ribbon.style.animation = 'ribbonVibrate 0.5s ease-out';
+            distanceDisplay.classList.add('pulse');
+            
+            setTimeout(() => {
+                ribbon.style.animation = '';
+                distanceDisplay.classList.remove('pulse');
+                clickCounter.textContent = 'Clicks: 1';
+                clickCount = 1;
+                
+                // Start sequence
+                scheduleNextClick();
+            }, 100);
+        }
+        
+        function stopAudio() {
+            isPlaying = false;
+            playButton.textContent = 'BEGIN MEASUREMENT';
+            playButton.classList.remove('playing');
+            
+            if (clickTimer) {
+                clearTimeout(clickTimer);
+            }
+            
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+        }
+        
+        // Event listeners
+        playButton.addEventListener('click', () => {
+            if (isPlaying) {
+                stopAudio();
+            } else {
+                startAudio();
+            }
+        });
+        
+        // Spacebar for haptic memory metaphor
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && isPlaying) {
+                e.preventDefault();
+                // Visual feedback for "feeling" the memory
+                document.body.style.backgroundColor = '#1a1a3e';
+                setTimeout(() => {
+                    document.body.style.backgroundColor = '';
+                }, 200);
+            }
+        });
+        
+        // Initial setup
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Initialize ribbon position
+        ribbonContainer.style.transform = 'translateY(-50%)';
+    </script>
+</body>
+</html>
