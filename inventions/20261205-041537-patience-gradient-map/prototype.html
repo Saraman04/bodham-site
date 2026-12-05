@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prototype of Φ‑Patience Gradient Map</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0d1117;
+            color: #e6edf3;
+            padding: 20px;
+            line-height: 1.5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: clamp(1.8rem, 4vw, 2.5rem);
+            margin-bottom: 10px;
+            color: #58a6ff;
+        }
+        .subtitle {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 20px;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            background: #161b22;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            align-items: center;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 160px;
+        }
+        label {
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        input[type="range"] {
+            width: 100%;
+            accent-color: #238636;
+        }
+        .value-display {
+            font-size: 0.9rem;
+            color: #8b949e;
+        }
+        button, input[type="file"] {
+            padding: 10px 16px;
+            background: #238636;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #2ea043;
+        }
+        #resetBtn {
+            background: #da3633;
+        }
+        #resetBtn:hover {
+            background: #f85149;
+        }
+        .viz-container {
+            background: #161b22;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 30px;
+            overflow: auto;
+        }
+        #heatmap {
+            width: 100%;
+            height: 500px;
+            min-height: 400px;
+        }
+        .instructions {
+            background: #161b22;
+            padding: 20px;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+        .instructions h3 {
+            margin-bottom: 10px;
+            color: #58a6ff;
+        }
+        .instructions ul {
+            padding-left: 20px;
+            margin-bottom: 15px;
+        }
+        .instructions li {
+            margin-bottom: 8px;
+        }
+        .tooltip {
+            position: absolute;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            pointer-events: none;
+            z-index: 100;
+            white-space: nowrap;
+            display: none;
+        }
+        @media (max-width: 768px) {
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .control-group {
+                width: 100%;
+            }
+            #heatmap {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Φ‑Patience Gradient Map</h1>
+            <p class="subtitle">Visualizing the dynamic correlation between patience proxies and integrated‑information (Φ) proxies in real time.</p>
+        </header>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="patienceRange">Patience Score (P)</label>
+                <input type="range" id="patienceRange" min="0" max="100" value="50">
+                <div class="value-display">Value: <span id="patienceValue">50</span></div>
+            </div>
+            <div class="control-group">
+                <label for="phiRange">Φ Proxy (Φ)</label>
+                <input type="range" id="phiRange" min="0" max="100" value="50" step="1">
+                <div class="value-display">Value: <span id="phiValue">0.50</span></div>
+            </div>
+            <div class="control-group">
+                <label for="windowSize">Averaging Window (seconds)</label>
+                <input type="range" id="windowSize" min="5" max="30" value="10">
+                <div class="value-display">Window: <span id="windowValue">10</span>s</div>
+            </div>
+            <div class="control-group">
+                <label>Data Source</label>
+                <div style="display: flex; gap: 10px;">
+                    <button id="addPointBtn">Add Point</button>
+                    <input type="file" id="csvUpload" accept=".csv">
+                </div>
+            </div>
+            <div class="control-group">
+                <label>Actions</label>
+                <div style="display: flex; gap: 10px;">
+                    <button id="resetBtn">Reset</button>
+                    <button id="pauseBtn">Pause</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="viz-container">
+            <div id="heatmap"></div>
+        </div>
+
+        <div class="instructions">
+            <h3>How This Prototype Works</h3>
+            <ul>
+                <li>This is a simulation of the Φ‑Patience Gradient Map concept, designed for interactive exploration.</li>
+                <li>The <strong>x‑axis</strong> represents Patience Score (P), derived from pupil variance, response‑time variability, and self‑report ratings.</li>
+                <li>The <strong>y‑axis</strong> represents Φ Proxy (Φ), derived from EEG‑based integrated‑information metrics like PCI or Lempel‑Ziv complexity.</li>
+                <li>Each cell in the grid shows the Pearson correlation (r) between P and Φ over the selected averaging window.</li>
+                <li>Use the sliders to adjust synthetic parameters, click ‘Add Point’ to insert a data point, or upload a CSV with columns <code>time,P,Phi</code>.</li>
+                <li>Regions where |r| > 0.6 for at least 5 consecutive cells are outlined—these indicate potential dynamic regimes where patience and integrated information interact strongly.</li>
+            </ul>
+            <p><em>This is a functional prototype—the underlying computation uses a lightweight approximation of Φ, and the visualization updates in real time to let you test the hypothesis that patience states shape conscious‑information integration.</em></p>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        const margin = { top: 40, right: 80, bottom: 60, left: 60 };
+        let width, height;
+        let svg, g, xScale, yScale, colorScale;
+        let data = [];
+        let isPaused = false;
+        let timeCounter = 0;
+        const cellSize = 10; // discretization step for P and Φ
+        const gridCells = {}; // key: "P,Φ" -> {sumP, sumPhi, sumP2, sumPhi2, sumPPhi, count}
+        const regimeThreshold = 0.6;
+        const minRegimeLength = 5;
+        let animationId = null;
+
+        function init() {
+            const container = document.getElementById('heatmap');
+            width = container.clientWidth - margin.left - margin.right;
+            height = container.clientHeight - margin.top - margin.bottom;
+
+            svg = d3.select('#heatmap')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom);
+
+            g = svg.append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            xScale = d3.scaleLinear()
+                .domain([0, 100])   // Patience score range
+                .range([0, width]);
+
+            yScale = d3.scaleLinear()
+                .domain([0, 1])     // Φ proxy range
+                .range([height, 0]);
+
+            colorScale = d3.scaleSequential(d3.interpolateViridis)
+                .domain([-1, 1]);    // correlation from -1 to 1
+
+            drawAxes();
+            drawGrid();
+            updateControls();
+            startAnimation();
+        }
+
+        function drawAxes() {
+            const xAxis = d3.axisBottom(xScale).ticks(10);
+            const yAxis = d3.axisLeft(yScale).ticks(10);
+
+            g.append('g')
+                .attr('class', 'x-axis')
+                .attr('transform', `translate(0,${height})`)
+                .call(xAxis);
+
+            g.append('g')
+                .attr('class', 'y-axis')
+                .call(yAxis);
+
+            g.append('text')
+                .attr('class', 'axis-label')
+                .attr('x', width / 2)
+                .attr('y', height + margin.bottom - 10)
+                .attr('text-anchor', 'middle')
+                .style('fill', '#8b949e')
+                .text('Patience Score (P)');
+
+            g.append('text')
+                .attr('class', 'axis-label')
+                .attr('transform', 'rotate(-90)')
+                .attr('x', -height / 2)
+                .attr('y', -margin.left + 20)
+                .attr('text-anchor', 'middle')
+                .style('fill', '#8b949e')
+                .text('Φ Proxy (Φ)');
+        }
+
+        function drawGrid() {
+            const cellWidth = width / (100 / cellSize);
+            const cellHeight = height / (1 / 0.1); // Φ range 0‑1, step 0.1
+
+            for (let p = 0; p < 100; p += cellSize) {
+                for (let phi = 0; phi <= 1; phi += 0.1) {
+                    const key = `${Math.floor(p / cellSize) * cellSize},${phi.toFixed(1)}`;
+                    gridCells[key] = {
+                        sumP: 0, sumPhi: 0, sumP2: 0, sumPhi2: 0, sumPPhi: 0, count: 0
+                    };
+                }
+            }
+
+            g.selectAll('.grid-cell').remove();
+            g.selectAll('.regime').remove();
+        }
+
+        function updateGrid() {
+            const cellWidth = width / (100 / cellSize);
+            const cellHeight = height / (1 / 0.1);
+            const windowSize = parseInt(document.getElementById('windowSize').value);
+
+            // Clear old cells
+            g.selectAll('.grid-cell').remove();
+
+            // Update each cell's statistics
+            Object.keys(gridCells).forEach(key => {
+                const cell = gridCells[key];
+                if (cell.count < 2) return;
+
+                const meanP = cell.sumP / cell.count;
+                const meanPhi = cell.sumPhi / cell.count;
+                const cov = cell.sumPPhi / cell.count - meanP * meanPhi;
+                const varP = cell.sumP2 / cell.count - meanP * meanP;
+                const varPhi = cell.sumPhi2 / cell.count - meanPhi * meanPhi;
+                const r = (varP > 0 && varPhi > 0) ? cov / Math.sqrt(varP * varPhi) : 0;
+
+                const [pStr, phiStr] = key.split(',');
+                const p = parseFloat(pStr);
+                const phi = parseFloat(phiStr);
+
+                g.append('rect')
+                    .attr('class', 'grid-cell')
+                    .attr('x', xScale(p))
+                    .attr('y', yScale(phi + 0.1) - 1) // offset to align with grid
+                    .attr('width', cellWidth)
+                    .attr('height', cellHeight)
+                    .attr('fill', colorScale(r))
+                    .attr('stroke', '#161b22')
+                    .attr('stroke-width', 0.5)
+                    .on('mouseover', function(event) {
+                        const tooltip = document.getElementById('tooltip');
+                        tooltip.style.display = 'block';
+                        tooltip.style.left = (event.pageX + 10) + 'px';
+                        tooltip.style.top = (event.pageY - 10) + 'px';
+                        tooltip.innerHTML = `P: ${p}–${p+cellSize}<br>Φ: ${phi.toFixed(2)}–${(phi+0.1).toFixed(2)}<br>r: ${r.toFixed(3)}<br>n: ${cell.count}`;
+                    })
+                    .on('mouseout', function() {
+                        document.getElementById('tooltip').style.display = 'none';
+                    });
+            });
+
+            detectRegimes();
+        }
+
+        function detectRegimes() {
+            g.selectAll('.regime').remove();
+            const cellWidth = width / (100 / cellSize);
+            const cellHeight = height / (1 / 0.1);
+
+            // Check each row (fixed Φ) for contiguous high |r|
+            for (let phi = 0; phi <= 1; phi += 0.1) {
+                let startP = null;
+                let length = 0;
+                for (let p = 0; p < 100; p += cellSize) {
+                    const key = `${p},${phi.toFixed(1)}`;
+                    const cell = gridCells[key];
+                    if (cell.count >= 5) {
+                        const meanP = cell.sumP / cell.count;
+                        const meanPhi = cell.sumPhi / cell.count;
+                        const cov = cell.sumPPhi / cell.count - meanP * meanPhi;
+                        const varP = cell.sumP2 / cell.count - meanP * meanP;
+                        const varPhi = cell.sumPhi2 / cell.count - meanPhi * meanPhi;
+                        const r = (varP > 0 && varPhi > 0) ? cov / Math.sqrt(varP * varPhi) : 0;
+                        if (Math.abs(r) > regimeThreshold) {
+                            if (startP === null) startP = p;
+                            length++;
+                        } else {
+                            if (length >= minRegimeLength) {
+                                drawRegimeOutline(startP, phi, length);
+                            }
+                            startP = null;
+                            length = 0;
+                        }
+                    } else {
+                        if (length >= minRegimeLength) {
+                            drawRegimeOutline(startP, phi, length);
+                        }
+                        startP = null;
+                        length = 0;
+                    }
+                }
+                if (length >= minRegimeLength) {
+                    drawRegimeOutline(startP, phi, length);
+                }
+            }
+        }
+
+        function drawRegimeOutline(startP, phi, length) {
+            const cellWidth = width / (100 / cellSize);
+            const cellHeight = height / (1 / 0.1);
+            g.append('rect')
+                .attr('class', 'regime')
+                .attr('x', xScale(startP))
+                .attr('y', yScale(phi + 0.1) - 1)
+                .attr('width', cellWidth * length)
+                .attr('height', cellHeight)
+                .attr('fill', 'none')
+                .attr('stroke', '#ffffff')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '5,3');
+        }
+
+        function addDataPoint(p, phi) {
+            timeCounter++;
+            data.push({ time: timeCounter, p, phi });
+
+            const windowSize = parseInt(document.getElementById('windowSize').value);
+            const recentData = data.slice(-windowSize);
+
+            // Reset grid stats
+            Object.keys(gridCells).forEach(key => {
+                gridCells[key] = { sumP: 0, sumPhi: 0, sumP2: 0, sumPhi2: 0, sumPPhi: 0, count: 0 };
+            });
+
+            // Accumulate stats per grid cell
+            recentData.forEach(d => {
+                const pCell = Math.floor(d.p / cellSize) * cellSize;
+                const phiCell = Math.floor(d.phi / 0.1) * 0.1;
+                const key = `${pCell},${phiCell.toFixed(1)}`;
+                if (gridCells[key]) {
+                    const cell = gridCells[key];
+                    cell.sumP += d.p;
+                    cell.sumPhi += d.phi;
+                    cell.sumP2 += d.p * d.p;
+                    cell.sumPhi2 += d.phi * d.phi;
+                    cell.sumPPhi += d.p * d.phi;
+                    cell.count++;
+                }
+            });
+
+            updateGrid();
+            drawCursor(p, phi);
+        }
+
+        function drawCursor(p, phi) {
+            g.selectAll('.cursor').remove();
+            g.append('circle')
+                .attr('class', 'cursor')
+                .attr('cx', xScale(p))
+                .attr('cy', yScale(phi))
+                .attr('r', 6)
+                .attr('fill', '#ff6b6b')
+                .attr('stroke', '#fff')
+                .attr('stroke-width', 2);
+        }
+
+        function updateControls() {
+            document.getElementById('patienceRange').addEventListener('input', function() {
+                document.getElementById('patienceValue').textContent = this.value;
+            });
+            document.getElementById('phiRange').addEventListener('input', function() {
+                const phi = parseInt(this.value) / 100;
+                document.getElementById('phiValue').textContent = phi.toFixed(2);
+            });
+            document.getElementById('windowSize').addEventListener('input', function() {
+                document.getElementById('windowValue').textContent = this.value;
+                if (!isPaused) updateGrid();
+            });
+
+            document.getElementById('addPointBtn').addEventListener('click', function() {
+                const p = parseInt(document.getElementById('patienceRange').value);
+                const phi = parseInt(document.getElementById('phiRange').value) / 100;
+                addDataPoint(p, phi);
+            });
+
+            document.getElementById('resetBtn').addEventListener('click', function() {
+                data = [];
+                timeCounter = 0;
+                drawGrid();
+                g.selectAll('.cursor').remove();
+                g.selectAll('.regime').remove();
+            });
+
+            document.getElementById('pauseBtn').addEventListener('click', function() {
+                isPaused = !isPaused;
+                this.textContent = isPaused ? 'Resume' : 'Pause';
+                if (isPaused && animationId) {
+                    cancelAnimationFrame(animationId);
+                    animationId = null;
+                } else if (!isPaused) {
+                    startAnimation();
+                }
+            });
+
+            document.getElementById('csvUpload').addEventListener('change', function(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const text = e.target.result;
+                    const rows = text.split('\n').slice(1); // skip header
+                    rows.forEach(row => {
+                        const cols = row.split(',');
+                        if (cols.length >= 3) {
+                            const p = parseFloat(cols[1]);
+                            const phi = parseFloat(cols[2]);
+                            if (!isNaN(p) && !isNaN(phi)) {
+                                addDataPoint(p, phi);
+                            }
+                        }
+                    });
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        function startAnimation() {
+            function animate() {
+                if (!isPaused) {
+                    // Simulate a gentle random walk for demo
+                    const p = Math.max(0, Math.min(100, 
+                        50 + 20 * Math.sin(timeCounter * 0.1) + 5 * (Math.random() - 0.5)));
+                    const phi = Math.max(0, Math.min(1, 
+                        0.5 + 0.3 * Math.sin(timeCounter * 0.05) + 0.1 * (Math.random() - 0.5)));
+                    addDataPoint(p, phi);
+                }
+                animationId = requestAnimationFrame(animate);
+            }
+            animationId = requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', function() {
+            if (animationId) cancelAnimationFrame(animationId);
+            svg.remove();
+            init();
+        });
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
