@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Silent Choir of Predictable Agents</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f5f0;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            touch-action: manipulation;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .rod {
+            stroke: #3a3a3a;
+            stroke-width: 1;
+            stroke-linecap: round;
+        }
+        
+        .glow {
+            stroke: #ff6b47;
+            stroke-opacity: 0.6;
+            stroke-width: 2;
+            stroke-linecap: round;
+            filter: url(#glow);
+        }
+        
+        .phase-indicator {
+            fill: none;
+            stroke: #ffd166;
+            stroke-width: 1.5;
+            opacity: 0.7;
+        }
+        
+        #model-vis {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 200px;
+            height: 80px;
+            background-color: rgba(255, 255, 255, 0.7);
+            border-radius: 8px;
+            padding: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .confidence-band {
+            fill: rgba(255, 210, 102, 0.3);
+            stroke: #ffd166;
+            stroke-width: 1;
+        }
+        
+        .warning {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 300px;
+            height: 100px;
+            background-color: rgba(255, 107, 71, 0.8);
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 10;
+        }
+        
+        @media (max-width: 768px) {
+            #model-vis {
+                width: 160px;
+                height: 60px;
+                bottom: 10px;
+                left: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <svg id="lattice" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet">
+            <defs>
+                <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="4" result="blur"/>
+                    <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+                </filter>
+            </defs>
+            <g id="rods"></g>
+            <path id="phase-vis" class="phase-indicator" d=""/>
+        </svg>
+        
+        <div id="model-vis">
+            <svg viewBox="0 0 200 60" preserveAspectRatio="none">
+                <path id="band" class="confidence-band" d="M10,50 Q50,30 100,50 T190,50"/>
+                <path id="model-line" stroke="#ff6b47" stroke-width="2" fill="none" d="M10,50 L190,50"/>
+            </svg>
+        </div>
+        
+        <div id="warning" class="warning">
+            Silent Alarm: Pattern Disruption
+        </div>
+    </div>
+    
+    <script>
+        const svg = document.getElementById('lattice');
+        const rodsGroup = document.getElementById('rods');
+        const phaseVis = document.getElementById('phase-vis');
+        const modelLine = document.getElementById('model-line');
+        const band = document.getElementById('band');
+        const warning = document.getElementById('warning');
+        
+        const cols = 20;
+        const rows = 12;
+        const rodSpacing = 45;
+        const rodHeight = 250;
+        const rodWidth = 6;
+        const baseFrequency = 0.05;
+        const baseAmplitude = 2;
+        
+        let rods = [];
+        let phase = 0;
+        let lastInteractionTime = 0;
+        let interactionPattern = Array(cols).fill().map(() => Array(rows).fill(0));
+        let modelConfidence = 0.9;
+        let warningTimeout = null;
+        
+        // Create rods
+        for (let c = 0; c < cols; c++) {
+            for (let r = 0; r < rows; r++) {
+                const x = 50 + c * rodSpacing;
+                const y = 50 + r * rodSpacing;
+                
+                const rod = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                rod.setAttribute('class', 'rod');
+                rod.setAttribute('x1', x);
+                rod.setAttribute('y1', y);
+                rod.setAttribute('x2', x);
+                rod.setAttribute('y2', y + rodHeight);
+                rodsGroup.appendChild(rod);
+                
+                rods.push({
+                    element: rod,
+                    x: x,
+                    y: y,
+                    phaseOffset: Math.random() * Math.PI * 2,
+                    targetPhaseOffset: Math.random() * Math.PI * 2
+                });
+            }
+        }
+        
+        // Interaction handling
+        function handleInteraction(e) {
+            lastInteractionTime = Date.now();
+            const rect = svg.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Find nearest rod
+            let minDist = Infinity;
+            let nearestRod = null;
+            
+            rods.forEach(rod => {
+                const dist = Math.sqrt(Math.pow(x - rod.x, 2) + Math.pow(y - rod.y, 2));
+                if (dist < minDist && dist < rodSpacing * 1.5) {
+                    minDist = dist;
+                    nearestRod = rod;
+                }
+            });
+            
+            if (nearestRod) {
+                nearestRod.targetPhaseOffset = Math.random() * Math.PI * 2;
+                
+                // Update interaction pattern
+                const c = Math.floor((nearestRod.x - 50) / rodSpacing);
+                const r = Math.floor((nearestRod.y - 50) / rodSpacing);
+                interactionPattern[c][r] = 0.5 + Math.random() * 0.5;
+                
+                // Trigger warning if movement is sudden
+                if (Math.random() < 0.1) {
+                    triggerWarning();
+                }
+            }
+        }
+        
+        function triggerWarning() {
+            warning.style.opacity = '1';
+            clearTimeout(warningTimeout);
+            warningTimeout = setTimeout(() => {
+                warning.style.opacity = '0';
+            }, 1500);
+        }
+        
+        // Touch and mouse events
+        svg.addEventListener('mousemove', handleInteraction);
+        svg.addEventListener('click', handleInteraction);
+        svg.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            handleInteraction(touch);
+        });
+        svg.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            handleInteraction(touch);
+        });
+        
+        // Animation loop
+        function animate() {
+            const now = Date.now();
+            phase += 0.02;
+            
+            // Update rods
+            let phasePath = '';
+            let pathStarted = false;
+            
+            rods.forEach((rod, i) => {
+                // Smooth phase transition
+                rod.phaseOffset += (rod.targetPhaseOffset - rod.phaseOffset) * 0.01;
+                
+                const frequency = baseFrequency * (0.9 + interactionPattern[Math.floor(i / rows) % cols][i % rows] * 0.2);
+                const amplitude = baseAmplitude * (0.8 + interactionPattern[Math.floor(i / rows) % cols][i % rows] * 0.4);
+                
+                const yOffset = Math.sin(phase + rod.phaseOffset) * amplitude;
+                
+                rod.element.setAttribute('y2', rod.y + rodHeight + yOffset);
+                
+                // Fade out rods that haven't been interacted with recently
+                const timeSinceInteraction = (now - lastInteractionTime) / 1000;
+                const alpha = Math.max(0, 1 - timeSinceInteraction / 10);
+                rod.element.style.opacity = alpha;
+                
+                // Create phase visualization path
+                if (i % rows === 0) {
+                    const x = rod.x;
+                    const y = 300 + Math.sin(phase + rod.phaseOffset) * 30;
+                    if (!pathStarted) {
+                        phasePath += `M${x},${y}`;
+                        pathStarted = true;
+                    } else {
+                        phasePath += ` L${x},${y}`;
+                    }
+                }
+            });
+            
+            phaseVis.setAttribute('d', phasePath);
+            
+            // Update model visualization
+            const timeSinceInteraction = (now - lastInteractionTime) / 1000;
+            modelConfidence = Math.max(0.1, 0.9 - timeSinceInteraction / 20);
+            
+            const bandHeight = 20 + (1 - modelConfidence) * 30;
+            band.setAttribute('d', `M10,${50 - bandHeight/2} Q50,${30 - bandHeight/2} 100,${50} T190,${50 + bandHeight/2} L190,${50 - bandHeight/2} Q150,${30 - bandHeight/2} 100,${50} T10,${50 - bandHeight/2} Z`);
+            
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+    </script>
+</body>
+</html>

@@ -2,124 +2,188 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Prototype of Lycaenid Neural Lace</title>
-<script src="https://d3js.org/d3.v7.min.js"></script>
+<title>Lycaenid Neural Lace Prototype</title>
 <style>
-body{font-family:sans-serif;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;background:#f0f0f0;}
-#controls{margin:10px;display:flex;gap:10px;flex-wrap:wrap;}
-canvas{border:1px solid #333;cursor:pointer;}
-svg{border:1px solid #333;background:#fff;}
-#outputPanel{margin:10px;width:100px;height:100px;border:2px solid #333;}
-label{font-size:0.9em;}
+  body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;background:#f0f4f8;color:#333}
+  #controls{display:flex;flex-wrap:wrap;justify-content:center;gap:1rem;padding:1rem;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.1);width:100%;max-width:900px;}
+  .control{display:flex;flex-direction:column;align-items:center}
+  canvas{border:1px solid #ccc;background:#fff;max-width:100%;}
+  #laceCanvas{width:90vw;height:60vh;}
+  #graphCanvas{width:90vw;height:150px;}
+  button{padding:0.5rem 1rem;margin-top:0.5rem;cursor:pointer;}
 </style>
 </head>
 <body>
-<h2>Prototype of Lycaenid Neural Lace</h2>
+<h1>Lycaenid Neural Lace Prototype</h1>
 <div id="controls">
-<label>Sensor density <input type="range" id="sensorDensity" min="5" max="30" value="12"></label>
-<label>Spike threshold <input type="range" id="spikeThresh" min="0" max="1" step="0.01" value="0.5"></label>
-<label>Learning rate <input type="range" id="learnRate" min="0" max="1" step="0.01" value="0.2"></label>
+  <div class="control">
+    <label for="density">Lace density</label>
+    <input type="range" id="density" min="5" max="50" value="20">
+  </div>
+  <div class="control">
+    <label for="elasticity">Filament elasticity</label>
+    <input type="range" id="elasticity" min="0.1" max="2" step="0.1" value="1">
+  </div>
+  <div class="control">
+    <label for="amplify">Signal amplification</label>
+    <input type="range" id="amplify" min="0.5" max="5" step="0.1" value="1">
+  </div>
+  <div class="control">
+    <button id="stimLight">Trigger Light Stimulus</button>
+    <button id="stimVib">Trigger Vibration Stimulus</button>
+  </div>
+  <div class="control">
+    <button id="export">Export Parameters</button>
+  </div>
 </div>
-<canvas id="wingCanvas" width="300" height="300"></canvas>
-<svg id="networkSvg" width="300" height="300"></svg>
-<div id="outputPanel" title="Wing colour reflects network activity"></div>
-
+<canvas id="laceCanvas"></canvas>
+<canvas id="graphCanvas"></canvas>
 <script>
-const canvas=document.getElementById('wingCanvas');
-const ctx=canvas.getContext('2d');
-const svg=d3.select('#networkSvg');
-let params={sensorDensity:12, spikeThresh:0.5, learnRate:0.2};
-let nodes=[], links=[];
-let activity=0;
+// ----- Global State -----
+const canvas = document.getElementById('laceCanvas');
+const ctx = canvas.getContext('2d');
+const graphCanvas = document.getElementById('graphCanvas');
+const gctx = graphCanvas.getContext('2d');
+let width, height;
+function resize(){
+  width = canvas.clientWidth; height = canvas.clientHeight;
+  canvas.width = width; canvas.height = height;
+  graphCanvas.width = graphCanvas.clientWidth; graphCanvas.height = graphCanvas.clientHeight;
+}
+window.addEventListener('resize',resize);
+resize();
 
-function drawWing(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  // draw two triangles as wings
-  ctx.fillStyle='#88c';
-  ctx.beginPath(); ctx.moveTo(150,150); ctx.lineTo(50,250); ctx.lineTo(250,250); ctx.closePath(); ctx.fill();
-  // draw sensors
-  nodes.forEach(n=>{
-    ctx.fillStyle='orange';
-    ctx.beginPath(); ctx.arc(n.x,n.y,5,0,2*Math.PI); ctx.fill();
-  });
-}
-function initNetwork(){
-  nodes=[];
-  links=[];
-  const density=params.sensorDensity;
-  for(let i=0;i<density;i++){
-    const angle=Math.random()*Math.PI;
-    const r=100*Math.random();
-    const x=150+r*Math.cos(angle);
-    const y=180+r*Math.sin(angle);
-    nodes.push({id:i,x,y,potential:Math.random(),active:false});
+// ----- Parameters -----
+let params = {
+  density: parseInt(document.getElementById('density').value),
+  elasticity: parseFloat(document.getElementById('elasticity').value),
+  amplify: parseFloat(document.getElementById('amplify').value)
+};
+
+// ----- Geometry -----
+const wingCenter = {x:0.5, y:0.6}; // relative
+const wingRadiusX = 0.35, wingRadiusY = 0.45;
+const nodePos = {x:0.5, y:0.2}; // neural node (relative)
+let filaments = [];
+
+function buildFilaments(){
+  filaments = [];
+  const spots = [];
+  const spotCount = params.density;
+  for(let i=0;i<spotCount;i++){
+    const angle = Math.PI * Math.random(); // upper half of wing
+    const r = Math.random()*0.9;
+    const sx = wingCenter.x + wingRadiusX*Math.cos(angle)*r;
+    const sy = wingCenter.y + wingRadiusY*Math.sin(angle)*r;
+    spots.push({x:sx, y:sy});
   }
-  // create random links
-  nodes.forEach(n=>{
-    const targets=d3.shuffle(nodes.filter(m=>m!==n)).slice(0,2);
-    targets.forEach(t=>links.push({source:n.id,target:t.id}));
-  });
-  // draw network
-  svg.selectAll('*').remove();
-  const linkSel=svg.selectAll('line').data(links).enter()
-    .append('line')
-    .attr('x1',d=>nodes[d.source].x)
-    .attr('y1',d=>nodes[d.source].y)
-    .attr('x2',d=>nodes[d.target].x)
-    .attr('y2',d=>nodes[d.target].y)
-    .attr('stroke','#999');
-  const nodeSel=svg.selectAll('circle').data(nodes).enter()
-    .append('circle')
-    .attr('cx',d=>d.x)
-    .attr('cy',d=>d.y)
-    .attr('r',6)
-    .attr('fill','steelblue')
-    .append('title')
-    .text(d=>'Sensor '+d.id);
+  for(const s of spots){
+    const f = {
+      start:{x:s.x, y:s.y},
+      end:{x:nodePos.x, y:nodePos.y},
+      // physics state for animation
+      progress:0, // 0..1 pulse travel
+      active:false,
+      // visual properties
+      color:'#66a',
+    };
+    filaments.push(f);
+  }
 }
-function step(){
-  // reset activity
-  let activeCount=0;
-  nodes.forEach(n=>{
-    if(n.potential>params.spikeThresh){
-      n.active=true;
-      activeCount++;
-    }else n.active=false;
+buildFilaments();
+
+// ----- UI Handlers -----
+function updateParam(){
+  params.density = parseInt(document.getElementById('density').value);
+  params.elasticity = parseFloat(document.getElementById('elasticity').value);
+  params.amplify = parseFloat(document.getElementById('amplify').value);
+  buildFilaments();
+}
+document.getElementById('density').addEventListener('input',updateParam);
+document.getElementById('elasticity').addEventListener('input',updateParam);
+document.getElementById('amplify').addEventListener('input',updateParam);
+
+// ----- Stimulus -----
+function triggerStimulus(){
+  // activate all filaments
+  for(const f of filaments){
+    f.active = true;
+    f.progress = 0;
+  }
+  // push a data point to graph
+  const spike = Math.min(100, Math.round(20*params.amplify));
+  neuralData.push(spike);
+  if(neuralData.length>graphLen) neuralData.shift();
+}
+document.getElementById('stimLight').addEventListener('click',triggerStimulus);
+document.getElementById('stimVib').addEventListener('click',triggerStimulus);
+
+// ----- Graph -----
+const neuralData = [];
+const graphLen = 100;
+function drawGraph(){
+  const w = graphCanvas.width, h = graphCanvas.height;
+  gctx.clearRect(0,0,w,h);
+  // axes
+  gctx.strokeStyle='#999'; gctx.lineWidth=1; gctx.beginPath(); gctx.moveTo(0,h); gctx.lineTo(w,h); gctx.stroke();
+  if(neuralData.length<2) return;
+  const maxVal = Math.max(...neuralData,30);
+  gctx.strokeStyle='#d33'; gctx.lineWidth=2; gctx.beginPath();
+  neuralData.forEach((v,i)=>{
+    const x = i*w/(graphLen-1);
+    const y = h - (v/maxVal)*h;
+    if(i===0) gctx.moveTo(x,y); else gctx.lineTo(x,y);
   });
-  // propagate spikes
-  nodes.forEach(n=>{
-    if(n.active){
-      links.filter(l=>l.source===n.id).forEach(l=>{
-        const target=nodes[l.target];
-        target.potential+=params.learnRate;
-      });
+  gctx.stroke();
+}
+
+// ----- Export -----
+document.getElementById('export').addEventListener('click',()=>{
+  const data = {density:params.density,elasticity:params.elasticity,amplify:params.amplify};
+  const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='lycaenid_params.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+// ----- Animation Loop -----
+function animate(){
+  ctx.clearRect(0,0,width,height);
+  // draw wing (ellipse)
+  ctx.save();
+  ctx.translate(width*wingCenter.x, height*wingCenter.y);
+  ctx.scale(width*wingRadiusX, height*wingRadiusY);
+  ctx.beginPath(); ctx.arc(0,0,1,0,Math.PI, true); ctx.fillStyle='#e0f7ff'; ctx.fill();
+  ctx.restore();
+
+  // draw neural node
+  const nodeX = nodePos.x*width, nodeY = nodePos.y*height;
+  ctx.beginPath(); ctx.arc(nodeX,nodeY,12,'0','2π'); ctx.fillStyle='#ffcc66'; ctx.fill();
+
+  // draw filaments
+  filaments.forEach(f=>{
+    const sx = f.start.x*width, sy = f.start.y*height;
+    const ex = f.end.x*width, ey = f.end.y*height;
+    // line
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(ex,ey);
+    ctx.strokeStyle = '#669'; ctx.lineWidth = 1; ctx.stroke();
+    // pulse if active
+    if(f.active){
+      const speed = 0.02*params.elasticity*params.amplify; // per frame
+      f.progress += speed;
+      if(f.progress>=1){f.active=false; f.progress=0;}
+      const px = sx + (ex-sx)*f.progress;
+      const py = sy + (ey-sy)*f.progress;
+      ctx.beginPath(); ctx.arc(px,py,4,'0','2π');
+      ctx.fillStyle = `rgba(255,80,0,${1-f.progress})`;
+      ctx.fill();
     }
   });
-  // decay potentials
-  nodes.forEach(n=>{ n.potential*=0.95; if(n.potential<0) n.potential=0; });
-  activity=activeCount/nodes.length;
-  updateVisuals();
+
+  drawGraph();
+  requestAnimationFrame(animate);
 }
-function updateVisuals(){
-  // update wing colour based on activity
-  const hue= (1-activity)*240; // blue to red
-  document.getElementById('outputPanel').style.backgroundColor=`hsl(${hue},80%,50%)`;
-  // update node colours
-  svg.selectAll('circle')
-    .attr('fill',d=>d.active?'crimson':'steelblue');
-}
-function rebuild(){
-  initNetwork();
-  drawWing();
-}
-['sensorDensity','spikeThresh','learnRate'].forEach(id=>{
-  document.getElementById(id).addEventListener('input',e=>{
-    params[id]=+e.target.value;
-    rebuild();
-  });
-});
-rebuild();
-setInterval(step,200);
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>
