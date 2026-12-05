@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ribbon River: Φ as Current</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2b2b2b;color:#fff;font-family:sans-serif;}
+#canvas{display:block;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+(function(){
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+let width,height;
+function resize(){width=canvas.width=window.innerWidth;height=canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+const points=[];
+const N=200; // vertical samples
+for(let i=0;i<N;i++){
+    points.push({y:i/(N-1)*height, x:width/2, vx:0, width:2});
+}
+let pointers=[]; // {x,y,id}
+let lastTime=0;
+function update(dt){
+    // base drift toward a sinusoidal backbone
+    for(let p of points){
+        const baseX = width/2 + Math.sin(p.y*0.005)*30;
+        const dx = baseX - p.x;
+        p.vx += dx * 0.001; // gentle pull
+        // influence from pointers (viewers)
+        for(let pt of pointers){
+            const dist = Math.abs(p.y-pt.y);
+            const influence = Math.max(0,150-dist)/150; // range ~150px vertically
+            const dir = (p.x-pt.x) * influence * 0.05;
+            p.vx += dir;
+        }
+        p.vx *= 0.95; // damping
+        p.x += p.vx * dt;
+    }
+    // global attention → ribbon thickness (Φ analogue)
+    const att = pointers.length; // number of viewers
+    const baseWidth = 4 + Math.min(att,5)*6; // caps at ~34px
+    for(let p of points){
+        const turb = Math.abs(p.vx);
+        p.width = baseWidth + turb*30;
+    }
+}
+function draw(){
+    ctx.clearRect(0,0,width,height);
+    ctx.fillStyle='#2b2b2b';
+    ctx.fillRect(0,0,width,height);
+    ctx.beginPath();
+    // left side of ribbon
+    for(let i=0;i<points.length;i++){
+        const p=points[i];
+        const w=p.width/2;
+        if(i===0) ctx.moveTo(p.x-w,p.y);
+        else ctx.lineTo(p.x-w,p.y);
+    }
+    // right side (reverse order)
+    for(let i=points.length-1;i>=0;i--){
+        const p=points[i];
+        const w=p.width/2;
+        ctx.lineTo(p.x+w,p.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle='#000000';
+    ctx.fill();
+}
+function loop(timestamp){
+    const dt = (timestamp-lastTime)/16; // normalised to ~60fps
+    lastTime=timestamp;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// pointer handling – each pointer represents a viewer
+function addPointer(e){
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const y=e.clientY-rect.top;
+    pointers.push({id:e.pointerId,x,y});
+}
+function movePointer(e){
+    const rect=canvas.getBoundingClientRect();
+    const x=e.clientX-rect.left;
+    const y=e.clientY-rect.top;
+    for(let pt of pointers){if(pt.id===e.pointerId){pt.x=x;pt.y=y;break;}}
+}
+function removePointer(e){
+    pointers = pointers.filter(pt=>pt.id!==e.pointerId);
+}
+canvas.addEventListener('pointerdown',addPointer);
+canvas.addEventListener('pointermove',movePointer);
+canvas.addEventListener('pointerup',removePointer);
+canvas.addEventListener('pointercancel',removePointer);
+canvas.addEventListener('pointerout',removePointer);
+canvas.addEventListener('pointerleave',removePointer);
+
+// click creates a brief impulse disturbance
+canvas.addEventListener('click',function(e){
+    const rect=canvas.getBoundingClientRect();
+    const cx=e.clientX-rect.left;
+    const cy=e.clientY-rect.top;
+    for(let p of points){
+        const dy=Math.abs(p.y-cy);
+        const influence=Math.max(0,80-dy)/80;
+        p.vx += (p.x-cx)*influence*0.3;
+    }
+});
+})();
+</script>
+</body>
+</html>
