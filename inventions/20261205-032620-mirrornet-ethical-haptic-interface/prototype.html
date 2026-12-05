@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Prototype of MirrorNet Ethical Haptic Interface</title>
+<style>
+    body {font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;background:#f0f4f8;display:flex;flex-direction:column;align-items:center;}
+    h1 {margin-top:20px;}
+    .container {max-width:800px;width:100%;padding:10px;}
+    .controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px;}
+    .control {display:flex;flex-direction:column;}
+    .control label {margin-bottom:4px;font-size:0.9rem;}
+    .canvas-wrapper {display:flex;flex-direction:column;align-items:center;gap:10px;}
+    canvas {background:#fff;border:1px solid #ccc;}
+    .graph {font-size:0.85rem;}
+    .instructions {background:#e1f5fe;padding:10px;border-left:4px solid #0277bd;margin-bottom:20px;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>MirrorNet Ethical Haptic Interface – Playground</h1>
+  <div class="instructions">
+    <p>Use the sliders to simulate sensor inputs (Proximity, Pressure) and ethical settings (Consent level, Intensity cap). The canvas shows a force‑vector arrow (the haptic output) and a vibrating circle that represents the pulse pattern. Below, a tiny graph visualises loop latency (ms) and whether the current state passes the compliance check.</p>
+    <p>Touch or click the sliders – the simulation updates in real‑time.</p>
+  </div>
+  <div class="controls">
+    <div class="control"><label for="proximity">Proximity (0‑100 cm)</label><input id="proximity" type="range" min="0" max="100" value="50"></div>
+    <div class="control"><label for="pressure">Pressure (0‑100 % force)</label><input id="pressure" type="range" min="0" max="100" value="50"></div>
+    <div class="control"><label for="consent">Consent level</label><select id="consent"><option value="0">None (0)</option><option value="1">Partial (1)</option><option value="2" selected>Full (2)</option></select></div>
+    <div class="control"><label for="cap">Intensity cap (0‑100 %)</label><input id="cap" type="range" min="0" max="100" value="100"></div>
+  </div>
+  <div class="canvas-wrapper">
+    <canvas id="vectorCanvas" width="400" height="200"></canvas>
+    <canvas id="vibeCanvas" width="200" height="200"></canvas>
+  </div>
+  <div class="graph">
+    <canvas id="graphCanvas" width="400" height="100"></canvas>
+    <div id="statusText"></div>
+  </div>
+</div>
+<script>
+// Grab elements
+const proximity = document.getElementById('proximity');
+const pressure = document.getElementById('pressure');
+const consent = document.getElementById('consent');
+const cap = document.getElementById('cap');
+const vecCanvas = document.getElementById('vectorCanvas');
+const vibeCanvas = document.getElementById('vibeCanvas');
+const graphCanvas = document.getElementById('graphCanvas');
+const statusText = document.getElementById('statusText');
+const vecCtx = vecCanvas.getContext('2d');
+const vibeCtx = vibeCanvas.getContext('2d');
+const graphCtx = graphCanvas.getContext('2d');
+
+let latencyHistory = [];
+let complianceHistory = [];
+
+function computeOutput() {
+  // Raw sensor combo (0‑1)
+  const proxNorm = proximity.value/100;
+  const pressNorm = pressure.value/100;
+  let raw = proxNorm * pressNorm; // simplistic proxy of affect intensity
+  // Consent scaling (0, 0.5, 1)
+  const consentLevel = Number(consent.value);
+  const consentScale = consentLevel===0?0: (consentLevel===1?0.5:1);
+  // Intensity cap
+  const capScale = cap.value/100;
+  // Final intensity (0‑1)
+  const intensity = raw * consentScale * capScale;
+  // Derive a simplistic valence from proximity (low=negative, high=positive)
+  const valence = proxNorm < 0.5 ? 0 : 1; // 0 negative, 1 positive
+  return {intensity, valence, raw, consentScale, capScale};
+}
+
+function drawVector(output) {
+  const {intensity} = output;
+  const maxLen = 150; // pixels
+  const len = intensity * maxLen;
+  vecCtx.clearRect(0,0,vecCanvas.width,vecCanvas.height);
+  // origin centre bottom
+  const ox = vecCanvas.width/2;
+  const oy = vecCanvas.height-20;
+  vecCtx.strokeStyle = '#0277bd';
+  vecCtx.lineWidth = 4;
+  vecCtx.beginPath();
+  vecCtx.moveTo(ox, oy);
+  vecCtx.lineTo(ox, oy - len);
+  vecCtx.stroke();
+  // arrowhead
+  vecCtx.beginPath();
+  vecCtx.moveTo(ox-6, oy - len + 12);
+  vecCtx.lineTo(ox, oy - len);
+  vecCtx.lineTo(ox+6, oy - len + 12);
+  vecCtx.fillStyle = '#0277bd';
+  vecCtx.fill();
+  // label
+  vecCtx.fillStyle = '#000';
+  vecCtx.font = '12px sans-serif';
+  vecCtx.fillText('Intensity: '+(output.intensity*100).toFixed(1)+'%', ox-60, oy+15);
+}
+
+let vibPhase = 0;
+function drawVibration(output, dt) {
+  const {intensity, valence} = output;
+  const freq = valence===0?100:250; // Hz mapping simplified
+  const amp = intensity; // 0‑1 maps to radius scale
+  vibPhase += dt * freq * 2*Math.PI/1000; // dt in ms
+  const radius = 20 + amp*30*Math.abs(Math.sin(vibPhase));
+  vibeCtx.clearRect(0,0,vibeCanvas.width,vibeCanvas.height);
+  const cx = vibeCanvas.width/2, cy = vibeCanvas.height/2;
+  vibeCtx.fillStyle = '#ff8f00';
+  vibeCtx.beginPath();
+  vibeCtx.arc(cx,cy,radius,0,2*Math.PI);
+  vibeCtx.fill();
+  // frequency label
+  vibeCtx.fillStyle = '#000';
+  vibeCtx.font='12px sans-serif';
+  vibeCtx.fillText('Freq: '+freq+' Hz',10,15);
+}
+
+function updateGraph(latency, compliant) {
+  latencyHistory.push(latency);
+  complianceHistory.push(compliant?1:0);
+  if(latencyHistory.length>50) latencyHistory.shift();
+  if(complianceHistory.length>50) complianceHistory.shift();
+  // draw simple line chart
+  graphCtx.clearRect(0,0,graphCanvas.width,graphCanvas.height);
+  const w = graphCanvas.width, h = graphCanvas.height;
+  // latency (ms) in blue
+  graphCtx.strokeStyle = '#0277bd';
+  graphCtx.beginPath();
+  latencyHistory.forEach((val,i)=>{
+    const x = i*w/latencyHistory.length;
+    const y = h - (val/200)*h; // assume max 200ms
+    if(i===0) graphCtx.moveTo(x,y); else graphCtx.lineTo(x,y);
+  });
+  graphCtx.stroke();
+  // compliance (binary) in green
+  graphCtx.strokeStyle = '#2e7d32';
+  graphCtx.beginPath();
+  complianceHistory.forEach((val,i)=>{
+    const x = i*w/complianceHistory.length;
+    const y = h - val*h; // 0 or h
+    if(i===0) graphCtx.moveTo(x,y); else graphCtx.lineTo(x,y);
+  });
+  graphCtx.stroke();
+  // status text
+  statusText.textContent = `Latency: ${latency.toFixed(1)} ms | Compliance: ${compliant?'✓':'✗'} (Consent ${consent.options[consent.selectedIndex].text})`;
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = now - lastTime; // ms
+  lastTime = now;
+  const output = computeOutput();
+  // Simulated latency (sensor+processing) – random jitter 20‑120 ms
+  const latency = 20 + Math.random()*100;
+  // Compliance check: must have non‑zero consent and intensity within cap
+  const compliant = (output.consentScale>0) && (output.intensity<=output.capScale);
+  drawVector(output);
+  drawVibration(output, dt);
+  updateGraph(latency, compliant);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Attach listeners (touch/pointer friendly)
+[proximity, pressure, consent, cap].forEach(el=>{
+  el.addEventListener('input',()=>{}); // triggers recompute on next frame automatically
+});
+</script>
+</body>
+</html>
