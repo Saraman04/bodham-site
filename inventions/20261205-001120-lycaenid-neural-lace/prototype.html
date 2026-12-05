@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Prototype of Lycaenid Neural Lace</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+body{font-family:sans-serif;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;background:#f0f0f0;}
+#controls{margin:10px;display:flex;gap:10px;flex-wrap:wrap;}
+canvas{border:1px solid #333;cursor:pointer;}
+svg{border:1px solid #333;background:#fff;}
+#outputPanel{margin:10px;width:100px;height:100px;border:2px solid #333;}
+label{font-size:0.9em;}
+</style>
+</head>
+<body>
+<h2>Prototype of Lycaenid Neural Lace</h2>
+<div id="controls">
+<label>Sensor density <input type="range" id="sensorDensity" min="5" max="30" value="12"></label>
+<label>Spike threshold <input type="range" id="spikeThresh" min="0" max="1" step="0.01" value="0.5"></label>
+<label>Learning rate <input type="range" id="learnRate" min="0" max="1" step="0.01" value="0.2"></label>
+</div>
+<canvas id="wingCanvas" width="300" height="300"></canvas>
+<svg id="networkSvg" width="300" height="300"></svg>
+<div id="outputPanel" title="Wing colour reflects network activity"></div>
+
+<script>
+const canvas=document.getElementById('wingCanvas');
+const ctx=canvas.getContext('2d');
+const svg=d3.select('#networkSvg');
+let params={sensorDensity:12, spikeThresh:0.5, learnRate:0.2};
+let nodes=[], links=[];
+let activity=0;
+
+function drawWing(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // draw two triangles as wings
+  ctx.fillStyle='#88c';
+  ctx.beginPath(); ctx.moveTo(150,150); ctx.lineTo(50,250); ctx.lineTo(250,250); ctx.closePath(); ctx.fill();
+  // draw sensors
+  nodes.forEach(n=>{
+    ctx.fillStyle='orange';
+    ctx.beginPath(); ctx.arc(n.x,n.y,5,0,2*Math.PI); ctx.fill();
+  });
+}
+function initNetwork(){
+  nodes=[];
+  links=[];
+  const density=params.sensorDensity;
+  for(let i=0;i<density;i++){
+    const angle=Math.random()*Math.PI;
+    const r=100*Math.random();
+    const x=150+r*Math.cos(angle);
+    const y=180+r*Math.sin(angle);
+    nodes.push({id:i,x,y,potential:Math.random(),active:false});
+  }
+  // create random links
+  nodes.forEach(n=>{
+    const targets=d3.shuffle(nodes.filter(m=>m!==n)).slice(0,2);
+    targets.forEach(t=>links.push({source:n.id,target:t.id}));
+  });
+  // draw network
+  svg.selectAll('*').remove();
+  const linkSel=svg.selectAll('line').data(links).enter()
+    .append('line')
+    .attr('x1',d=>nodes[d.source].x)
+    .attr('y1',d=>nodes[d.source].y)
+    .attr('x2',d=>nodes[d.target].x)
+    .attr('y2',d=>nodes[d.target].y)
+    .attr('stroke','#999');
+  const nodeSel=svg.selectAll('circle').data(nodes).enter()
+    .append('circle')
+    .attr('cx',d=>d.x)
+    .attr('cy',d=>d.y)
+    .attr('r',6)
+    .attr('fill','steelblue')
+    .append('title')
+    .text(d=>'Sensor '+d.id);
+}
+function step(){
+  // reset activity
+  let activeCount=0;
+  nodes.forEach(n=>{
+    if(n.potential>params.spikeThresh){
+      n.active=true;
+      activeCount++;
+    }else n.active=false;
+  });
+  // propagate spikes
+  nodes.forEach(n=>{
+    if(n.active){
+      links.filter(l=>l.source===n.id).forEach(l=>{
+        const target=nodes[l.target];
+        target.potential+=params.learnRate;
+      });
+    }
+  });
+  // decay potentials
+  nodes.forEach(n=>{ n.potential*=0.95; if(n.potential<0) n.potential=0; });
+  activity=activeCount/nodes.length;
+  updateVisuals();
+}
+function updateVisuals(){
+  // update wing colour based on activity
+  const hue= (1-activity)*240; // blue to red
+  document.getElementById('outputPanel').style.backgroundColor=`hsl(${hue},80%,50%)`;
+  // update node colours
+  svg.selectAll('circle')
+    .attr('fill',d=>d.active?'crimson':'steelblue');
+}
+function rebuild(){
+  initNetwork();
+  drawWing();
+}
+['sensorDensity','spikeThresh','learnRate'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',e=>{
+    params[id]=+e.target.value;
+    rebuild();
+  });
+});
+rebuild();
+setInterval(step,200);
+</script>
+</body>
+</html>
