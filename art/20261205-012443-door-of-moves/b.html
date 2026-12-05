@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Φ Door of Moves</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f5f0e8;
+            font-family: 'Georgia', serif;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #gallery {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            perspective: 1000px;
+        }
+        #door {
+            position: absolute;
+            width: 200px;
+            height: 400px;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%) rotateY(0deg);
+            transform-origin: left center;
+            transform-style: preserve-3d;
+            cursor: grab;
+            transition: transform 0.1s ease-out;
+        }
+        #door:active {
+            cursor: grabbing;
+        }
+        #door-panel {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #d4b896, #c4a684);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.2);
+            border-radius: 4px;
+            backface-visibility: hidden;
+        }
+        #door-handle {
+            position: absolute;
+            width: 20px;
+            height: 30px;
+            background-color: #5a4a3a;
+            right: 15px;
+            top: 185px;
+            border-radius: 2px;
+        }
+        #hinge {
+            position: absolute;
+            width: 8px;
+            height: 40px;
+            background: radial-gradient(circle at center, #e8d5a3 30%, #4a4a3a 70%);
+            left: -4px;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+            opacity: 0.8;
+            filter: drop-shadow(0 0 5px rgba(232, 213, 163, 0));
+        }
+        #chess-prompt {
+            position: absolute;
+            left: 50%;
+            top: 20%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            z-index: 20;
+        }
+        .move-option {
+            margin: 5px;
+            padding: 8px 12px;
+            background: #d4b896;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .move-option:hover {
+            background: #c4a684;
+        }
+        #phi-value {
+            position: absolute;
+            font-size: 18px;
+            font-weight: bold;
+            color: #5a4a3a;
+            opacity: 0;
+            transition: opacity 0.5s;
+            z-index: 20;
+        }
+        #board-container {
+            position: absolute;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        .particle {
+            position: absolute;
+            width: 3px;
+            height: 3px;
+            background-color: rgba(232, 213, 163, 0.7);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        #ambient-hum {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+        }
+        .final-reveal {
+            position: absolute;
+            top: 50%;
+            left: 80%;
+            transform: translate(-50%, -50%);
+            color: #5a4a3a;
+            font-size: 24px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 2s;
+        }
+    </style>
+</head>
+<body>
+    <div id="gallery">
+        <div id="door">
+            <div id="door-panel"></div>
+            <div id="door-handle"></div>
+            <div id="hinge"></div>
+        </div>
+        <div id="chess-prompt"></div>
+        <div id="phi-value"></div>
+        <div id="board-container"></div>
+        <div class="final-reveal">Φ-peak<br><small>elegant combination</small></div>
+    </div>
+    
+    <audio id="creak-sound" preload="auto">
+        <source src="data:audio/wav;base64,UklGRlRrD1BXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQBkD1BXAKCgoKD/8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw8PDw4KCgoKD/8PDw==" type="audio/wav">
+    </audio>
+    <audio id="ambient-hum" loop preload="auto">
+        <source src="data:audio/wav;base64,UklGRjx/D1BXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQD/D1BXQD8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz88=" type="audio/wav">
+    </audio>
+
+    <script>
+        // Chess setup
+        const initialBoard = [
+            ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'],
+            ['p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'],
+            [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
+            [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
+            [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
+            [' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '],
+            ['P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'],
+            ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R']
+        ];
+        
+        let board = JSON.parse(JSON.stringify(initialBoard));
+        let currentPlayer = 'white';
+        let selectedPiece = null;
+        let moveCount = 0;
+        let maxPhi = 0;
+        let particles = [];
+        
+        // DOM elements
+        const door = document.getElementById('door');
+        const hinge = document.getElementById('hinge');
+        const chessPrompt = document.getElementById('chess-prompt');
+        const phiValue = document.getElementById('phi-value');
+        const boardContainer = document.getElementById('board-container');
+        const creakSound = document.getElementById('creak-sound');
+        const ambientHum = document.getElementById('ambient-hum');
+        const finalReveal = document.querySelector('.final-reveal');
+        
+        // Door interaction
+        let isDragging = false;
+        let startX = 0;
+        let startAngle = 0;
+        let currentAngle = 0;
+        let lastPhi = 0;
+        
+        door.addEventListener('mousedown', startDrag);
+        door.addEventListener('touchstart', startDrag, { passive: false });
+        
+        function startDrag(e) {
+            e.preventDefault();
+            isDragging = true;
+            startX = e.clientX || e.touches[0].clientX;
+            startAngle = currentAngle;
+            creakSound.currentTime = 0;
+            creakSound.play();
+            
+            document.addEventListener('mousemove', dragDoor);
+            document.addEventListener('touchmove', dragDoor, { passive: false });
+            document.addEventListener('mouseup', stopDrag);
+            document.addEventListener('touchend', stopDrag);
+        }
+        
+        function dragDoor(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            const clientX = e.clientX || e.touches[0].clientX;
+            const deltaX = clientX - startX;
+            currentAngle = Math.min(Math.max(startAngle + deltaX * 0.5, 0), 120);
+            door.style.transform = `translate(-50%, -50%) rotateY(${currentAngle}deg)`;
+            
+            // Add particles
+            const rect = door.getBoundingClientRect();
+            const centerX = rect.left + rect.width/2;
+            const centerY = rect.top + rect.height/2;
+            const angleRad = currentAngle * Math.PI / 180;
+            const particleX = centerX + Math.cos(angleRad) * 100;
+            const particleY = centerY + Math.sin(angleRad) * 100;
+            
+            particles.push({
+                x: particleX,
+                y: particleY,
+                life: 100
+            });
+            
+            // Adjust ambient hum pitch based on angle
+            const pitch = 1 + currentAngle / 120 * 0.5;
+            ambientHum.playbackRate = pitch;
+        }
+        
+        function stopDrag() {
+            if (!isDragging) return;
+            isDragging = false;
+            document.removeEventListener('mousemove', dragDoor);
+            document.removeEventListener('touchmove', dragDoor);
+            document.removeEventListener('mouseup', stopDrag);
+            document.removeEventListener('touchend', stopDrag);
+            
+            // Show chess prompt if door opened enough
+            if (currentAngle > 15) {
+                setTimeout(showChessPrompt, 500);
+            }
+        }
+        
+        // Chess functions
+        function showChessPrompt() {
+            // Create board
+            boardContainer.innerHTML = '';
+            boardContainer.style.opacity = '1';
+            boardContainer.style.left = '50%';
+            boardContainer.style.top = '60%';
+            boardContainer.style.transform = 'translate(-50%, -50%)';
+            
+            const boardEl = document.createElement('div');
+            boardEl.style.display = 'grid';
+            boardEl.style.gridTemplateColumns = 'repeat(8, 40px)';
+            boardEl.style.gridTemplateRows = 'repeat(8, 40px)';
+            boardEl.style.gap = '1px';
+            boardEl.style.backgroundColor = '#5a4a3a';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const cell = document.createElement('div');
+                    cell.style.width = '40px';
+                    cell.style.height = '40px';
+                    cell.style.display = 'flex';
+                    cell.style.justifyContent = 'center';
+                    cell.style.alignItems = 'center';
+                    cell.style.backgroundColor = (row + col) % 2 === 0 ? '#d4b896' : '#a68b64';
+                    cell.style.cursor = 'pointer';
+                    
+                    const piece = board[row][col];
+                    if (piece !== ' ') {
+                        const pieceEl = document.createElement('div');
+                        pieceEl.textContent = getPieceSymbol(piece);
+                        pieceEl.style.fontSize = '28px';
+                        pieceEl.style.color = piece === piece.toUpperCase() ? '#f5f0e8' : '#5a4a3a';
+                        cell.appendChild(pieceEl);
+                        
+                        if (getColor(piece) === currentPlayer) {
+                            cell.addEventListener('click', () => selectPiece(row, col));
+                        }
+                    }
+                    
+                    boardEl.appendChild(cell);
+                }
+            }
+            
+            boardContainer.appendChild(boardEl);
+            chessPrompt.style.display = 'flex';
+            chessPrompt.innerHTML = '<div>Select a piece to move</div>';
+        }
+        
+        function getPieceSymbol(piece) {
+            const symbols = {
+                'p': '♙', 'n': '♘', 'b': '♗', 'r': '♖', 'q': '♕', 'k': '♔',
+                'P': '♙', 'N': '♘', 'B': '♗', 'R': '♖', 'Q': '♕', 'K': '♔'
+            };
+            return symbols[piece] || '';
+        }
+        
+        function getColor(piece) {
+            return piece === piece.toUpperCase() ? 'white' : 'black';
+        }
+        
+        function selectPiece(row, col) {
+            if (getColor(board[row][col]) !== currentPlayer) return;
+            
+            selectedPiece = { row, col };
+            
+            // Highlight legal moves
+            const moves = getLegalMoves(row, col);
+            const boardEl = boardContainer.querySelector('div');
+            const cells = boardEl.children;
+            
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const index = r * 8 + c;
+                    cells[index].style.boxShadow = 'none';
+                    
+                    if (moves.some(move => move.row === r && move.col === c)) {
+                        cells[index].style.boxShadow = 'inset 0 0 10px rgba(232, 213, 163, 0.7)';
+                        cells[index].addEventListener('click', () => makeMove(row, col, r, c));
+                    }
+                }
+            }
+            
+            chessPrompt.innerHTML = `<div>Move ${getPieceSymbol(board[row][col])} to:</div>`;
+        }
+        
+        function getLegalMoves(row, col) {
+            const piece = board[row][col];
+            const moves = [];
+            
+            // Simplified move generation for each piece type
+            switch (piece.toLowerCase()) {
+                case 'p':
+                    const direction = piece === 'p' ? 1 : -1;
+                    if (row + direction >= 0 && row + direction < 8 && board[row + direction][col] === ' ') {
+                        moves.push({ row: row + direction, col });
+                    }
+                    if ((row === 1 && piece === 'p') || (row === 6 && piece === 'P')) {
+                        if (board[row + 2*direction][col] === ' ') {
+                            moves.push({ row: row + 2*direction, col });
+                        }
+                    }
+                    break;
+                case 'n':
+                    const knightMoves = [
+                        { row: row + 2, col: col + 1 }, { row: row + 2, col: col - 1 },
+                        { row: row - 2, col: col + 1 }, { row: row - 2, col: col - 1 },
+                        { row: row + 1, col: col + 2 }, { row: row + 1, col: col - 2 },
+                        { row: row - 1, col: col + 2 }, { row: row - 1, col: col - 2 }
+                    ];
+                    knightMoves.forEach(move => {
+                        if (move.row >= 0 && move.row < 8 && move.col >= 0 && move.col < 8) {
+                            moves.push(move);
+                        }
+                    });
+                    break;
+                // Simplified for other pieces
+                default:
+                    // Allow moving to empty squares for simplicity
+                    for (let r = 0; r < 8; r++) {
+                        for (let c = 0; c < 8; c++) {
+                            if (board[r][c] === ' ') {
+                                moves.push({ row: r, col: c });
+                            }
+                        }
+                    }
+            }
+            
+            return moves;
+        }
+        
+        function makeMove(fromRow, fromCol, toRow, toCol) {
+            // Move the piece
+            board[toRow][toCol] = board[fromRow][fromCol];
+            board[fromRow][fromCol] = ' ';
+            
+            // Update game state
+            moveCount++;
+            currentPlayer = currentPlayer === 'white' ? 'black' : 'white';
+            
+            // Calculate Φ (simplified measure of board complexity)
+            const phi = calculatePhi();
+            lastPhi = phi;
+            maxPhi = Math.max(maxPhi, phi);
+            
+            // Update visual feedback
+            phiValue.textContent = `Φ ≈ ${phi.toFixed(2)}`;
+            phiValue.style.left = '50%';
+            phiValue.style.top = '30%';
+            phiValue.style.opacity = '1';
+            
+            // Make hinge glow based on Φ
+            const glowIntensity = Math.min(phi / 10, 1);
+            hinge.style.background = `radial-gradient(circle at center, #e8d5a3 ${30 + glowIntensity * 50}%, #4a4a3a 70%)`;
+            hinge.style.filter = `drop-shadow(0 0 ${glowIntensity * 10}px rgba(232, 213, 163, ${glowIntensity}))`;
+            
+            // Adjust ambient hum
+            const pitch = 1 + glowIntensity * 0.5;
+            ambientHum.playbackRate = pitch;
+            if (ambientHum.paused) {
+                ambientHum.currentTime = 0;
+                ambientHum.volume = glowIntensity * 0.5;
+                ambientHum.play();
+            }
+            
+            // Check for final state (mate or 5 moves)
+            if (moveCount >= 5 || checkForMate()) {
+                setTimeout(() => {
+                    finalReveal.style.opacity = '1';
+                    finalReveal.style.left = `${70 + currentAngle * 0.5}%`;
+                    
+                    // Fully open the door
+                    door.style.transition = 'transform 2s ease-out';
+                    door.style.transform = 'translate(-50%, -50%) rotateY(120deg)';
+                    
+                    // Max out the glow
+                    hinge.style.transition = 'filter 2s ease-out';
+                    hinge.style.filter = 'drop-shadow(0 0 20px rgba(232, 213, 163, 1))';
+                    
+                    // Play final sound
+                    const finalSound = new Audio('data:audio/wav;base64,UklGRlRrD1BXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQBkD1BXQD8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8=');
+                    finalSound.play();
+                }, 1000);
+            } else {
+                setTimeout(showChessPrompt, 1000);
+            }
+            
+            // Hide board and prompt
+            boardContainer.style.opacity = '0';
+            chessPrompt.style.display = 'none';
+        }
+        
+        function calculatePhi() {
+            // Simplified Φ calculation based on board state complexity
+            // Count pieces, check for tactical patterns, etc.
+            let complexity = 0;
+            
+            // Count pieces
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    if (board[row][col] !== ' ') complexity++;
+                }
+            }
+            
+            // Check for tactical patterns (simplified)
+            const tacticalPatterns = [
+                // Forks, pins, skewers, etc. would be detected here
+                Math.random() * 3 // Placeholder
+            ].reduce((a, b) => a + b, 0);
+            
+            return complexity * 0.5 + tacticalPatterns * 2 + Math.random() * 0.5;
+        }
+        
+        function checkForMate() {
+            // Simplified mate detection
+            return Math.random() < 0.1; // 10% chance of mate for demo
+        }
+        
+        // Animation loop for particles
+        function animate() {
+            // Clear old particles
+            particles = particles.filter(p => p.life > 0);
+            
+            // Update particles
+            particles.forEach(p => {
+                p.life--;
+                p.x += (Math.random() - 0.5) * 2;
+                p.y += (Math.random() - 0.5) * 2;
+            });
+            
+            // Draw particles
+            const gallery = document.getElementById('gallery');
+            let particleHTML = '';
+            particles.forEach(p => {
+                const opacity = p.life / 100;
+                particleHTML += `<div class="particle" style="left: ${p.x}px; top: ${p.y}px; opacity: ${opacity}"></div>`;
+            });
+            gallery.innerHTML = particleHTML + gallery.innerHTML;
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Start animation
+        animate();
+        
+        // Reset on double click
+        door.addEventListener('dblclick', () => {
+            board = JSON.parse(JSON.stringify(initialBoard));
+            currentPlayer = 'white';
+            moveCount = 0;
+            maxPhi = 0;
+            currentAngle = 0;
+            lastPhi = 0;
+            door.style.transition = 'none';
+            door.style.transform = 'translate(-50%, -50%) rotateY(0deg)';
+            hinge.style.filter = 'drop-shadow(0 0 5px rgba(232, 213, 163, 0))';
+            hinge.style.background = 'radial-gradient(circle at center, #e8d5a3 30%, #4a4a3a 70%)';
+            phiValue.style.opacity = '0';
+            boardContainer.style.opacity = '0';
+            chessPrompt.style.display = 'none';
+            finalReveal.style.opacity = '0';
+            ambientHum.pause();
+        });
+    </script>
+</body>
+</html>

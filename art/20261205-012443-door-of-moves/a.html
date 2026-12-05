@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Φ Door of Moves</title>
+<style>
+body,html{margin:0;height:100%;background:#111;color:#ddd;font-family:sans-serif;overflow:hidden;display:flex;justify-content:center;align-items:center;}
+#scene{position:relative;width:80vw;height:80vh;max-width:800px;max-height:600px;}
+#door{position:absolute;bottom:0;left:10%;width:30%;height:80%;background:#8B5A2B;transform-origin:left bottom;transform:rotateZ(0deg);border:4px solid #5A3E1B;box-sizing:border-box;cursor:pointer;transition:box-shadow .2s;}
+#hinge{position:absolute;bottom:0;left:10%;width:5%;height:5%;background:#444;box-shadow:0 0 10px 4px rgba(255,165,0,0);}
+#phiDisplay{position:absolute;bottom:5%;right:5%;font-size:2rem;color:#ffae00;text-shadow:0 0 5px #ffae00;}
+#boardOverlay{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);display:none;justify-content:center;align-items:center;}
+#board{display:grid;grid-template:repeat(8,40px)/repeat(8,40px);gap:0;box-shadow:0 0 10px #000;}
+.square{width:40px;height:40px;display:flex;justify-content:center;align-items:center;font-size:28px;}
+.light{background:#eee;}
+.dark{background:#777;}
+.highlight{background:#ff0;opacity:.6;}
+#trailCanvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+</style>
+</head>
+<body>
+<div id="scene">
+  <canvas id="trailCanvas"></canvas>
+  <div id="door"></div>
+  <div id="hinge"></div>
+  <div id="phiDisplay"></div>
+  <div id="boardOverlay">
+    <div id="board"></div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.0.0/chess.min.js"></script>
+<script>
+const door=document.getElementById('door');
+const hinge=document.getElementById('hinge');
+const phiDisp=document.getElementById('phiDisplay');
+const boardOverlay=document.getElementById('boardOverlay');
+const boardDiv=document.getElementById('board');
+const trailCanvas=document.getElementById('trailCanvas');
+const ctx=trailCanvas.getContext('2d');
+let angle=0;
+let dragging=false;
+let chess=new Chess();
+let audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+let humOsc=audioCtx.createOscillator();
+let humGain=audioCtx.createGain();
+humOsc.type='sine';
+humOsc.connect(humGain).connect(audioCtx.destination);
+humOsc.start();
+humGain.gain.value=0.001;
+function setPhi(phi){
+  let glow=Math.min(1,phi/5);
+  hinge.style.boxShadow=`0 0 15px 6px rgba(255,165,0,${glow})`;
+  phiDisp.textContent=`Φ ${phi.toFixed(2)}`;
+  humOsc.frequency.setValueAtTime(100+phi*60, audioCtx.currentTime);
+}
+function computePhi(){
+  const board=chess.board().flat().filter(p=>p);
+  const values={p:1,n:3,b:3,r:5,q:9,k:0};
+  let material=0;
+  board.forEach(p=>{let v=values[p.type];material+=p.color==='w'?v:-v;});
+  const mobility=chess.moves().length;
+  let phi=(material+mobility)/10;
+  return Math.max(0,phi);
+}
+function updatePhi(){setPhi(computePhi());}
+function playCreak(){
+  const buffer=audioCtx.createBuffer(1, audioCtx.sampleRate*0.15, audioCtx.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<data.length;i++){
+    data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,2);
+  }
+  const source=audioCtx.createBufferSource();
+  source.buffer=buffer;
+  source.connect(audioCtx.destination);
+  source.start();
+}
+function initBoard(){
+  boardDiv.innerHTML='';
+  const board=chess.board();
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const sq=document.createElement('div');
+      sq.className='square '+((r+c)%2===0?'light':'dark');
+      const piece=board[r][c];
+      if(piece){
+        const unicode={p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'};
+        const whiteUnicode={p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'};
+        sq.textContent=piece.color==='w'?whiteUnicode[piece.type]:unicode[piece.type];
+        sq.dataset.square=chess.SQUARES[(7-r)*8 + c];
+        sq.addEventListener('click',onSquareClick);
+      }
+      boardDiv.appendChild(sq);
+    }
+  }
+}
+let selectedSquare=null;
+function onSquareClick(e){
+  const sq=e.currentTarget.dataset.square;
+  if(!sq) return;
+  const moves=chess.moves({square:sq,verbose:true});
+  if(moves.length===0) return;
+  clearHighlights();
+  selectedSquare=sq;
+  moves.forEach(m=>{
+    const dest=document.querySelector(`[data-square="${m.to}"]`);
+    if(dest) dest.classList.add('highlight');
+  });
+}
+function clearHighlights(){
+  document.querySelectorAll('.highlight').forEach(el=>el.classList.remove('highlight'));
+}
+boardDiv.addEventListener('click',e=>{
+  const target=e.target;
+  if(target.classList.contains('highlight')){
+    const move={from:selectedSquare,to:target.dataset.square};
+    chess.move(move);
+    boardOverlay.style.display='none';
+    clearHighlights();
+    updateBoard();
+    updatePhi();
+  }
+});
+function updateBoard(){
+  const squares=document.querySelectorAll('.square');
+  squares.forEach(sq=>{
+    const sqName=sq.dataset.square;
+    const piece=chess.get(sqName);
+    if(piece){
+      const unicode={p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'};
+      const whiteUnicode={p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'};
+      sq.textContent=piece.color==='w'?whiteUnicode[piece.type]:unicode[piece.type];
+    }else{sq.textContent='';}
+  });
+}
+function showBoard(){
+  initBoard();
+  boardOverlay.style.display='flex';
+}
+function initDrag(){
+  door.addEventListener('pointerdown',e=>{dragging=true;door.setPointerCapture(e.pointerId);});
+  door.addEventListener('pointermove',e=>{
+    if(!dragging) return;
+    const rect=door.getBoundingClientRect();
+    const relX=e.clientX-rect.left;
+    const maxAngle=90;
+    const newAngle=Math.max(0,Math.min(maxAngle, relX/rect.width*maxAngle));
+    angle=newAngle;
+    door.style.transform=`rotateZ(${angle}deg)`;
+    addParticle(e.clientX,e.clientY);
+  });
+  door.addEventListener('pointerup',e=>{dragging=false;door.releasePointerCapture(e.pointerId);playCreak();setTimeout(showBoard,200);});
+}
+// Particle trail
+const particles=[];
+function addParticle(x,y){
+  particles.push({x,y,life:0.6});
+}
+function resizeCanvas(){
+  trailCanvas.width=trailCanvas.offsetWidth;
+  trailCanvas.height=trailCanvas.offsetHeight;
+}
+function animate(){
+  ctx.clearRect(0,0,trailCanvas.width,trailCanvas.height);
+  const now=performance.now();
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.life-=0.016;
+    if(p.life<=0){particles.splice(i,1);continue;}
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 5,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,165,0,${p.life})`;
+    ctx.fill();
+  }
+  requestAnimationFrame(animate);
+}
+window.addEventListener('resize',resizeCanvas);
+resizeCanvas();
+animate();
+initDrag();
+updatePhi();
+</script>
+</body>
+</html>
