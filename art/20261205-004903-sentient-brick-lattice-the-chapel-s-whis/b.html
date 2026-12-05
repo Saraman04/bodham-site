@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+    <meta charset='UTF-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+    <title>Sentient Brick Lattice – The Chapel’s Whispering Bricks</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #f5e7d3;
+            font-family: 'Georgia', serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(255, 240, 220, 0.9);
+            border: 1px solid #d4a574;
+            border-radius: 4px;
+            padding: 8px 12px;
+            pointer-events: none;
+            font-size: 14px;
+            color: #5a3a22;
+            max-width: 200px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(255, 240, 220, 0.8);
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid #d4a574;
+        }
+        button {
+            background: #d4a574;
+            border: none;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #5a3a22;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #c09560;
+        }
+    </style>
+</head>
+<body>
+    <canvas id='brickCanvas'></canvas>
+    <div class='tooltip' id='tooltip'></div>
+    <div class='controls'>
+        <button id='reset'>↻</button>
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('brickCanvas');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        const resetButton = document.getElementById('reset');
+        
+        // Set canvas to full window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Color palette
+        const colors = {
+            bricks: [
+                '#d4a574', // terracotta
+                '#c49660', // amber
+                '#e6d3b8', // cream
+                '#6a5a4a', // deep charcoal
+                '#a89f8c'  // light gray
+            ],
+            connections: {
+                base: 'rgba(212, 165, 116, 0.3)',
+                active: 'rgba(230, 180, 80, 0.8)'
+            },
+            glow: 'rgba(230, 180, 80, 0.15)',
+            moss: '#6b8e6b' // verdigris-green
+        };
+        
+        // Brick lattice parameters
+        const brickWidth = 60;
+        const brickHeight = 20;
+        const mortar = 2;
+        const rows = Math.ceil(canvas.height / (brickHeight + mortar)) + 2;
+        const cols = Math.ceil(canvas.width / (brickWidth + mortar)) + 2;
+        
+        // Create bricks
+        const bricks = [];
+        for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+                // Offset every other row
+                const x = col * (brickWidth + mortar) + (row % 2 === 0 ? 0 : brickWidth / 2);
+                const y = row * (brickHeight + mortar);
+                
+                // Randomly assign a color from the palette
+                const color = colors.bricks[Math.floor(Math.random() * colors.bricks.length)];
+                
+                // Random moss patches (5% chance)
+                const hasMoss = Math.random() < 0.05;
+                
+                bricks.push({
+                    x, y,
+                    width: brickWidth,
+                    height: brickHeight,
+                    color,
+                    hasMoss,
+                    connections: [],
+                    visited: false,
+                    lastVisited: 0,
+                    phi: 0
+                });
+            }
+        }
+        
+        // Connection descriptions
+        const connectionDescriptions = [
+            "a whisper of belonging",
+            "a subtle awe",
+            "a quiet tension",
+            "the echo of ancient labor",
+            "a shared warmth",
+            "the weight of memory",
+            "a fleeting harmony",
+            "the breath of time"
+        ];
+        
+        // Create connections between bricks (Delaunay triangulation)
+        function createConnections() {
+            // Get centers of all bricks
+            const points = bricks.map(brick => ({
+                x: brick.x + brick.width / 2,
+                y: brick.y + brick.height / 2
+            }));
+            
+            // Simple Delaunay-like triangulation (approximation)
+            for (let i = 0; i < points.length; i++) {
+                for (let j = i + 1; j < points.length; j++) {
+                    const dist = Math.sqrt(
+                        Math.pow(points[i].x - points[j].x, 2) +
+                        Math.pow(points[i].y - points[j].y, 2)
+                    );
+                    
+                    // Only connect if within a reasonable distance
+                    if (dist < 150) {
+                        bricks[i].connections.push({
+                            to: j,
+                            strength: 0,
+                            baseStrength: 0.1 + Math.random() * 0.3,
+                            description: connectionDescriptions[Math.floor(Math.random() * connectionDescriptions.length)]
+                        });
+                        if (!bricks[j].connections.some(conn => conn.to === i)) {
+                            bricks[j].connections.push({
+                                to: i,
+                                strength: 0,
+                                baseStrength: 0.1 + Math.random() * 0.3,
+                                description: connectionDescriptions[Math.floor(Math.random() * connectionDescriptions.length)]
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        createConnections();
+        
+        // Sound setup
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const gainNode = audioContext.createGain();
+        gainNode.gain.value = 0.1;
+        gainNode.connect(audioContext.destination);
+        
+        const oscillators = {};
+        const brickTones = {};
+        
+        function playBrickTone(brickId, volume = 0.3) {
+            if (oscillators[brickId]) {
+                oscillators[brickId].stop();
+            }
+            
+            // Unique tone per brick (based on position)
+            const tone = 100 + (brickId % 100) * 2;
+            brickTones[brickId] = tone;
+            
+            const osc = audioContext.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = tone;
+            
+            const gain = audioContext.createGain();
+            gain.gain.value = volume;
+            
+            osc.connect(gain);
+            gain.connect(gainNode);
+            osc.start();
+            
+            oscillators[brickId] = osc;
+            
+            // Fade out after 1 second
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 1);
+            osc.stop(audioContext.currentTime + 1);
+        }
+        
+        function updateHeartbeat() {
+            const activeConnections = bricks.reduce((sum, brick) => 
+                sum + brick.connections.filter(conn => conn.strength > 0.2).length, 0
+            );
+            
+            const heartbeatVolume = 0.1 + (activeConnections / bricks.length) * 0.3;
+            
+            if (heartbeatOsc) {
+                heartbeatOsc.frequency.setValueAtTime(50 + activeConnections * 0.1, audioContext.currentTime);
+                heartbeatGain.gain.setValueAtTime(heartbeatVolume, audioContext.currentTime);
+            }
+        }
+        
+        // Heartbeat sound
+        let heartbeatOsc = audioContext.createOscillator();
+        heartbeatOsc.type = 'sine';
+        heartbeatOsc.frequency.value = 50;
+        
+        let heartbeatGain = audioContext.createGain();
+        heartbeatGain.gain.value = 0.1;
+        
+        heartbeatOsc.connect(heartbeatGain);
+        heartbeatGain.connect(gainNode);
+        heartbeatOsc.start();
+        
+        // Haptic feedback
+        function triggerHaptic() {
+            if (navigator.vibrate) {
+                navigator.vibrate(20);
+            }
+        }
+        
+        // Interaction
+        let selectedBricks = [];
+        let mouseX = 0, mouseY = 0;
+        let isDragging = false;
+        let lastInteractionTime = 0;
+        
+        canvas.addEventListener('mousedown', startInteraction);
+        canvas.addEventListener('mousemove', moveInteraction);
+        canvas.addEventListener('mouseup', endInteraction);
+        canvas.addEventListener('mouseleave', endInteraction);
+        
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            startInteraction(e.touches[0]);
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            moveInteraction(e.touches[0]);
+        });
+        
+        canvas.addEventListener('touchend', endInteraction);
+        
+        function startInteraction(e) {
+            isDragging = true;
+            mouseX = e.clientX || e.touches[0].clientX;
+            mouseY = e.clientY || e.touches[0].clientY;
+            lastInteractionTime = Date.now();
+            interactWithBricks();
+        }
+        
+        function moveInteraction(e) {
+            if (!isDragging) return;
+            mouseX = e.clientX || e.touches[0].clientX;
+            mouseY = e.clientY || e.touches[0].clientY;
+            interactWithBricks();
+        }
+        
+        function endInteraction() {
+            isDragging = false;
+            setTimeout(() => {
+                if (!isDragging) {
+                    selectedBricks = [];
+                    bricks.forEach(brick => {
+                        brick.visited = false;
+                    });
+                }
+            }, 300);
+        }
+        
+        function interactWithBricks() {
+            const now = Date.now();
+            if (now - lastInteractionTime < 30) return; // Throttle
+            lastInteractionTime = now;
+            
+            // Find bricks under cursor
+            const newSelectedBricks = [];
+            bricks.forEach((brick, i) => {
+                const inBrick = mouseX >= brick.x && mouseX <= brick.x + brick.width &&
+                               mouseY >= brick.y && mouseY <= brick.y + brick.height;
+                
+                if (inBrick) {
+                    newSelectedBricks.push(i);
+                    if (!brick.visited) {
+                        brick.visited = true;
+                        brick.lastVisited = now;
+                        playBrickTone(i);
+                        triggerHaptic();
+                    }
+                }
+            });
+            
+            // Update selected bricks (only if new ones are found)
+            if (newSelectedBricks.length > 0) {
+                selectedBricks = newSelectedBricks;
+            }
+            
+            // Update connection strengths
+            bricks.forEach(brick => {
+                brick.connections.forEach(conn => {
+                    const isConnected = selectedBricks.includes(conn.to);
+                    if (isConnected) {
+                        conn.strength = Math.min(1, conn.strength + 0.1);
+                    } else {
+                        conn.strength = Math.max(0, conn.strength - 0.05);
+                    }
+                });
+            });
+            
+            // Update Φ values (integrated information)
+            bricks.forEach((brick, i) => {
+                const activeConnections = brick.connections.filter(conn => conn.strength > 0.2).length;
+                brick.phi = activeConnections * 0.1 + (selectedBricks.includes(i) ? 0.3 : 0);
+            });
+            
+            updateHeartbeat();
+        }
+        
+        // Reset function
+        resetButton.addEventListener('click', () => {
+            bricks.forEach(brick => {
+                brick.visited = false;
+                brick.connections.forEach(conn => {
+                    conn.strength = 0;
+                });
+                brick.phi = 0;
+            });
+            selectedBricks = [];
+            updateHeartbeat();
+        });
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections first
+            bricks.forEach((brick, i) => {
+                brick.connections.forEach(conn => {
+                    if (conn.strength > 0.05) {
+                        const targetBrick = bricks[conn.to];
+                        if (targetBrick) {
+                            const startX = brick.x + brick.width / 2;
+                            const startY = brick.y + brick.height / 2;
+                            const endX = targetBrick.x + targetBrick.width / 2;
+                            const endY = targetBrick.y + targetBrick.height / 2;
+                            
+                            const gradient = ctx.createLinearGradient(startX, startY, endX, endY);
+                            gradient.addColorStop(0, colors.connections.base);
+                            gradient.addColorStop(0.5, colors.connections.active);
+                            gradient.addColorStop(1, colors.connections.base);
+                            
+                            ctx.beginPath();
+                            ctx.moveTo(startX, startY);
+                            ctx.lineTo(endX, endY);
+                            
+                            // Vary line width based on strength
+                            ctx.lineWidth = 1 + conn.strength * 5;
+                            ctx.strokeStyle = gradient;
+                            ctx.stroke();
+                        }
+                    }
+                });
+            });
+            
+            // Draw bricks
+            bricks.forEach((brick, i) => {
+                // Draw brick
+                ctx.fillStyle = brick.color;
+                ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
+                
+                // Draw mortar
+                ctx.strokeStyle = '#e6d3b8';
+                ctx.lineWidth = mortar;
+                ctx.strokeRect(brick.x, brick.y, brick.width, brick.height);
+                
+                // Draw moss if present
+                if (brick.hasMoss) {
+                    ctx.fillStyle = colors.moss;
+                    ctx.beginPath();
+                    ctx.arc(
+                        brick.x + brick.width * Math.random(),
+                        brick.y + brick.height * Math.random(),
+                        3,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+                
+                // Draw glow if visited
+                if (brick.visited) {
+                    const glowIntensity = 0.5 - (Date.now() - brick.lastVisited) / 3000;
+                    if (glowIntensity > 0) {
+                        ctx.fillStyle = colors.glow.replace('0.15', glowIntensity);
+                        ctx.beginPath();
+                        ctx.ellipse(
+                            brick.x + brick.width / 2,
+                            brick.y + brick.height / 2,
+                            brick.width * 0.8,
+                            brick.height * 0.8,
+                            0, 0, Math.PI * 2
+                        );
+                        ctx.fill();
+                    }
+                }
+                
+                // Draw Φ glow
+                if (brick.phi > 0.1) {
+                    ctx.fillStyle = `rgba(230, 180, 80, ${brick.phi * 0.3})`;
+                    ctx.beginPath();
+                    ctx.ellipse(
+                        brick.x + brick.width / 2,
+                        brick.y + brick.height / 2,
+                        brick.width * (0.5 + brick.phi * 0.5),
+                        brick.height * (0.5 + brick.phi * 0.5),
+                        0, 0, Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+            });
+            
+            // Show tooltip for connections
+            if (selectedBricks.length > 0) {
+                let tooltipText = '';
+                selectedBricks.forEach(brickId => {
+                    const brick = bricks[brickId];
+                    if (brick.connections.some(conn => conn.strength > 0.3)) {
+                        const strongConnections = brick.connections.filter(conn => conn.strength > 0.3);
+                        if (strongConnections.length > 0) {
+                            tooltipText = strongConnections[0].description;
+                        }
+                    }
+                });
+                
+                if (tooltipText) {
+                    tooltip.textContent = tooltipText;
+                    tooltip.style.left = `${mouseX + 15}px`;
+                    tooltip.style.top = `${mouseY + 15}px`;
+                    tooltip.style.opacity = '1';
+                } else {
+                    tooltip.style.opacity = '0';
+                }
+            } else {
+                tooltip.style.opacity = '0';
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        animate();
+    </script>
+</body>
+</html>
