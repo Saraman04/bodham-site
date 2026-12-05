@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thracian Ant Atrium</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            font-family: 'Georgia', serif;
+            color: #f0e6d2;
+            user-select: none;
+        }
+        
+        #canvas-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #throne {
+            position: relative;
+            width: 80vmin;
+            height: 60vmin;
+            background: radial-gradient(circle at center, #2a2a2a 0%, #1a1a1a 100%);
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.7);
+            transform: rotateX(15deg) rotateY(0deg);
+            transition: transform 0.5s ease;
+            overflow: hidden;
+        }
+        
+        #throne::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="marble" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="20" height="20" fill="%232a2a2a"/><circle cx="10" cy="10" r="1" fill="%233a3a3a" opacity="0.3"/><path d="M0,0 L20,20 M20,0 L0,20" stroke="%233a3a3a" opacity="0.2" stroke-width="0.5"/></pattern></defs><rect width="100" height="100" fill="url(%23marble)"/></svg>');
+            opacity: 0.8;
+            z-index: 1;
+        }
+        
+        #ant-trails {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+        
+        #phi-display {
+            position: absolute;
+            bottom: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1.5vmin;
+            text-align: center;
+            z-index: 3;
+        }
+        
+        #haptic-feedback {
+            position: absolute;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20vmin;
+            height: 2vmin;
+            background: rgba(255, 165, 0, 0.3);
+            border-radius: 1vmin;
+            z-index: 3;
+        }
+        
+        #haptic-pulse {
+            width: 0%;
+            height: 100%;
+            background: rgba(255, 165, 0, 0.8);
+            border-radius: 1vmin;
+            transition: width 0.1s ease, background 0.3s ease;
+        }
+        
+        .chime {
+            position: absolute;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            pointer-events: none;
+            z-index: 4;
+        }
+        
+        #title {
+            position: absolute;
+            top: 5%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 2vmin;
+            text-align: center;
+            z-index: 3;
+        }
+        
+        @media (max-width: 768px) {
+            #throne {
+                width: 90vmin;
+                height: 70vmin;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container">
+        <div id="title">Thracian Ant Atrium</div>
+        <div id="throne">
+            <canvas id="ant-trails"></canvas>
+            <div id="phi-display">Φ: <span id="phi-value">0.00</span></div>
+            <div id="haptic-feedback">
+                <div id="haptic-pulse"></div>
+            </div>
+        </div>
+    </div>
+    
+    <audio id="chime-sound" src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." preload="auto"></audio>
+    
+    <script>
+        const canvas = document.getElementById('ant-trails');
+        const ctx = canvas.getContext('2d');
+        const phiValue = document.getElementById('phi-value');
+        const hapticPulse = document.getElementById('haptic-pulse');
+        const chimeSound = document.getElementById('chime-sound');
+        const throne = document.getElementById('throne');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            const rect = throne.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+        }
+        
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+        });
+        
+        resizeCanvas();
+        
+        // Ant simulation
+        const ants = [];
+        const antCount = 50;
+        const pheromoneTrail = [];
+        const trailLength = 200;
+        let phi = 0;
+        let lastPhiUpdate = 0;
+        let profitThreshold = 0.7;
+        let hapticActive = false;
+        let hapticIntensity = 0;
+        
+        // Initialize ants
+        for (let i = 0; i < antCount; i++) {
+            ants.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                angle: Math.random() * Math.PI * 2,
+                speed: 0.5 + Math.random() * 1.5,
+                trail: []
+            });
+        }
+        
+        // Animation loop
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and draw ants
+            ants.forEach(ant => {
+                // Move ant
+                ant.x += Math.cos(ant.angle) * ant.speed;
+                ant.y += Math.sin(ant.angle) * ant.speed;
+                
+                // Boundary conditions
+                if (ant.x < 0 || ant.x > canvas.width || ant.y < 0 || ant.y > canvas.height) {
+                    ant.angle = Math.random() * Math.PI * 2;
+                }
+                
+                // Random direction change
+                if (Math.random() < 0.02) {
+                    ant.angle += (Math.random() - 0.5) * Math.PI / 2;
+                }
+                
+                // Record position
+                ant.trail.push({x: ant.x, y: ant.y});
+                if (ant.trail.length > 10) {
+                    ant.trail.shift();
+                }
+                
+                // Draw trail
+                ctx.beginPath();
+                ant.trail.forEach((pos, i) => {
+                    const alpha = i / ant.trail.length;
+                    ctx.strokeStyle = `rgba(255, 140, 0, ${alpha * 0.8})`;
+                    ctx.lineWidth = 1 + alpha * 3;
+                    if (i === 0) {
+                        ctx.moveTo(pos.x, pos.y);
+                    } else {
+                        ctx.lineTo(pos.x, pos.y);
+                    }
+                });
+                ctx.stroke();
+                
+                // Draw ant
+                ctx.beginPath();
+                ctx.arc(ant.x, ant.y, 2, 0, Math.PI * 2);
+                ctx.fillStyle = '#FF8C00';
+                ctx.fill();
+            });
+            
+            // Update pheromone trail
+            pheromoneTrail.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                age: 0
+            });
+            
+            // Draw pheromone trail
+            ctx.globalCompositeOperation = 'lighter';
+            pheromoneTrail.forEach((dot, index) => {
+                dot.age++;
+                if (dot.age > trailLength) {
+                    pheromoneTrail.splice(index, 1);
+                    return;
+                }
+                
+                const alpha = 1 - (dot.age / trailLength);
+                ctx.beginPath();
+                ctx.arc(dot.x, dot.y, 1 + alpha * 3, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 100, 0, ${alpha * 0.5})`;
+                ctx.fill();
+            });
+            ctx.globalCompositeOperation = 'source-over';
+            
+            // Calculate Φ (simplified integrated information metric)
+            const now = Date.now();
+            if (now - lastPhiUpdate > 200) {
+                const intersectionCount = countIntersections();
+                phi = 0.1 + (intersectionCount / 1000) * 0.9;
+                phi = Math.min(phi, 1.0);
+                phiValue.textContent = phi.toFixed(2);
+                lastPhiUpdate = now;
+                
+                // Check profit threshold
+                if (phi > profitThreshold) {
+                    if (!hapticActive) {
+                        hapticActive = true;
+                        createChime();
+                        chimeSound.currentTime = 0;
+                        chimeSound.play();
+                    }
+                    hapticIntensity = (phi - profitThreshold) / (1 - profitThreshold);
+                    hapticPulse.style.width = `${hapticIntensity * 100}%`;
+                    hapticPulse.style.background = `rgba(255, ${165 + (90 * hapticIntensity)}, 0, 0.8)`;
+                    
+                    // Glow effect
+                    throne.style.boxShadow = `0 0 ${30 + 70 * hapticIntensity}px rgba(255, ${165 + (90 * hapticIntensity)}, 0, 0.5)`;
+                } else {
+                    hapticActive = false;
+                    hapticIntensity = 0;
+                    hapticPulse.style.width = '0%';
+                    throne.style.boxShadow = '0 0 50px rgba(0, 0, 0, 0.7)';
+                }
+            }
+            
+            // Rotate throne
+            const rotation = (Date.now() / 20000) % (Math.PI * 2);
+            throne.style.transform = `rotateX(15deg) rotateY(${rotation}rad)`;
+            
+            requestAnimationFrame(animate);
+        }
+        
+        function countIntersections() {
+            let count = 0;
+            const gridSize = 20;
+            const grid = Array(Math.ceil(canvas.width / gridSize)).fill().map(() => 
+                Array(Math.ceil(canvas.height / gridSize)).fill(0));
+            
+            // Count ant trail intersections
+            ants.forEach(ant => {
+                ant.trail.forEach(pos => {
+                    const gridX = Math.floor(pos.x / gridSize);
+                    const gridY = Math.floor(pos.y / gridSize);
+                    if (gridX >= 0 && gridX < grid.length && gridY >= 0 && gridY < grid[0].length) {
+                        grid[gridX][gridY]++;
+                        if (grid[gridX][gridY] > 1) {
+                            count += grid[gridX][gridY] - 1;
+                        }
+                    }
+                });
+            });
+            
+            return count;
+        }
+        
+        function createChime() {
+            const chime = document.createElement('div');
+            chime.className = 'chime';
+            chime.style.left = `${Math.random() * 100}%`;
+            chime.style.top = `${Math.random() * 100}%`;
+            chime.style.width = '10px';
+            chime.style.height = '10px';
+            
+            document.body.appendChild(chime);
+            
+            const size = Math.random() * 100 + 50;
+            const opacity = Math.random() * 0.3 + 0.2;
+            
+            setTimeout(() => {
+                chime.style.width = `${size}px`;
+                chime.style.height = `${size}px`;
+                chime.style.marginLeft = `-${size/2}px`;
+                chime.style.marginTop = `-${size/2}px`;
+                chime.style.background = `rgba(255, 255, 255, ${opacity})`;
+            }, 10);
+            
+            setTimeout(() => {
+                chime.remove();
+            }, 2000);
+        }
+        
+        // Interaction
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Add new ants at click position
+            for (let i = 0; i < 5; i++) {
+                ants.push({
+                    x: x,
+                    y: y,
+                    angle: Math.random() * Math.PI * 2,
+                    speed: 1 + Math.random() * 2,
+                    trail: []
+                });
+            }
+            
+            // Trigger haptic pulse
+            hapticActive = true;
+            hapticIntensity = 0.8;
+            hapticPulse.style.width = `${hapticIntensity * 100}%`;
+            hapticPulse.style.background = `rgba(255, ${165 + (90 * hapticIntensity)}, 0, 0.8)`;
+            
+            createChime();
+            chimeSound.currentTime = 0;
+            chimeSound.play();
+            
+            setTimeout(() => {
+                hapticActive = false;
+                hapticIntensity = 0;
+                hapticPulse.style.width = '0%';
+            }, 1000);
+        });
+        
+        // Mobile touch support
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+            
+            // Same as click
+            for (let i = 0; i < 5; i++) {
+                ants.push({
+                    x: x,
+                    y: y,
+                    angle: Math.random() * Math.PI * 2,
+                    speed: 1 + Math.random() * 2,
+                    trail: []
+                });
+            }
+            
+            hapticActive = true;
+            hapticIntensity = 0.8;
+            hapticPulse.style.width = `${hapticIntensity * 100}%`;
+            hapticPulse.style.background = `rgba(255, ${165 + (90 * hapticIntensity)}, 0, 0.8)`;
+            
+            createChime();
+            chimeSound.currentTime = 0;
+            chimeSound.play();
+            
+            setTimeout(() => {
+                hapticActive = false;
+                hapticIntensity = 0;
+                hapticPulse.style.width = '0%';
+            }, 1000);
+        });
+        
+        // Start animation
+        animate();
+        
+        // Simple base64 audio for chime (shortened for brevity)
+        const audioData = 'UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU'+'J'.repeat(100);
+        document.getElementById('chime-sound').src = 'data:audio/wav;base64,' + audioData;
+    </script>
+</body>
+</html>

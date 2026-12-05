@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fleet of Thought – Economic Efficiency as a Naval Grid</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #f0f8ff;
+            font-family: 'Georgia', serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+        }
+        .info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #333;
+            font-size: 12px;
+            max-width: 300px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+        }
+        @media (max-width: 600px) {
+            .info {
+                font-size: 10px;
+                bottom: 10px;
+                left: 10px;
+                max-width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="ocean"></canvas>
+    <div class="info">
+        Fleet of Thought – Economic efficiency as a naval grid. 
+        Click/tap or move to adjust formation tightness. 
+        Ships glow brighter with higher expenditure.
+    </div>
+    
+    <script>
+        const canvas = document.getElementById('ocean');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Ocean grid
+        const gridSize = 40;
+        const gridColor = '#a0d8f3';
+        const horizonColor = '#4a90e2';
+        
+        // Ships
+        const ships = [];
+        const shipCount = 20;
+        const historicRoutes = [
+            { x: 0.2, y: 0.3, dx: 0.003, dy: 0.001, hue: 200 },
+            { x: 0.8, y: 0.4, dx: -0.002, dy: 0.002, hue: 60 },
+            { x: 0.3, y: 0.7, dx: 0.001, dy: -0.001, hue: 120 },
+            { x: 0.7, y: 0.6, dx: -0.003, dy: -0.002, hue: 300 },
+            { x: 0.5, y: 0.2, dx: 0.002, dy: 0.003, hue: 0 }
+        ];
+        
+        // Initialize ships
+        function initShips() {
+            ships.length = 0;
+            for (let i = 0; i < shipCount; i++) {
+                const route = historicRoutes[i % historicRoutes.length];
+                ships.push({
+                    x: route.x,
+                    y: route.y,
+                    dx: route.dx,
+                    dy: route.dy,
+                    baseX: route.x * canvas.width,
+                    baseY: route.y * canvas.height,
+                    hue: route.hue,
+                    size: 10 + Math.random() * 15,
+                    speed: 0.5 + Math.random() * 1.5,
+                    efficiency: 0.5 + Math.random() * 0.5,
+                    glow: 0
+                });
+            }
+        }
+        
+        // Interaction state
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        let efficiency = 0.5;
+        let windSound = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU...'); // Placeholder
+        let thrumSound = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU...'); // Placeholder
+        
+        // Event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            updateEfficiency();
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            mouseX = e.touches[0].clientX;
+            mouseY = e.touches[0].clientY;
+            updateEfficiency();
+        });
+        
+        canvas.addEventListener('click', () => {
+            efficiency = 1 - efficiency;
+            updateEfficiency();
+        });
+        
+        canvas.addEventListener('touchend', () => {
+            efficiency = 1 - efficiency;
+            updateEfficiency();
+        });
+        
+        function updateEfficiency() {
+            // Calculate efficiency based on mouse position (lean = tight formation)
+            const centerDist = Math.sqrt(
+                Math.pow(mouseX - canvas.width / 2, 2) +
+                Math.pow(mouseY - canvas.height / 2, 2)
+            );
+            efficiency = 1 - Math.min(centerDist / (canvas.width * 0.4), 1);
+            
+            // Play sounds based on efficiency
+            if (efficiency > 0.7) {
+                windSound.currentTime = 0;
+                windSound.play();
+            } else {
+                thrumSound.currentTime = 0;
+                thrumSound.play();
+            }
+        }
+        
+        // Draw ocean grid
+        function drawOcean() {
+            ctx.fillStyle = horizonColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw grid lines
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+        
+        // Draw ships
+        function drawShips() {
+            ships.forEach(ship => {
+                // Update position along route
+                ship.baseX += ship.dx * ship.speed;
+                ship.baseY += ship.dy * ship.speed;
+                
+                // Wrap around
+                if (ship.baseX < 0) ship.baseX = canvas.width;
+                if (ship.baseX > canvas.width) ship.baseX = 0;
+                if (ship.baseY < 0) ship.baseY = canvas.height;
+                if (ship.baseY > canvas.height) ship.baseY = 0;
+                
+                // Calculate formation offset based on efficiency
+                const formationOffset = 30 * (1 - efficiency);
+                const angle = Math.random() * Math.PI * 2;
+                const offsetX = Math.cos(angle) * formationOffset;
+                const offsetY = Math.sin(angle) * formationOffset;
+                
+                ship.x = ship.baseX + offsetX;
+                ship.y = ship.baseY + offsetY;
+                
+                // Update glow based on expenditure (efficiency inverse)
+                ship.glow = 1 - efficiency * 0.8;
+                
+                // Draw ship
+                ctx.save();
+                ctx.translate(ship.x, ship.y);
+                
+                // Ship body
+                ctx.fillStyle = `hsl(${ship.hue}, 70%, ${30 + ship.glow * 40}%)`;
+                ctx.beginPath();
+                ctx.moveTo(0, -ship.size * 0.5);
+                ctx.lineTo(-ship.size * 0.8, ship.size * 0.3);
+                ctx.lineTo(ship.size * 0.8, ship.size * 0.3);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Ship mast
+                ctx.strokeStyle = `hsl(${ship.hue}, 70%, ${20 + ship.glow * 50}%)`;
+                ctx.lineWidth = ship.size * 0.1;
+                ctx.beginPath();
+                ctx.moveTo(0, -ship.size * 0.5);
+                ctx.lineTo(0, -ship.size * 1.2);
+                ctx.stroke();
+                
+                // Ship sail
+                ctx.fillStyle = `hsla(${ship.hue}, 70%, ${50 + ship.glow * 30}%, 0.7)`;
+                ctx.beginPath();
+                ctx.moveTo(0, -ship.size * 0.8);
+                ctx.lineTo(-ship.size * 0.6, -ship.size * 0.3);
+                ctx.lineTo(ship.size * 0.6, -ship.size * 0.3);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Glow effect
+                if (ship.glow > 0.3) {
+                    const glowRadius = ship.size * (1 + ship.glow * 2);
+                    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, glowRadius);
+                    gradient.addColorStop(0, `hsla(${ship.hue}, 80%, 50%, ${ship.glow * 0.5})`);
+                    gradient.addColorStop(1, `hsla(${ship.hue}, 80%, 50%, 0)`);
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                ctx.restore();
+            });
+        }
+        
+        // Light beams
+        function drawLightBeams() {
+            const beams = Math.floor(3 + efficiency * 5);
+            for (let i = 0; i < beams; i++) {
+                const x = Math.random() * canvas.width;
+                const width = 20 + efficiency * 40;
+                const height = canvas.height * 0.3;
+                const opacity = 0.1 + efficiency * 0.2;
+                
+                ctx.fillStyle = `rgba(255, 255, 200, ${opacity})`;
+                ctx.beginPath();
+                ctx.moveTo(x - width/2, canvas.height);
+                ctx.lineTo(x, canvas.height - height);
+                ctx.lineTo(x + width/2, canvas.height);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+        
+        // Animation loop
+        function animate() {
+            drawOcean();
+            drawShips();
+            drawLightBeams();
+            requestAnimationFrame(animate);
+        }
+        
+        // Initialize
+        initShips();
+        animate();
+    </script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Thracian Ant Atrium</title>
+<style>
+body,html{margin:0;height:100%;overflow:hidden;background:#111;display:flex;justify-content:center;align-items:center;}
+#throne{position:relative;width:80vmin;height:80vmin;border-radius:50%;overflow:hidden;background:#222;box-shadow:0 0 30px #000 inset;transform-origin:center;animation:spin 120s linear infinite;}
+@keyframes spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<div id="throne"><canvas id="c"></canvas></div>
+<script>
+(() => {
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+let w=canvas.width=canvas.clientWidth;
+let h=canvas.height=canvas.clientHeight;
+const trail=new Float32Array(w*h);
+const ants=[];
+const numAnts=300;
+for(let i=0;i<numAnts;i++) ants.push({x:Math.random()*w,y:Math.random()*h,angle:Math.random()*2*Math.PI});
+function step(){
+ // decay
+ for(let i=0;i<trail.length;i++) trail[i]*=0.99;
+ // move ants
+ for(const a of ants){
+   a.angle+= (Math.random()-0.5)*0.3;
+   a.x+=Math.cos(a.angle)*1.5;
+   a.y+=Math.sin(a.angle)*1.5;
+   if(a.x<0)a.x+=w; if(a.x>=w)a.x-=w;
+   if(a.y<0)a.y+=h; if(a.y>=h)a.y-=h;
+   const ix=Math.floor(a.x), iy=Math.floor(a.y);
+   trail[iy*w+ix]=1.0;
+ }
+}
+function draw(){
+ ctx.clearRect(0,0,w,h);
+ const img=ctx.getImageData(0,0,w,h);
+ const data=img.data;
+ for(let i=0;i<trail.length;i++){
+   const v=trail[i];
+   if(v>0.01){
+     const col= Math.min(1,v);
+     const hue=0; // red
+     const sat=100;
+     const light= Math.floor(30+col*70);
+     const rgb = hslToRgb(hue/360,sat/100,light/100);
+     const idx=i*4;
+     data[idx]=rgb[0];
+     data[idx+1]=rgb[1];
+     data[idx+2]=rgb[2];
+     data[idx+3]=Math.floor(col*255);
+   }
+ }
+ ctx.putImageData(img,0,0);
+}
+function hslToRgb(h,s,l){
+ let r,g,b;
+ if(s===0){r=g=b=l;}
+ else{
+   const hue2rgb=(p,q,t)=>{
+     if(t<0)t+=1;
+     if(t>1)t-=1;
+     if(t<1/6)return p+(q-p)*6*t;
+     if(t<1/2)return q;
+     if(t<2/3)return p+(q-p)*(2/3-t)*6;
+     return p;
+   };
+   const q=l<0.5?l*(1+s):l+s-l*s;
+   const p=2*l-q;
+   r=hue2rgb(p,q,h+1/3);
+   g=hue2rgb(p,q,h);
+   b=hue2rgb(p,q,h-1/3);
+ }
+ return [Math.round(r*255),Math.round(g*255),Math.round(b*255)];
+}
+function computePhi(){
+ let sum=0;
+ for(let i=0;i<trail.length;i++){
+   const v=trail[i];
+   if(v>0) sum+= -v*Math.log(v);
+ }
+ return sum;
+}
+let phiPrev=0;
+const profitThreshold=50; // tuned later
+// audio
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+function playChime(){
+ const osc=audioCtx.createOscillator();
+ const gain=audioCtx.createGain();
+ osc.type='sine';
+ osc.frequency.setValueAtTime(800,audioCtx.currentTime);
+ gain.gain.setValueAtTime(0, audioCtx.currentTime);
+ gain.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime+0.01);
+ gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.3);
+ osc.connect(gain).connect(audioCtx.destination);
+ osc.start();
+ osc.stop(audioCtx.currentTime+0.35);
+}
+function startHum(){
+ const osc=audioCtx.createOscillator();
+ const gain=audioCtx.createGain();
+ osc.type='sine';
+ osc.frequency.setValueAtTime(30, audioCtx.currentTime);
+ gain.gain.setValueAtTime(0.02, audioCtx.currentTime);
+ osc.connect(gain).connect(audioCtx.destination);
+ osc.start();
+ return()=>{osc.stop();};
+}
+const stopHum=startHum();
+// main loop
+function loop(){
+ step();
+ draw();
+ const phi=computePhi();
+ if(phi>profitThreshold && phiPrev<=profitThreshold){
+   // trigger
+   if(navigator.vibrate) navigator.vibrate([80,30,80]);
+   const throne=document.getElementById('throne');
+   throne.style.filter='brightness(1.5)';
+   setTimeout(()=>{throne.style.filter='';},200);
+   playChime();
+ }
+ phiPrev=phi;
+ requestAnimationFrame(loop);
+}
+loop();
+// interaction
+window.addEventListener('resize',()=>{w=canvas.width=canvas.clientWidth; h=canvas.height=canvas.clientHeight;});
+canvas.addEventListener('pointerdown', (e)=>{ // add ants at click
+ const rect=canvas.getBoundingClientRect();
+ const x=(e.clientX-rect.left)/rect.width*w;
+ const y=(e.clientY-rect.top)/rect.height*h;
+ for(let i=0;i<20;i++) ants.push({x,y,angle:Math.random()*2*Math.PI});
+});
+})();
+</script>
+</body>
+</html>

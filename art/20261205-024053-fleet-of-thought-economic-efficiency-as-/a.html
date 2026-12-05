@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fleet of Thought – Economic Efficiency as a Naval Grid</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0a2a;}
+  canvas{display:block;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let W,H;
+  const shipsCount = 9;
+  const minSpace = 30; // tight formation
+  const maxSpace = 120; // loose formation
+  let factor = 0.5; // 0 = tight, 1 = loose
+
+  // Audio setup
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audio = new AudioCtx();
+  let thrumOsc, thrumGain, noiseSource, noiseGain, filter;
+  function initAudio(){
+    thrumOsc = audio.createOscillator();
+    thrumOsc.type = 'sine';
+    thrumOsc.frequency.value = 40;
+    thrumGain = audio.createGain();
+    thrumGain.gain.value = 0;
+    thrumOsc.connect(thrumGain).connect(audio.destination);
+    thrumOsc.start();
+
+    const buffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i] = Math.random()*2-1;
+    noiseSource = audio.createBufferSource();
+    noiseSource.buffer = buffer;
+    noiseSource.loop = true;
+    filter = audio.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2000;
+    noiseGain = audio.createGain();
+    noiseGain.gain.value = 0;
+    noiseSource.connect(filter).connect(noiseGain).connect(audio.destination);
+    noiseSource.start();
+  }
+  let audioStarted = false;
+  function resumeAudio(){
+    if(!audioStarted){
+      audio.resume().then(initAudio);
+      audioStarted = true;
+    }
+  }
+
+  function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    W = canvas.width; H = canvas.height;
+  }
+  window.addEventListener('resize',resize);
+  resize();
+
+  function drawGrid(){
+    const step = 50;
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    for(let x=0;x<W;x+=step){
+      ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+    }
+    for(let y=0;y<H;y+=step){
+      ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+    }
+  }
+
+  function drawShip(x,y,hue){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.fillStyle = `hsl(${hue},80%,50%)`;
+    ctx.beginPath();
+    ctx.moveTo(0,-10); // mast top
+    ctx.lineTo(-6,0);
+    ctx.lineTo(-4,0);
+    ctx.lineTo(-4,12);
+    ctx.lineTo(4,12);
+    ctx.lineTo(4,0);
+    ctx.lineTo(6,0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    drawGrid();
+    const spacing = minSpace + (maxSpace-minSpace)*factor;
+    const startX = W/2 - ((shipsCount-1)/2)*spacing;
+    const hue = 0 + 120*factor; // red to green
+    for(let i=0;i<shipsCount;i++){
+      const x = startX + i*spacing;
+      const y = H/2 + Math.sin(i*0.5)*20;
+      drawShip(x,y,hue);
+    }
+    // sound modulation
+    if(audioStarted){
+      if(factor<0.5){
+        thrumGain.gain.setTargetAtTime(0.4*(1-factor*2),audio.currentTime,0.01);
+        noiseGain.gain.setTargetAtTime(0,audio.currentTime,0.01);
+      }else{
+        thrumGain.gain.setTargetAtTime(0,audio.currentTime,0.01);
+        noiseGain.gain.setTargetAtTime(0.3*((factor-0.5)*2),audio.currentTime,0.01);
+        filter.frequency.setTargetAtTime(800+1200*factor, audio.currentTime, 0.02);
+      }
+    }
+  }
+
+  function updateFactorFromEvent(e){
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left)/W;
+    factor = Math.max(0,Math.min(1,x));
+    render();
+  }
+
+  canvas.addEventListener('pointermove',e=>{resumeAudio(); updateFactorFromEvent(e);});
+  canvas.addEventListener('pointerdown',e=>{resumeAudio(); updateFactorFromEvent(e);});
+  // touch fallback
+  canvas.addEventListener('touchmove',e=>{resumeAudio(); const t=e.touches[0]; updateFactorFromEvent(t);});
+  canvas.addEventListener('touchstart',e=>{resumeAudio(); const t=e.touches[0]; updateFactorFromEvent(t);});
+
+  render();
+})();
+</script>
+</body>
+</html>
