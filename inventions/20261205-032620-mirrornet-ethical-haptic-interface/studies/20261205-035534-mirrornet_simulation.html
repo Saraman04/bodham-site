@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MirrorNet Ethical Haptic Interface – Study Simulation</title>
+<style>
+  body {font-family:Arial,Helvetica,sans-serif; margin:20px; background:#f9f9f9; color:#333;}
+  h1 {text-align:center;}
+  #participants {display:flex; justify-content:space-around; margin-top:30px;}
+  .person {border:1px solid #ccc; border-radius:8px; padding:15px; background:#fff; width:45%;}
+  .person h2 {margin-top:0;}
+  .valDisplay {display:inline-block; width:40px; text-align:right; margin-left:5px;}
+  .pulses {margin-top:10px; display:flex; gap:4px;}
+  .pulse {width:12px; height:12px; border-radius:50%; background:#666; transition:all 0.2s;}
+  button {display:block; margin:30px auto; padding:10px 20px; font-size:1rem;}
+  #ledger {background:#eef; padding:10px; border:1px solid #ccd; max-height:200px; overflow:auto;}
+</style>
+</head>
+<body>
+<h1>MirrorNet Ethical Haptic Interface – Study Simulation</h1>
+<div id="participants">
+  <div class="person" id="p1">
+    <h2>Participant A</h2>
+    <label>Affective state (valence)
+      <input type="range" min="-1" max="1" step="0.01" value="0" class="valence">
+    </label>
+    <span class="valDisplay">0.00</span>
+    <br>
+    <label><input type="checkbox" class="consent"> Consent to exchange</label>
+    <div class="pulses" aria-label="Pulse visualization"></div>
+  </div>
+  <div class="person" id="p2">
+    <h2>Participant B</h2>
+    <label>Affective state (valence)
+      <input type="range" min="-1" max="1" step="0.01" value="0" class="valence">
+    </label>
+    <span class="valDisplay">0.00</span>
+    <br>
+    <label><input type="checkbox" class="consent"> Consent to exchange</label>
+    <div class="pulses" aria-label="Pulse visualization"></div>
+  </div>
+</div>
+<button id="exchange">Exchange Pulses</button>
+<h3>Reciprocity Ledger</h3>
+<pre id="ledger"></pre>
+
+<script>
+// ---------- Utility functions ----------
+function round(v, p = 2) { return Math.round(v * Math.pow(10, p)) / Math.pow(10, p); }
+
+// Simulate EMG‑derived signal as a noisy version of the valence
+function emulateEMG(valence) {
+  const noise = (Math.random() - 0.5) * 0.1; // small jitter
+  return round(valence + noise, 3);
+}
+
+// Encode a scalar (‑1…1) into a 5‑pulse pattern. Each pulse amplitude = base + factor*valence
+function encodePulsePattern(val) {
+  const base = 0.2;               // minimal pulse intensity
+  const factor = 0.3;             // how much valence modulates intensity
+  const pattern = [];
+  for (let i = 0; i < 5; i++) {
+    const jitter = (Math.random() - 0.5) * 0.05;
+    pattern.push(round(base + factor * (val + 1) / 2 + jitter, 3));
+  }
+  return pattern;
+}
+
+// Visualise a pattern as circles whose opacity reflects intensity
+function renderPattern(container, pattern) {
+  container.innerHTML = '';
+  pattern.forEach(intensity => {
+    const el = document.createElement('div');
+    el.className = 'pulse';
+    el.style.opacity = intensity; // 0..1
+    el.title = intensity;
+    container.appendChild(el);
+  });
+}
+
+// ---------- UI handling ----------
+const participants = [
+  {root: document.getElementById('p1')},
+  {root: document.getElementById('p2')}
+];
+
+participants.forEach(p => {
+  const valSlider = p.root.querySelector('.valence');
+  const valDisplay = p.root.querySelector('.valDisplay');
+  valSlider.addEventListener('input', () => {
+    valDisplay.textContent = round(parseFloat(valSlider.value), 2);
+    // update own pulse view (pre‑exchange) for immediate feedback
+    const emg = emulateEMG(parseFloat(valSlider.value));
+    const pattern = encodePulsePattern(emg);
+    renderPattern(p.root.querySelector('.pulses'), pattern);
+    // store minimally for later exchange
+    p.lastPattern = pattern;
+  });
+  // initialise display
+  valSlider.dispatchEvent(new Event('input'));
+});
+
+// ---------- Ethical Engine ----------
+const ledger = document.getElementById('ledger');
+function logEntry(entry) {
+  ledger.textContent += JSON.stringify(entry) + '\n';
+  ledger.scrollTop = ledger.scrollHeight;
+}
+
+// ---------- Exchange Logic ----------
+document.getElementById('exchange').addEventListener('click', () => {
+  const consentA = participants[0].root.querySelector('.consent').checked;
+  const consentB = participants[1].root.querySelector('.consent').checked;
+  if (!consentA || !consentB) {
+    alert('Both participants must give consent before exchange.');
+    return;
+  }
+  // Data minimisation: only last pattern is used
+  const patternA = participants[0].lastPattern || encodePulsePattern(0);
+  const patternB = participants[1].lastPattern || encodePulsePattern(0);
+  // Exchange: each sees the other's pattern
+  renderPattern(participants[0].root.querySelector('.pulses'), patternB);
+  renderPattern(participants[1].root.querySelector('.pulses'), patternA);
+  // Record transparent, immutable‑looking ledger entry
+  const entry = {
+    timestamp: new Date().toISOString(),
+    participants: ['A','B'],
+    consent: {A: consentA, B: consentB},
+    sentPattern: {A: patternA, B: patternB},
+    receivedPattern: {A: patternB, B: patternA}
+  };
+  logEntry(entry);
+});
+</script>
+
+</body>
+</html>

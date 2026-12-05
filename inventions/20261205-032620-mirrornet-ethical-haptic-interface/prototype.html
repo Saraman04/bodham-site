@@ -3,171 +3,174 @@
 <head>
 <meta charset="UTF-8">
 <title>Prototype of MirrorNet Ethical Haptic Interface</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-    body {font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;background:#f0f4f8;display:flex;flex-direction:column;align-items:center;}
-    h1 {margin-top:20px;}
-    .container {max-width:800px;width:100%;padding:10px;}
-    .controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin-bottom:20px;}
-    .control {display:flex;flex-direction:column;}
-    .control label {margin-bottom:4px;font-size:0.9rem;}
-    .canvas-wrapper {display:flex;flex-direction:column;align-items:center;gap:10px;}
-    canvas {background:#fff;border:1px solid #ccc;}
-    .graph {font-size:0.85rem;}
-    .instructions {background:#e1f5fe;padding:10px;border-left:4px solid #0277bd;margin-bottom:20px;}
+  body {font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;background:#fafafa;}
+  h1 {margin:1rem 0; font-size:1.5rem; text-align:center;}
+  #controls {display:flex;flex-wrap:wrap;gap:1rem;justify-content:center;margin-bottom:0.5rem;}
+  #controls label {font-size:0.9rem;}
+  canvas {border:1px solid #333;background:#fff;touch-action:none;}
+  .info {font-size:0.8rem;margin-top:0.5rem;}
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>MirrorNet Ethical Haptic Interface – Playground</h1>
-  <div class="instructions">
-    <p>Use the sliders to simulate sensor inputs (Proximity, Pressure) and ethical settings (Consent level, Intensity cap). The canvas shows a force‑vector arrow (the haptic output) and a vibrating circle that represents the pulse pattern. Below, a tiny graph visualises loop latency (ms) and whether the current state passes the compliance check.</p>
-    <p>Touch or click the sliders – the simulation updates in real‑time.</p>
-  </div>
-  <div class="controls">
-    <div class="control"><label for="proximity">Proximity (0‑100 cm)</label><input id="proximity" type="range" min="0" max="100" value="50"></div>
-    <div class="control"><label for="pressure">Pressure (0‑100 % force)</label><input id="pressure" type="range" min="0" max="100" value="50"></div>
-    <div class="control"><label for="consent">Consent level</label><select id="consent"><option value="0">None (0)</option><option value="1">Partial (1)</option><option value="2" selected>Full (2)</option></select></div>
-    <div class="control"><label for="cap">Intensity cap (0‑100 %)</label><input id="cap" type="range" min="0" max="100" value="100"></div>
-  </div>
-  <div class="canvas-wrapper">
-    <canvas id="vectorCanvas" width="400" height="200"></canvas>
-    <canvas id="vibeCanvas" width="200" height="200"></canvas>
-  </div>
-  <div class="graph">
-    <canvas id="graphCanvas" width="400" height="100"></canvas>
-    <div id="statusText"></div>
-  </div>
+<h1>MirrorNet Ethical Haptic Interface Demo</h1>
+<div id="controls">
+  <label>Ethical policy:
+    <select id="policy">
+      <option value="none">None (pass‑through)</option>
+      <option value="blockHighArousal">Block high arousal</option>
+      <option value="blockNegativeValence">Block negative valence</option>
+    </select>
+  </label>
+  <label>Latency (ms):
+    <input type="range" id="latency" min="0" max="1000" step="50" value="200">
+    <span id="latVal">200</span>
+  </label>
 </div>
+<canvas id="canvas" width="360" height="480"></canvas>
+<div class="info" id="log"></div>
 <script>
-// Grab elements
-const proximity = document.getElementById('proximity');
-const pressure = document.getElementById('pressure');
-const consent = document.getElementById('consent');
-const cap = document.getElementById('cap');
-const vecCanvas = document.getElementById('vectorCanvas');
-const vibeCanvas = document.getElementById('vibeCanvas');
-const graphCanvas = document.getElementById('graphCanvas');
-const statusText = document.getElementById('statusText');
-const vecCtx = vecCanvas.getContext('2d');
-const vibeCtx = vibeCanvas.getContext('2d');
-const graphCtx = graphCanvas.getContext('2d');
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const policySelect = document.getElementById('policy');
+  const latencySlider = document.getElementById('latency');
+  const latencyVal = document.getElementById('latVal');
+  const log = document.getElementById('log');
 
-let latencyHistory = [];
-let complianceHistory = [];
+  const w = canvas.width, h = canvas.height;
+  const mirrorRect = {x: w*0.05, y: h*0.1, w: w*0.4, h: h*0.8};
+  const avatarRect = {x: w*0.55, y: h*0.1, w: w*0.4, h: h*0.8};
 
-function computeOutput() {
-  // Raw sensor combo (0‑1)
-  const proxNorm = proximity.value/100;
-  const pressNorm = pressure.value/100;
-  let raw = proxNorm * pressNorm; // simplistic proxy of affect intensity
-  // Consent scaling (0, 0.5, 1)
-  const consentLevel = Number(consent.value);
-  const consentScale = consentLevel===0?0: (consentLevel===1?0.5:1);
-  // Intensity cap
-  const capScale = cap.value/100;
-  // Final intensity (0‑1)
-  const intensity = raw * consentScale * capScale;
-  // Derive a simplistic valence from proximity (low=negative, high=positive)
-  const valence = proxNorm < 0.5 ? 0 : 1; // 0 negative, 1 positive
-  return {intensity, valence, raw, consentScale, capScale};
-}
+  let pointer = {x: avatarRect.x + avatarRect.w/2, y: avatarRect.y + avatarRect.h/2};
+  let lastPose = null; // {valence, arousal}
+  let queued = null; // timeout id
 
-function drawVector(output) {
-  const {intensity} = output;
-  const maxLen = 150; // pixels
-  const len = intensity * maxLen;
-  vecCtx.clearRect(0,0,vecCanvas.width,vecCanvas.height);
-  // origin centre bottom
-  const ox = vecCanvas.width/2;
-  const oy = vecCanvas.height-20;
-  vecCtx.strokeStyle = '#0277bd';
-  vecCtx.lineWidth = 4;
-  vecCtx.beginPath();
-  vecCtx.moveTo(ox, oy);
-  vecCtx.lineTo(ox, oy - len);
-  vecCtx.stroke();
-  // arrowhead
-  vecCtx.beginPath();
-  vecCtx.moveTo(ox-6, oy - len + 12);
-  vecCtx.lineTo(ox, oy - len);
-  vecCtx.lineTo(ox+6, oy - len + 12);
-  vecCtx.fillStyle = '#0277bd';
-  vecCtx.fill();
-  // label
-  vecCtx.fillStyle = '#000';
-  vecCtx.font = '12px sans-serif';
-  vecCtx.fillText('Intensity: '+(output.intensity*100).toFixed(1)+'%', ox-60, oy+15);
-}
+  // map angle to valence (2 bits) and distance to arousal (2 bits)
+  function analysePose(px, py) {
+    const cx = avatarRect.x + avatarRect.w/2;
+    const cy = avatarRect.y + avatarRect.h/2;
+    const dx = px - cx, dy = py - cy;
+    const angle = Math.atan2(dy, dx); // -π .. π
+    const dist = Math.hypot(dx, dy) / (Math.min(avatarRect.w, avatarRect.h)/2);
+    // valence bits: quadrant
+    let valenceIdx = (angle < -Math.PI/2) ? 0 : (angle < 0) ? 1 : (angle < Math.PI/2) ? 2 : 3;
+    // arousal bits: distance bucket
+    let arousalIdx = Math.min(3, Math.max(0, Math.floor(dist * 4)));
+    return {valenceIdx, arousalIdx, angle, dist};
+  }
 
-let vibPhase = 0;
-function drawVibration(output, dt) {
-  const {intensity, valence} = output;
-  const freq = valence===0?100:250; // Hz mapping simplified
-  const amp = intensity; // 0‑1 maps to radius scale
-  vibPhase += dt * freq * 2*Math.PI/1000; // dt in ms
-  const radius = 20 + amp*30*Math.abs(Math.sin(vibPhase));
-  vibeCtx.clearRect(0,0,vibeCanvas.width,vibeCanvas.height);
-  const cx = vibeCanvas.width/2, cy = vibeCanvas.height/2;
-  vibeCtx.fillStyle = '#ff8f00';
-  vibeCtx.beginPath();
-  vibeCtx.arc(cx,cy,radius,0,2*Math.PI);
-  vibeCtx.fill();
-  // frequency label
-  vibeCtx.fillStyle = '#000';
-  vibeCtx.font='12px sans-serif';
-  vibeCtx.fillText('Freq: '+freq+' Hz',10,15);
-}
+  const freqMap = [100,150,200,250]; // Hz
+  const ampMap = [0.10,0.20,0.30,0.40]; // g (simulated)
 
-function updateGraph(latency, compliant) {
-  latencyHistory.push(latency);
-  complianceHistory.push(compliant?1:0);
-  if(latencyHistory.length>50) latencyHistory.shift();
-  if(complianceHistory.length>50) complianceHistory.shift();
-  // draw simple line chart
-  graphCtx.clearRect(0,0,graphCanvas.width,graphCanvas.height);
-  const w = graphCanvas.width, h = graphCanvas.height;
-  // latency (ms) in blue
-  graphCtx.strokeStyle = '#0277bd';
-  graphCtx.beginPath();
-  latencyHistory.forEach((val,i)=>{
-    const x = i*w/latencyHistory.length;
-    const y = h - (val/200)*h; // assume max 200ms
-    if(i===0) graphCtx.moveTo(x,y); else graphCtx.lineTo(x,y);
-  });
-  graphCtx.stroke();
-  // compliance (binary) in green
-  graphCtx.strokeStyle = '#2e7d32';
-  graphCtx.beginPath();
-  complianceHistory.forEach((val,i)=>{
-    const x = i*w/complianceHistory.length;
-    const y = h - val*h; // 0 or h
-    if(i===0) graphCtx.moveTo(x,y); else graphCtx.lineTo(x,y);
-  });
-  graphCtx.stroke();
-  // status text
-  statusText.textContent = `Latency: ${latency.toFixed(1)} ms | Compliance: ${compliant?'✓':'✗'} (Consent ${consent.options[consent.selectedIndex].text})`;
-}
+  function applyEthics(pose) {
+    const policy = policySelect.value;
+    if (policy === 'blockHighArousal' && pose.arousalIdx >= 3) return false;
+    if (policy === 'blockNegativeValence' && pose.valenceIdx === 0) return false;
+    return true;
+  }
 
-let lastTime = performance.now();
-function loop(now) {
-  const dt = now - lastTime; // ms
-  lastTime = now;
-  const output = computeOutput();
-  // Simulated latency (sensor+processing) – random jitter 20‑120 ms
-  const latency = 20 + Math.random()*100;
-  // Compliance check: must have non‑zero consent and intensity within cap
-  const compliant = (output.consentScale>0) && (output.intensity<=output.capScale);
-  drawVector(output);
-  drawVibration(output, dt);
-  updateGraph(latency, compliant);
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
+  function drawScene() {
+    ctx.clearRect(0,0,w,h);
+    // draw mirror surface
+    ctx.fillStyle = '#e0e0e0';
+    ctx.fillRect(mirrorRect.x, mirrorRect.y, mirrorRect.w, mirrorRect.h);
+    ctx.strokeStyle = '#777';
+    ctx.strokeRect(mirrorRect.x, mirrorRect.y, mirrorRect.w, mirrorRect.h);
+    // draw avatar area
+    ctx.fillStyle = '#f5f5f5';
+    ctx.fillRect(avatarRect.x, avatarRect.y, avatarRect.w, avatarRect.h);
+    ctx.strokeStyle = '#777';
+    ctx.strokeRect(avatarRect.x, avatarRect.y, avatarRect.w, avatarRect.h);
+    // draw user avatar
+    drawAvatar(pointer.x, pointer.y, '#0066cc');
+    // draw mirrored avatar (horizontally flipped)
+    const mx = mirrorRect.x + mirrorRect.w - (pointer.x - avatarRect.x);
+    const my = pointer.y - avatarRect.y + mirrorRect.y;
+    drawAvatar(mx, my, '#cc6600');
+    // if we have a processed pose, render haptic cue
+    if (lastPose && lastPose.allowed) {
+      const {valenceIdx, arousalIdx} = lastPose;
+      const freq = freqMap[valenceIdx];
+      const amp = ampMap[arousalIdx];
+      const radiusBase = 30;
+      const t = performance.now()/1000;
+      const pulse = Math.sin(2*Math.PI*freq*t)*0.5+0.5; // 0..1
+      const radius = radiusBase + pulse*10*amp*10; // visual scaling
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, radius,0,2*Math.PI);
+      ctx.strokeStyle = `rgba(255,0,0,${0.6+0.4*pulse})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // label
+      ctx.font='12px sans-serif';
+      ctx.fillStyle='#000';
+      ctx.fillText(`f:${freq}Hz a:${amp.toFixed(2)}g`, pointer.x+5, pointer.y-35);
+    } else if (lastPose && !lastPose.allowed) {
+      // blocked – show red cross
+      ctx.strokeStyle='red';
+      ctx.lineWidth=4;
+      ctx.beginPath();
+      ctx.moveTo(pointer.x-20, pointer.y-20);
+      ctx.lineTo(pointer.x+20, pointer.y+20);
+      ctx.moveTo(pointer.x+20, pointer.y-20);
+      ctx.lineTo(pointer.x-20, pointer.y+20);
+      ctx.stroke();
+    }
+  }
 
-// Attach listeners (touch/pointer friendly)
-[proximity, pressure, consent, cap].forEach(el=>{
-  el.addEventListener('input',()=>{}); // triggers recompute on next frame automatically
-});
+  function drawAvatar(x,y,color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 15,0,2*Math.PI);
+    ctx.fill();
+    // simple arms line based on angle (for visual cue)
+    const angle = Math.atan2(y - (avatarRect.y+avatarRect.h/2), x - (avatarRect.x+avatarRect.w/2));
+    const armLen = 25;
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle)*armLen, y + Math.sin(angle)*armLen);
+    ctx.stroke();
+  }
+
+  function scheduleProcessing(pose) {
+    const latency = parseInt(latencySlider.value);
+    if (queued) clearTimeout(queued);
+    queued = setTimeout(() => {
+      const allowed = applyEthics(pose);
+      lastPose = {...pose, allowed};
+      drawScene();
+      log.textContent = allowed ? 'Haptic cue emitted' : 'Blocked by ethical policy';
+    }, latency);
+  }
+
+  // interaction handling
+  function updatePointer(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    // constrain to avatar area
+    const minX = avatarRect.x + 15, maxX = avatarRect.x + avatarRect.w - 15;
+    const minY = avatarRect.y + 15, maxY = avatarRect.y + avatarRect.h - 15;
+    pointer.x = Math.min(maxX, Math.max(minX, x));
+    pointer.y = Math.min(maxY, Math.max(minY, y));
+    drawScene();
+    const pose = analysePose(pointer.x, pointer.y);
+    scheduleProcessing(pose);
+  }
+
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); updatePointer(e.clientX, e.clientY); });
+  canvas.addEventListener('pointermove', e => { if (e.buttons) updatePointer(e.clientX, e.clientY); });
+  canvas.addEventListener('pointerup', e => { canvas.releasePointerCapture(e.pointerId); });
+
+  latencySlider.addEventListener('input', () => { latencyVal.textContent = latencySlider.value; });
+
+  // initial draw
+  drawScene();
+})();
 </script>
 </body>
 </html>
