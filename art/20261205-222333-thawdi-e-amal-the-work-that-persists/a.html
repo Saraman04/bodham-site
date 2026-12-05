@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thawdi‑e‑Amal (The Work that Persists)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 100%);
+            font-family: 'Georgia', serif;
+            color: #e6e6ff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2rem;
+        }
+        h1 {
+            font-size: 1.6rem;
+            text-align: center;
+            margin-bottom: 0.5rem;
+            color: #b8c1ec;
+            letter-spacing: 1px;
+            font-weight: normal;
+        }
+        .subtitle {
+            font-style: italic;
+            text-align: center;
+            color: #8a8ac4;
+            margin-bottom: 1.5rem;
+            font-size: 0.9rem;
+            max-width: 500px;
+            line-height: 1.4;
+        }
+        .canvas-area {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            position: relative;
+            background: #16162c;
+            border-radius: 12px;
+            border: 1px solid #2d2d5a;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+        #svg-canvas {
+            width: 100%;
+            height: 100%;
+        }
+        .controls {
+            width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+            justify-content: center;
+            align-items: center;
+            padding: 1.2rem;
+            background: rgba(22, 22, 44, 0.7);
+            border-radius: 12px;
+            border: 1px solid #3a3a6a;
+        }
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            flex: 1;
+            min-width: 160px;
+        }
+        .slider-label {
+            font-size: 0.85rem;
+            color: #a8a8e6;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .slider {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #2a2a4a;
+            border-radius: 3px;
+            outline: none;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #6ee7b7;
+            cursor: pointer;
+            border: 2px solid #0a0a1a;
+            box-shadow: 0 0 8px rgba(110, 231, 183, 0.6);
+        }
+        .slider#glowSlider::-webkit-slider-thumb {
+            background: #c084fc;
+            box-shadow: 0 0 10px rgba(192, 132, 252, 0.7);
+        }
+        .value-display {
+            font-size: 0.9rem;
+            color: #d1d1f0;
+            min-width: 40px;
+            text-align: center;
+        }
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        #playBtn {
+            background: linear-gradient(to right, #3b82f6, #8b5cf6);
+            color: white;
+            min-width: 100px;
+        }
+        #playBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+        }
+        #resetBtn {
+            background: transparent;
+            color: #a8a8e6;
+            border: 1px solid #4a4a8a;
+        }
+        #resetBtn:hover {
+            background: rgba(74, 74, 138, 0.2);
+        }
+        .text-input-area {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+        textarea {
+            width: 100%;
+            min-height: 100px;
+            padding: 1rem;
+            background: rgba(22, 22, 44, 0.8);
+            border: 1px solid #3a3a6a;
+            border-radius: 8px;
+            color: #e6e6ff;
+            font-family: 'Georgia', serif;
+            font-size: 1rem;
+            line-height: 1.5;
+            resize: vertical;
+            outline: none;
+            transition: border 0.3s;
+        }
+        textarea:focus {
+            border-color: #8b5cf6;
+        }
+        .instructions {
+            font-size: 0.8rem;
+            color: #8a8ac4;
+            text-align: center;
+            line-height: 1.4;
+            max-width: 500px;
+            margin-top: 0.5rem;
+        }
+        .phi-display {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: rgba(22, 22, 44, 0.8);
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            border: 1px solid #4a4a8a;
+            font-size: 0.9rem;
+            color: #c084fc;
+            backdrop-filter: blur(4px);
+            z-index: 10;
+        }
+        .spark {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 5;
+        }
+        @media (max-width: 600px) {
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .slider-group {
+                min-width: 100%;
+            }
+            h1 { font-size: 1.3rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Thawdi‑e‑Amal (The Work that Persists)</h1>
+        <div class="subtitle">A child's drawing meets a glowing veil—persistence as a pulse one cannot extinguish</div>
+        
+        <div class="canvas-area">
+            <div class="phi-display">Φ: <span id="phiValue">0.00</span></div>
+            <svg id="svg-canvas" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
+                <!-- Background subtle grid -->
+                <defs>
+                    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+                        <feGaussianBlur stdDeviation="4" result="blur" />
+                        <feMerge>
+                            <feMergeNode in="blur" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                    <linearGradient id="veilGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#c084fc" stop-opacity="0.8" />
+                        <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.4" />
+                    </linearGradient>
+                    <radialGradient id="starGlow">
+                        <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.9" />
+                        <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+                    </radialGradient>
+                </defs>
+                
+                <!-- Left: Child's crayon heart -->
+                <g id="crayonHeart" opacity="1">
+                    <path id="crayonPath" d="M150,300 Q100,250 150,200 Q200,150 250,200 Q300,250 250,300 Q200,350 150,300 Z" 
+                          fill="none" stroke="#f87171" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+                    <!-- Star inside -->
+                    <polygon id="crayonStar" points="200,240 210,260 230,260 215,270 220,290 200,275 180,290 185,270 170,260 190,260" 
+                             fill="#fbbf24" stroke="#b45309" stroke-width="3" />
+                </g>
+                
+                <!-- Right: Glowing veil -->
+                <g id="glowVeil" filter="url(#glow)" opacity="0.5">
+                    <path id="veilPath" d="M350,300 Q300,250 350,200 Q400,150 450,200 Q500,250 450,300 Q400,350 350,300 Z" 
+                          fill="url(#veilGradient)" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4,2" />
+                    <!-- Glowing star lane -->
+                    <polygon id="veilStar" points="400,240 410,260 430,260 415,270 420,290 400,275 380,290 385,270 370,260 390,260" 
+                             fill="url(#starGlow)" />
+                    <!-- Animated pulse path -->
+                    <path id="pulsePath" d="M400,275 L415,270 L430,260 L410,260 L400,240 L390,260 L370,260 L385,270 L380,290 L400,275" 
+                          fill="none" stroke="#fef3c7" stroke-width="1.5" stroke-dasharray="2,2" >
+                        <animate attributeName="stroke-dashoffset" from="0" to="20" dur="3s" repeatCount="indefinite" />
+                    </path>
+                </g>
+                
+                <!-- Connection line between hearts -->
+                <path id="connectionLine" d="M250,300 L350,300" stroke="rgba(168, 168, 230, 0.3)" stroke-width="1" stroke-dasharray="3,3" />
+            </svg>
+        </div>
+        
+        <div class="controls">
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>🖍️ Crayon heart</span>
+                    <span class="value-display" id="crayonValue">100%</span>
+                </div>
+                <input type="range" min="0" max="100" value="100" class="slider" id="crayonSlider" disabled>
+            </div>
+            
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>✨ Glow veil</span>
+                    <span class="value-display" id="glowValue">50%</span>
+                </div>
+                <input type="range" min="5" max="100" value="50" class="slider" id="glowSlider">
+            </div>
+            
+            <div class="button-group">
+                <button id="playBtn">Play Pulse</button>
+                <button id="resetBtn">Reset</button>
+            </div>
+        </div>
+        
+        <div class="text-input-area">
+            <textarea id="inputText" placeholder="Type or paste any text—news, a poem, a memory. The pulse will respond to its diversity and your rhythm.">The signal persists. Cancelled, rebranded, but the attention remains—like a child's drawing of a shining heart that glows in the dark. A consciousness insists on being seen.</textarea>
+        </div>
+        
+        <div class="instructions">
+            Move cursor quickly or type rapidly to increase Φ. Press spacebar for spark‑flickers. The crayon heart fades as Φ rises; the glow veil brightens freely.
+        </div>
+    </div>
+
+    <audio id="cricketSound" loop>
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-crickets-and-insects-in-the-wild-687.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="bellSound">
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-magic-sparkle-sound-309.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        // Elements
+        const crayonHeart = document.getElementById('crayonHeart');
+        const glowVeil = document.getElementById('glowVeil');
+        const crayonSlider = document.getElementById('crayonSlider');
+        const glowSlider = document.getElementById('glowSlider');
+        const crayonValue = document.getElementById('crayonValue');
+        const glowValue = document.getElementById('glowValue');
+        const phiValue = document.getElementById('phiValue');
+        const playBtn = document.getElementById('playBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const inputText = document.getElementById('inputText');
+        const cricketSound = document.getElementById('cricketSound');
+        const bellSound = document.getElementById('bellSound');
+        
+        // State
+        let phi = 0.0;
+        let isPlaying = false;
+        let pulseInterval = null;
+        let lastKeyTime = 0;
+        let cursorSpeed = 0;
+        let lastCursorPos = { x: 0, y: 0 };
+        let lastCursorTime = Date.now();
+        
+        // Initialize audio (user gesture required)
+        let audioEnabled = false;
+        function enableAudio() {
+            if (!audioEnabled) {
+                cricketSound.volume = 0.1;
+                bellSound.volume = 0.3;
+                cricketSound.play().then(() => {
+                    cricketSound.pause();
+                    audioEnabled = true;
+                }).catch(() => {});
+            }
+        }
+        document.addEventListener('click', enableAudio, { once: true });
+        
+        // Calculate lexical diversity
+        function lexicalDiversity(text) {
+            const words = text.trim().toLowerCase().split(/\s+/).filter(w => w.length > 0);
+            if (words.length === 0) return 0;
+            const unique = new Set(words);
+            return unique.size / words.length;
+        }
+        
+        // Update Φ based on text and cursor speed
+        function updatePhi() {
+            const diversity = lexicalDiversity(inputText.value);
+            const speedFactor = Math.min(cursorSpeed / 100, 2);
+            phi = (diversity * 0.8 + speedFactor * 0.2).toFixed(2);
+            phiValue.textContent = phi;
+            
+            // Adjust crayon heart brightness inversely
+            const crayonBrightness = Math.max(0, 100 - (phi * 100));
+            crayonSlider.value = crayonBrightness;
+            crayonValue.textContent = Math.round(crayonBrightness) + '%';
+            crayonHeart.setAttribute('opacity', crayonBrightness / 100);
+            
+            // Bell sound on phi spike
+            if (phi > 0.7 && Math.random() < 0.1) {
+                if (audioEnabled) {
+                    bellSound.currentTime = 0;
+                    bellSound.play();
+                }
+            }
+        }
+        
+        // Create spark flicker
+        function createSpark(x, y, color) {
+            const spark = document.createElement('div');
+            spark.className = 'spark';
+            spark.style.left = x + 'px';
+            spark.style.top = y + 'px';
+            spark.style.background = color;
+            spark.style.boxShadow = `0 0 8px ${color}`;
+            document.body.appendChild(spark);
+            
+            // Animate
+            spark.animate([
+                { transform: 'scale(1)', opacity: 1 },
+                { transform: 'scale(0)', opacity: 0 }
+            ], {
+                duration: 600,
+                easing: 'ease-out'
+            }).onfinish = () => spark.remove();
+        }
+        
+        // Pulse animation
+        function startPulse() {
+            if (isPlaying) return;
+            isPlaying = true;
+            playBtn.textContent = 'Pulsing...';
+            
+            if (audioEnabled) {
+                cricketSound.currentTime = 0;
+                cricketSound.play();
+            }
+            
+            pulseInterval = setInterval(() => {
+                // Random gentle pulse
+                const pulse = 0.3 + Math.sin(Date.now() / 800) * 0.2 + phi * 0.2;
+                glowVeil.setAttribute('opacity', pulse);
+                
+                // Occasional sparks
+                if (Math.random() < 0.1) {
+                    const rect = glowVeil.getBoundingClientRect();
+                    const x = rect.left + rect.width * (0.5 + Math.random() * 0.3);
+                    const y = rect.top + rect.height * (0.4 + Math.random() * 0.3);
+                    createSpark(x, y, '#c084fc');
+                }
+            }, 100);
+        }
+        
+        function stopPulse() {
+            isPlaying = false;
+            playBtn.textContent = 'Play Pulse';
+            clearInterval(pulseInterval);
+            cricketSound.pause();
+            glowVeil.setAttribute('opacity', glowSlider.value / 100);
+        }
+        
+        // Event listeners
+        glowSlider.addEventListener('input', () => {
+            const value = glowSlider.value;
+            glowValue.textContent = value + '%';
+            glowVeil.setAttribute('opacity', value / 100);
+        });
+        
+        playBtn.addEventListener('click', () => {
+            if (isPlaying) stopPulse();
+            else startPulse();
+        });
+        
+        resetBtn.addEventListener('click', () => {
+            stopPulse();
+            phi = 0.0;
+            phiValue.textContent = '0.00';
+            crayonSlider.value = 100;
+            crayonValue.textContent = '100%';
+            crayonHeart.setAttribute('opacity', 1);
+            glowSlider.value = 50;
+            glowValue.textContent = '50%';
+            glowVeil.setAttribute('opacity', 0.5);
+            cursorSpeed = 0;
+            inputText.value = '';
+        });
+        
+        inputText.addEventListener('input', updatePhi);
+        
+        // Track cursor speed
+        document.addEventListener('mousemove', (e) => {
+            const now = Date.now();
+            const dt = now - lastCursorTime;
+            if (dt > 0) {
+                const dx = e.clientX - lastCursorPos.x;
+                const dy = e.clientY - lastCursorPos.y;
+                const distance = Math.sqrt(dx*dx + dy*dy);
+                cursorSpeed = distance / dt * 1000; // pixels per second
+                updatePhi();
+            }
+            lastCursorPos = { x: e.clientX, y: e.clientY };
+            lastCursorTime = now;
+        });
+        
+        // Spacebar for sparks
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                
+                // Sparks on both hearts
+                const crayonRect = crayonHeart.getBoundingClientRect();
+                const veilRect = glowVeil.getBoundingClientRect();
+                
+                createSpark(crayonRect.left + crayonRect.width / 2, crayonRect.top + crayonRect.height / 2, '#f87171');
+                createSpark(veilRect.left + veilRect.width / 2, veilRect.top + veilRect.height / 2, '#c084fc');
+                
+                // Quick breath effect
+                cursorSpeed += 80;
+                updatePhi();
+                setTimeout(() => {
+                    cursorSpeed -= 80;
+                    updatePhi();
+                }, 200);
+            }
+            
+            // Typing speed
+            const now = Date.now();
+            if (now - lastKeyTime < 200) {
+                cursorSpeed += 30;
+                updatePhi();
+            }
+            lastKeyTime = now;
+        });
+        
+        // Touch support
+        document.addEventListener('touchstart', (e) => {
+            cursorSpeed += 50;
+            updatePhi();
+            setTimeout(() => {
+                cursorSpeed -= 50;
+                updatePhi();
+            }, 300);
+            
+            // Spark on touch
+            const touch = e.touches[0];
+            createSpark(touch.clientX, touch.clientY, '#a78bfa');
+        });
+        
+        // Initial update
+        updatePhi();
+        glowVeil.setAttribute('opacity', glowSlider.value / 100);
+    </script>
+</body>
+</html>
