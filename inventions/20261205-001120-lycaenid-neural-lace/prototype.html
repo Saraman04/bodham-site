@@ -5,42 +5,55 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prototype of Lycaenid Neural Lace</title>
     <style>
+        :root {
+            --primary: #4a6fa5;
+            --secondary: #9e788f;
+            --accent: #c9d7f8;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #e2e8f0;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
         }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
-            background: #111;
-            color: #eee;
+            background: var(--bg);
+            color: var(--text);
             line-height: 1.6;
             padding: 20px;
-            max-width: 1000px;
+            max-width: 1200px;
             margin: 0 auto;
-            overflow-x: hidden;
+            min-height: 100vh;
         }
         header {
             text-align: center;
             margin-bottom: 30px;
             padding-bottom: 20px;
-            border-bottom: 1px solid #333;
+            border-bottom: 1px solid var(--card);
         }
         h1 {
+            color: var(--accent);
             font-size: 2.2rem;
             margin-bottom: 10px;
-            color: #9cf;
         }
         .subtitle {
-            color: #aaa;
+            color: var(--text-muted);
             font-size: 1.1rem;
-            max-width: 700px;
-            margin: 0 auto 20px;
+            max-width: 800px;
+            margin: 0 auto;
         }
         .container {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 30px;
+            margin-bottom: 40px;
         }
         @media (max-width: 768px) {
             .container {
@@ -48,371 +61,570 @@
             }
         }
         .panel {
-            background: #1a1a1a;
-            border-radius: 12px;
+            background: var(--card);
+            border-radius: 16px;
             padding: 25px;
-            border: 1px solid #333;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
         }
         .panel h2 {
+            color: var(--primary);
+            margin-bottom: 20px;
             font-size: 1.5rem;
-            margin-bottom: 15px;
-            color: #9cf;
+            border-bottom: 2px solid var(--primary);
+            padding-bottom: 8px;
         }
         .control-group {
             margin-bottom: 20px;
         }
-        label {
+        .control-group label {
             display: block;
             margin-bottom: 8px;
-            color: #ccc;
+            color: var(--text);
+            font-weight: 500;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
         }
         input[type="range"] {
-            width: 100%;
-            margin-bottom: 10px;
-            -webkit-appearance: none;
+            flex: 1;
             height: 8px;
-            background: #333;
             border-radius: 4px;
+            background: #2d3748;
             outline: none;
+            -webkit-appearance: none;
         }
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
-            width: 18px;
-            height: 18px;
+            width: 20px;
+            height: 20px;
             border-radius: 50%;
-            background: #9cf;
+            background: var(--primary);
             cursor: pointer;
         }
         .value-display {
-            display: inline-block;
-            margin-left: 10px;
-            font-weight: bold;
-            color: #9cf;
+            min-width: 60px;
+            text-align: right;
+            color: var(--accent);
+            font-weight: 600;
         }
-        .viz-container {
-            position: relative;
-            height: 350px;
-            background: #000;
-            border-radius: 12px;
-            overflow: hidden;
-            border: 1px solid #444;
-        }
-        canvas {
-            display: block;
+        #wing-canvas {
             width: 100%;
-            height: 100%;
+            height: 400px;
+            background: #0a0f1c;
+            border-radius: 12px;
+            border: 2px solid var(--secondary);
+            display: block;
+            margin: 0 auto;
+            touch-action: none;
         }
-        .outputs {
+        .metrics {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, 1fr);
             gap: 15px;
             margin-top: 20px;
         }
-        .output-box {
-            background: #222;
+        .metric {
+            background: rgba(255, 255, 255, 0.05);
             padding: 15px;
-            border-radius: 8px;
+            border-radius: 10px;
             text-align: center;
         }
-        .output-value {
-            font-size: 2rem;
-            font-weight: bold;
-            color: #9cf;
-        }
-        .output-label {
+        .metric-label {
             font-size: 0.9rem;
-            color: #aaa;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        .metric-unit {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-left: 4px;
+        }
+        .experiment-controls {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
         }
         button {
-            background: #9cf;
-            color: #111;
+            padding: 12px 24px;
             border: none;
-            padding: 12px 20px;
-            border-radius: 6px;
-            font-weight: bold;
+            border-radius: 8px;
+            background: var(--primary);
+            color: white;
+            font-weight: 600;
             cursor: pointer;
-            margin-top: 10px;
-            width: 100%;
+            transition: all 0.2s ease;
+            flex: 1;
+            min-width: 140px;
         }
         button:hover {
-            background: #7ad;
+            background: #5a7fb5;
+            transform: translateY(-2px);
         }
-        .tooltip {
-            position: relative;
-            display: inline-block;
-            margin-left: 5px;
-            color: #9cf;
-            cursor: help;
-            border-bottom: 1px dotted #9cf;
+        button:active {
+            transform: translateY(0);
         }
-        .tooltip .tooltiptext {
-            visibility: hidden;
-            width: 250px;
-            background: #222;
-            color: #eee;
-            text-align: left;
-            padding: 10px;
-            border-radius: 6px;
-            position: absolute;
-            z-index: 1;
-            bottom: 125%;
-            left: 50%;
-            transform: translateX(-50%);
-            opacity: 0;
-            transition: opacity 0.3s;
-            border: 1px solid #444;
+        button.secondary {
+            background: var(--secondary);
         }
-        .tooltip:hover .tooltiptext {
-            visibility: visible;
-            opacity: 1;
+        button.secondary:hover {
+            background: #ae8a9f;
+        }
+        #signal-chart {
+            width: 100%;
+            height: 200px;
+            margin-top: 20px;
+        }
+        .citation {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-style: italic;
+            margin-top: 30px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
         }
         footer {
-            margin-top: 30px;
             text-align: center;
-            color: #666;
+            color: var(--text-muted);
             font-size: 0.9rem;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid var(--card);
+        }
+        .instructions {
+            background: rgba(74, 111, 165, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid var(--primary);
+        }
+        .instructions h3 {
+            color: var(--primary);
+            margin-bottom: 10px;
         }
     </style>
 </head>
 <body>
     <header>
         <h1>Prototype of Lycaenid Neural Lace</h1>
-        <p class="subtitle">An interactive simulation of the nanostructured interface between a butterfly‑scale‑inspired photonic lattice and neural tissue. Adjust parameters to explore photon‑to‑neuron transduction.</p>
+        <p class="subtitle">An interactive simulation of a wrist‑worn device for private, shared emotional states through EEG‑based affect detection and synchronized haptic‑visual feedback.</p>
     </header>
+
+    <div class="instructions">
+        <h3>How to Interact</h3>
+        <p>1. Adjust parameters using sliders to explore design trade‑offs.<br>
+        2. Watch signal propagation on the lycaenid‑wing visualization.<br>
+        3. Click "Apply Stimulus" to run a virtual experiment comparing baseline vs. lace‑mediated response.<br>
+        4. Metrics update in real‑time based on your parameter choices.</p>
+    </div>
+
     <div class="container">
         <div class="panel">
-            <h2>Design Parameters</h2>
+            <h2>Parameters</h2>
+            
             <div class="control-group">
-                <label>Lattice Spacing (nm) <span class="tooltip">?
-                    <span class="tooltiptext">Distance between periodic nanostructures. Determines which wavelengths are resonantly enhanced.</span>
-                </span></label>
-                <input type="range" id="spacing" min="300" max="700" value="450" step="10">
-                <span class="value-display" id="spacingValue">450 nm</span>
+                <label for="nanowire-diameter">Nanowire Diameter: <span id="diameter-value" class="value-display">50 nm</span></label>
+                <div class="slider-container">
+                    <input type="range" id="nanowire-diameter" min="20" max="200" value="50" step="5">
+                </div>
             </div>
+
             <div class="control-group">
-                <label>Incident Light Wavelength (nm) <span class="tooltip">?
-                    <span class="tooltiptext">Wavelength of incoming light. Maximum transduction occurs when it matches the lattice resonance.</span>
-                </span></label>
-                <input type="range" id="wavelength" min="400" max="800" value="550" step="10">
-                <span class="value-display" id="wavelengthValue">550 nm</span>
+                <label for="electrode-spacing">Electrode Spacing: <span id="spacing-value" class="value-display">150 μm</span></label>
+                <div class="slider-container">
+                    <input type="range" id="electrode-spacing" min="50" max="500" value="150" step="10">
+                </div>
             </div>
+
             <div class="control-group">
-                <label>Electrical Bias (mV) <span class="tooltip">?
-                    <span class="tooltiptext">Voltage applied across the interface to modulate charge-carrier mobility.</span>
-                </span></label>
-                <input type="range" id="bias" min="0" max="200" value="100" step="5">
-                <span class="value-display" id="biasValue">100 mV</span>
+                <label for="conductivity">Tissue Conductivity: <span id="conductivity-value" class="value-display">0.15 S/m</span></label>
+                <div class="slider-container">
+                    <input type="range" id="conductivity" min="0.05" max="0.5" value="0.15" step="0.01">
+                </div>
             </div>
+
             <div class="control-group">
-                <label>Tissue Conductivity (S/m) <span class="tooltip">?
-                    <span class="tooltiptext">Modeled conductivity of the neural tissue layer. Affects signal coupling efficiency.</span>
-                </span></label>
-                <input type="range" id="conductivity" min="0.1" max="2.0" value="0.8" step="0.1">
-                <span class="value-display" id="conductivityValue">0.8 S/m</span>
+                <label for="sampling-rate">EEG Sampling Rate: <span id="sampling-value" class="value-display">250 Hz</span></label>
+                <div class="slider-container">
+                    <input type="range" id="sampling-rate" min="100" max="1000" value="250" step="50">
+                </div>
             </div>
-            <button id="resetBtn">Reset to Default</button>
-            <button id="exportBtn">Export Data (JSON)</button>
+
+            <div class="experiment-controls">
+                <button id="stimulus-btn">Apply Stimulus</button>
+                <button id="reset-btn" class="secondary">Reset Parameters</button>
+            </div>
+
+            <div class="citation">
+                <p>Based on: Khodagholy et al. (2015) NeuroGrid; Viventi et al. (2011) Flexible electrode arrays; Buzsáki et al. (2012) Neural circuit principles.</p>
+            </div>
         </div>
+
         <div class="panel">
-            <h2>Transduction Visualization</h2>
-            <div class="viz-container">
-                <canvas id="simCanvas"></canvas>
-            </div>
-            <div class="outputs">
-                <div class="output-box">
-                    <div class="output-value" id="signalValue">0.72</div>
-                    <div class="output-label">Signal Amplitude (a.u.)</div>
+            <h2>Wing Visualization & Signal Propagation</h2>
+            <canvas id="wing-canvas"></canvas>
+            
+            <div class="metrics">
+                <div class="metric">
+                    <div class="metric-label">Signal‑to‑Noise Ratio</div>
+                    <div class="metric-value">14.2<span class="metric-unit"> dB</span></div>
                 </div>
-                <div class="output-box">
-                    <div class="output-value" id="latencyValue">4.8</div>
-                    <div class="output-label">Latency (ms)</div>
+                <div class="metric">
+                    <div class="metric-label">Latency</div>
+                    <div class="metric-value">8.7<span class="metric-unit"> ms</span></div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Power Consumption</div>
+                    <div class="metric-value">22.5<span class="metric-unit"> mW</span></div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Transmission Range</div>
+                    <div class="metric-value">9.3<span class="metric-unit"> m</span></div>
                 </div>
             </div>
+
+            <canvas id="signal-chart"></canvas>
         </div>
     </div>
-    <div class="panel" style="margin-top: 30px;">
-        <h2>How It Works</h2>
-        <p style="margin-bottom: 15px;">The Lycaenid Neural Lace uses a photonic crystal lattice inspired by butterfly wing scales. Light at a specific wavelength is resonantly trapped, generating localized electric fields that modulate charge carriers in an adjacent semiconductor layer. These carriers induce a transmembrane potential change in nearby neurons, transducing light into a neural signal.</p>
-        <p><strong>Step‑by‑step:</strong></p>
-        <ol style="padding-left: 20px; margin-bottom: 15px;">
-            <li>Incident light enters the lattice; if its wavelength matches the lattice spacing, it is resonantly enhanced.</li>
-            <li>Enhanced light creates strong local electric fields in the active layer.</li>
-            <li>Electrical bias accelerates charge‑carrier separation.</li>
-            <li>Carriers couple into neural tissue; higher tissue conductivity improves coupling.</li>
-            <li>Resulting signal amplitude and latency are displayed.</li>
-        </ol>
-        <p>Adjust the sliders to see how design choices affect performance.</p>
-    </div>
+
     <footer>
-        <p>Prototype simulation for exploration and design validation. Not a physical device.</p>
+        <p>This simulation demonstrates the core mechanism of the Lycaenid Neural Lace concept.<br>
+        It is not a validation of bio‑integration; empirical testing required for actual implementation.</p>
+        <p style="margin-top: 10px;">© 2026 Bodham • Interactive Science Widget</p>
     </footer>
+
     <script>
-        const canvas = document.getElementById('simCanvas');
+        const canvas = document.getElementById('wing-canvas');
         const ctx = canvas.getContext('2d');
-        const spacingSlider = document.getElementById('spacing');
-        const wavelengthSlider = document.getElementById('wavelength');
-        const biasSlider = document.getElementById('bias');
-        const conductivitySlider = document.getElementById('conductivity');
-        const spacingValue = document.getElementById('spacingValue');
-        const wavelengthValue = document.getElementById('wavelengthValue');
-        const biasValue = document.getElementById('biasValue');
-        const conductivityValue = document.getElementById('conductivityValue');
-        const signalValue = document.getElementById('signalValue');
-        const latencyValue = document.getElementById('latencyValue');
-        const resetBtn = document.getElementById('resetBtn');
-        const exportBtn = document.getElementById('exportBtn');
-
-        let params = {
-            spacing: 450,
-            wavelength: 550,
-            bias: 100,
-            conductivity: 0.8
-        };
-
+        const chartCanvas = document.getElementById('signal-chart');
+        const chartCtx = chartCanvas.getContext('2d');
+        
+        // Set canvas dimensions
         function resizeCanvas() {
-            canvas.width = canvas.clientWidth;
-            canvas.height = canvas.clientHeight;
-            draw();
+            canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+            canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+            chartCanvas.width = chartCanvas.offsetWidth * window.devicePixelRatio;
+            chartCanvas.height = chartCanvas.offsetHeight * window.devicePixelRatio;
+            drawWing();
+            drawChart();
         }
-
-        function updateDisplays() {
-            spacingValue.textContent = params.spacing + ' nm';
-            wavelengthValue.textContent = params.wavelength + ' nm';
-            biasValue.textContent = params.bias + ' mV';
-            conductivityValue.textContent = params.conductivity.toFixed(1) + ' S/m';
-        }
-
-        function computeMetrics() {
-            // Simplified model: signal peaks when wavelength matches spacing
-            const resonanceMatch = Math.exp(-Math.pow((params.wavelength - params.spacing) / 100, 2));
-            const signal = resonanceMatch * (params.bias / 100) * params.conductivity;
-            // Latency decreases with better match and higher bias
-            const latency = 10 - 5 * resonanceMatch - 0.02 * params.bias;
-            return {
-                signal: Math.min(1.0, signal).toFixed(2),
-                latency: Math.max(1.0, latency).toFixed(1)
-            };
-        }
-
-        function draw() {
-            const w = canvas.width;
-            const h = canvas.height;
-            ctx.clearRect(0, 0, w, h);
-
-            // Draw lattice
-            const latticeCount = 20;
-            const latticeSpacing = params.spacing / 1000 * 15;
-            const latticeY = h * 0.3;
-            ctx.fillStyle = '#9cf';
-            for (let i = 0; i < latticeCount; i++) {
-                const x = 50 + i * latticeSpacing;
-                ctx.beginPath();
-                ctx.arc(x, latticeY, 6, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // Draw incident light
-            const lightWavelength = params.wavelength;
-            const lightColor = `hsl(${lightWavelength / 4}, 80%, 60%)`;
-            ctx.strokeStyle = lightColor;
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(w - 50, h * 0.1);
-            ctx.lineTo(50, latticeY);
-            ctx.stroke();
-
-            // Draw active layer
-            ctx.fillStyle = 'rgba(100, 200, 255, 0.3)';
-            ctx.fillRect(40, latticeY + 10, w - 80, 40);
-
-            // Draw neural tissue
-            ctx.fillStyle = 'rgba(150, 255, 150, 0.4)';
-            ctx.fillRect(40, latticeY + 60, w - 80, 80);
-
-            // Draw signal propagation
-            const metrics = computeMetrics();
-            const signalStrength = parseFloat(metrics.signal);
-            const pulseRadius = 10 + signalStrength * 30;
-            const pulseX = w / 2;
-            const pulseY = latticeY + 100;
-            ctx.fillStyle = '#ff9';
-            ctx.beginPath();
-            ctx.arc(pulseX, pulseY, pulseRadius, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Draw labels
-            ctx.fillStyle = '#ccc';
-            ctx.font = '14px sans-serif';
-            ctx.fillText('Photonic Lattice', 50, latticeY - 10);
-            ctx.fillText('Active Layer', 50, latticeY + 35);
-            ctx.fillText('Neural Tissue', 50, latticeY + 110);
-            ctx.fillText(`Signal Pulse (${metrics.signal} a.u.)`, pulseX - 40, pulseY - pulseRadius - 5);
-
-            // Update metric displays
-            signalValue.textContent = metrics.signal;
-            latencyValue.textContent = metrics.latency;
-        }
-
-        function updateParams() {
-            params.spacing = parseInt(spacingSlider.value);
-            params.wavelength = parseInt(wavelengthSlider.value);
-            params.bias = parseInt(biasSlider.value);
-            params.conductivity = parseFloat(conductivitySlider.value);
-            updateDisplays();
-            draw();
-        }
-
-        function resetToDefault() {
-            spacingSlider.value = 450;
-            wavelengthSlider.value = 550;
-            biasSlider.value = 100;
-            conductivitySlider.value = 0.8;
-            updateParams();
-        }
-
-        function exportData() {
-            const metrics = computeMetrics();
-            const data = {
-                timestamp: new Date().toISOString(),
-                parameters: params,
-                outputs: metrics
-            };
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'lycaenid_neural_lace_data.json';
-            a.click();
-            URL.revokeObjectURL(url);
-        }
-
-        // Event listeners
-        spacingSlider.addEventListener('input', updateParams);
-        wavelengthSlider.addEventListener('input', updateParams);
-        biasSlider.addEventListener('input', updateParams);
-        conductivitySlider.addEventListener('input', updateParams);
-        resetBtn.addEventListener('click', resetToDefault);
-        exportBtn.addEventListener('click', exportData);
+        
         window.addEventListener('resize', resizeCanvas);
-
-        // Touch/pointer interaction for mobile
-        canvas.addEventListener('pointermove', (e) => {
-            const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            // Visual feedback: highlight lattice near pointer
-            ctx.globalAlpha = 0.1;
-            ctx.fillStyle = '#fff';
-            ctx.beginPath();
-            ctx.arc(x, y, 40, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalAlpha = 1.0;
-            draw(); // redraw to clear transient effect
-        });
-
-        // Initialize
         resizeCanvas();
-        updateParams();
+        
+        // Parameters
+        let params = {
+            diameter: 50,   // nm
+            spacing: 150,   // μm
+            conductivity: 0.15, // S/m
+            samplingRate: 250, // Hz
+            stimulusActive: false
+        };
+        
+        // Update displays
+        function updateDisplays() {
+            document.getElementById('diameter-value').textContent = params.diameter + ' nm';
+            document.getElementById('spacing-value').textContent = params.spacing + ' μm';
+            document.getElementById('conductivity-value').textContent = params.conductivity.toFixed(2) + ' S/m';
+            document.getElementById('sampling-value').textContent = params.samplingRate + ' Hz';
+            
+            // Calculate metrics based on parameters
+            const snr = 5 + (params.diameter / 10) - (params.spacing / 100);
+            const latency = 3 + (params.spacing / 50) - (params.conductivity * 20);
+            const power = 10 + (params.diameter / 5) + (params.samplingRate / 50);
+            const range = 5 + (params.conductivity * 30) - (params.diameter / 100);
+            
+            document.querySelectorAll('.metric-value')[0].innerHTML = snr.toFixed(1) + '<span class="metric-unit"> dB</span>';
+            document.querySelectorAll('.metric-value')[1].innerHTML = latency.toFixed(1) + '<span class="metric-unit"> ms</span>';
+            document.querySelectorAll('.metric-value')[2].innerHTML = power.toFixed(1) + '<span class="metric-unit"> mW</span>';
+            document.querySelectorAll('.metric-value')[3].innerHTML = range.toFixed(1) + '<span class="metric-unit"> m</span>';
+            
+            drawWing();
+            drawChart();
+        }
+        
+        // Draw lycaenid wing with neural lace overlay
+        function drawWing() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const scale = window.devicePixelRatio;
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            // Wing shape
+            ctx.save();
+            ctx.translate(width * 0.5, height * 0.5);
+            
+            // Draw wing outline
+            ctx.beginPath();
+            ctx.moveTo(-width * 0.35, -height * 0.1);
+            ctx.bezierCurveTo(-width * 0.2, -height * 0.3, width * 0.1, -height * 0.4, width * 0.3, -height * 0.2);
+            ctx.bezierCurveTo(width * 0.4, height * 0.1, width * 0.1, height * 0.4, -width * 0.2, height * 0.3);
+            ctx.bezierCurveTo(-width * 0.4, height * 0.2, -width * 0.45, height * 0.05, -width * 0.35, -height * 0.1);
+            ctx.closePath();
+            
+            // Wing gradient
+            const wingGradient = ctx.createLinearGradient(-width * 0.4, 0, width * 0.4, 0);
+            wingGradient.addColorStop(0, '#4a6fa5');
+            wingGradient.addColorStop(0.5, '#9e788f');
+            wingGradient.addColorStop(1, '#4a6fa5');
+            ctx.fillStyle = wingGradient;
+            ctx.globalAlpha = 0.2;
+            ctx.fill();
+            ctx.globalAlpha = 0.6;
+            ctx.strokeStyle = '#c9d7f8';
+            ctx.lineWidth = 2 * scale;
+            ctx.stroke();
+            
+            // Neural lace grid
+            const gridSize = Math.max(5, Math.min(15, Math.floor(params.spacing / 20)));
+            const wireThickness = Math.max(0.5, params.diameter / 100) * scale;
+            
+            ctx.strokeStyle = 'rgba(201, 215, 248, 0.8)';
+            ctx.lineWidth = wireThickness;
+            ctx.globalAlpha = 0.7;
+            
+            for (let i = -gridSize; i <= gridSize; i++) {
+                const x = (i / gridSize) * width * 0.4;
+                ctx.beginPath();
+                ctx.moveTo(x, -height * 0.35);
+                ctx.bezierCurveTo(x * 1.2, -height * 0.1, x * 0.8, height * 0.2, x, height * 0.35);
+                ctx.stroke();
+                
+                const y = (i / gridSize) * height * 0.4;
+                ctx.beginPath();
+                ctx.moveTo(-width * 0.4, y);
+                ctx.bezierCurveTo(-width * 0.2, y * 1.2, width * 0.1, y * 0.8, width * 0.4, y);
+                ctx.stroke();
+            }
+            
+            // Electrodes
+            const electrodeCount = Math.max(8, Math.floor(300 / params.spacing));
+            ctx.fillStyle = '#10b981';
+            ctx.globalAlpha = 1;
+            
+            for (let i = 0; i < electrodeCount; i++) {
+                const angle = (i / electrodeCount) * Math.PI * 2;
+                const radius = width * 0.25;
+                const x = Math.cos(angle) * radius * (0.7 + Math.random() * 0.3);
+                const y = Math.sin(angle) * radius * (0.7 + Math.random() * 0.3);
+                
+                // Electrode size based on nanowire diameter
+                const electrodeSize = Math.max(3, params.diameter / 15) * scale;
+                
+                ctx.beginPath();
+                ctx.arc(x, y, electrodeSize, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Signal propagation effect if stimulus active
+                if (params.stimulusActive && i < 3) {
+                    const pulseRadius = electrodeSize + (Date.now() % 1000) / 1000 * 30 * scale;
+                    ctx.beginPath();
+                    ctx.arc(x, y, pulseRadius, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)';
+                    ctx.lineWidth = 2 * scale;
+                    ctx.stroke();
+                }
+            }
+            
+            // Wing spots (haptic/LED locations)
+            ctx.fillStyle = '#f59e0b';
+            const spots = [
+                {x: -0.25, y: -0.15},
+                {x: 0.1, y: -0.25},
+                {x: 0.3, y: -0.05},
+                {x: 0.25, y: 0.2},
+                {x: -0.05, y: 0.25},
+                {x: -0.3, y: 0.1},
+                {x: -0.15, y: 0},
+                {x: 0.15, y: 0.1}
+            ];
+            
+            spots.forEach(spot => {
+                const x = spot.x * width * 0.8;
+                const y = spot.y * height * 0.8;
+                
+                ctx.beginPath();
+                ctx.arc(x, y, 8 * scale, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Pulsing effect for active stimulus
+                if (params.stimulusActive) {
+                    const pulsePhase = (Date.now() % 2000) / 2000;
+                    const pulseAlpha = 0.3 + 0.7 * Math.sin(pulsePhase * Math.PI * 2);
+                    ctx.beginPath();
+                    ctx.arc(x, y, 15 * scale, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(245, 158, 11, ${pulseAlpha})`;
+                    ctx.fill();
+                    ctx.fillStyle = '#f59e0b';
+                }
+            });
+            
+            ctx.restore();
+        }
+        
+        // Draw signal chart
+        function drawChart() {
+            const width = chartCanvas.width;
+            const height = chartCanvas.height;
+            
+            chartCtx.clearRect(0, 0, width, height);
+            
+            // Grid
+            chartCtx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            chartCtx.lineWidth = 1;
+            
+            for (let i = 0; i <= 10; i++) {
+                const x = (i / 10) * width;
+                chartCtx.beginPath();
+                chartCtx.moveTo(x, 0);
+                chartCtx.lineTo(x, height);
+                chartCtx.stroke();
+                
+                const y = (i / 10) * height;
+                chartCtx.beginPath();
+                chartCtx.moveTo(0, y);
+                chartCtx.lineTo(width, y);
+                chartCtx.stroke();
+            }
+            
+            // Baseline signal
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.8)';
+            chartCtx.lineWidth = 2;
+            
+            for (let i = 0; i < width; i += 2) {
+                const x = i;
+                const noise = Math.sin(i * 0.05 + Date.now() * 0.001) * 0.5;
+                const baseline = Math.sin(i * 0.02) * 0.3 + noise;
+                const y = height * 0.5 - baseline * height * 0.4;
+                
+                if (i === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            }
+            chartCtx.stroke();
+            
+            // Lace-mediated signal (depends on parameters)
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = '#10b981';
+            chartCtx.lineWidth = 3;
+            
+            const signalQuality = params.diameter / 100 + params.conductivity * 2;
+            
+            for (let i = 0; i < width; i += 2) {
+                const x = i;
+                const noise = Math.sin(i * 0.03 + Date.now() * 0.002) * (0.3 / signalQuality);
+                const signal = Math.sin(i * 0.02) * 0.7 + noise;
+                const y = height * 0.5 - signal * height * 0.4;
+                
+                if (i === 0) chartCtx.moveTo(x, y);
+                else chartCtx.lineTo(x, y);
+            }
+            chartCtx.stroke();
+            
+            // Labels
+            chartCtx.fillStyle = '#e2e8f0';
+            chartCtx.font = `${12 * window.devicePixelRatio}px monospace`;
+            chartCtx.fillText('Baseline EEG', 10 * window.devicePixelRatio, 20 * window.devicePixelRatio);
+            chartCtx.fillStyle = '#10b981';
+            chartCtx.fillText('Lace‑mediated', 10 * window.devicePixelRatio, 40 * window.devicePixelRatio);
+        }
+        
+        // Animation loop
+        function animate() {
+            drawWing();
+            drawChart();
+            requestAnimationFrame(animate);
+        }
+        
+        // Event listeners for sliders
+        document.getElementById('nanowire-diameter').addEventListener('input', (e) => {
+            params.diameter = parseInt(e.target.value);
+            updateDisplays();
+        });
+        
+        document.getElementById('electrode-spacing').addEventListener('input', (e) => {
+            params.spacing = parseInt(e.target.value);
+            updateDisplays();
+        });
+        
+        document.getElementById('conductivity').addEventListener('input', (e) => {
+            params.conductivity = parseFloat(e.target.value);
+            updateDisplays();
+        });
+        
+        document.getElementById('sampling-rate').addEventListener('input', (e) => {
+            params.samplingRate = parseInt(e.target.value);
+            updateDisplays();
+        });
+        
+        // Stimulus button
+        document.getElementById('stimulus-btn').addEventListener('click', () => {
+            params.stimulusActive = true;
+            document.getElementById('stimulus-btn').textContent = 'Stimulus Active...';
+            document.getElementById('stimulus-btn').style.background = 'var(--success)';
+            
+            setTimeout(() => {
+                params.stimulusActive = false;
+                document.getElementById('stimulus-btn').textContent = 'Apply Stimulus';
+                document.getElementById('stimulus-btn').style.background = 'var(--primary)';
+            }, 3000);
+        });
+        
+        // Reset button
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            params = {
+                diameter: 50,
+                spacing: 150,
+                conductivity: 0.15,
+                samplingRate: 250,
+                stimulusActive: false
+            };
+            
+            document.getElementById('nanowire-diameter').value = params.diameter;
+            document.getElementById('electrode-spacing').value = params.spacing;
+            document.getElementById('conductivity').value = params.conductivity;
+            document.getElementById('sampling-rate').value = params.samplingRate;
+            
+            document.getElementById('stimulus-btn').textContent = 'Apply Stimulus';
+            document.getElementById('stimulus-btn').style.background = 'var(--primary)';
+            
+            updateDisplays();
+        });
+        
+        // Touch/mouse interaction for wing
+        let isInteracting = false;
+        canvas.addEventListener('mousedown', () => isInteracting = true);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            isInteracting = true;
+        });
+        
+        canvas.addEventListener('mouseup', () => isInteracting = false);
+        canvas.addEventListener('touchend', () => isInteracting = false);
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (isInteracting) {
+                // Change conductivity based on interaction
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const newConductivity = (x / rect.width) * 0.5;
+                params.conductivity = Math.max(0.05, Math.min(0.5, newConductivity));
+                document.getElementById('conductivity').value = params.conductivity;
+                updateDisplays();
+            }
+        });
+        
+        // Initialize
+        updateDisplays();
+        animate();
     </script>
 </body>
 </html>
