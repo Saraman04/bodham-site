@@ -1,176 +1,521 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>Prototype of MirrorNet Ethical Haptic Interface</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  body {font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;background:#fafafa;}
-  h1 {margin:1rem 0; font-size:1.5rem; text-align:center;}
-  #controls {display:flex;flex-wrap:wrap;gap:1rem;justify-content:center;margin-bottom:0.5rem;}
-  #controls label {font-size:0.9rem;}
-  canvas {border:1px solid #333;background:#fff;touch-action:none;}
-  .info {font-size:0.8rem;margin-top:0.5rem;}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prototype: MirrorNet Ethical Haptic Interface</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        header {
+            text-align: center;
+            max-width: 800px;
+            margin-bottom: 2rem;
+        }
+        h1 {
+            font-size: clamp(1.8rem, 4vw, 2.8rem);
+            margin-bottom: 0.5rem;
+            background: linear-gradient(90deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            max-width: 1200px;
+            justify-content: center;
+        }
+        .panel {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid #475569;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            flex: 1;
+            min-width: 300px;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+        h2 {
+            font-size: 1.4rem;
+            margin-bottom: 1rem;
+            color: #93c5fd;
+            border-bottom: 2px solid #475569;
+            padding-bottom: 0.5rem;
+        }
+        .slider-group {
+            margin-bottom: 1.5rem;
+        }
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+        .slider-value {
+            font-weight: bold;
+            color: #a78bfa;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 10px;
+            -webkit-appearance: none;
+            background: #475569;
+            border-radius: 5px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #60a5fa;
+            cursor: pointer;
+            border: 2px solid #1e293b;
+        }
+        .avatar-area {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 200px;
+            position: relative;
+        }
+        .avatar {
+            width: 120px;
+            height: 160px;
+            position: relative;
+            margin-bottom: 2rem;
+        }
+        .hand {
+            position: absolute;
+            width: 40px;
+            height: 60px;
+            background: #38bdf8;
+            border-radius: 20px;
+            transition: transform 0.1s;
+            top: 50px;
+        }
+        .hand-left {
+            left: 0;
+            transform: translateY(var(--hand-y, 0px)) rotate(var(--hand-rot, 0deg));
+        }
+        .hand-right {
+            right: 0;
+            transform: translateY(var(--hand-y, 0px)) rotate(var(--hand-rot, 0deg));
+        }
+        .object {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background: linear-gradient(45deg, #f59e0b, #fbbf24);
+            border-radius: 50%;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(var(--obj-y, 0px));
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            z-index: 10;
+        }
+        .feedback-curve {
+            width: 100%;
+            height: 100px;
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 0.5rem;
+            margin-top: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .curve-path {
+            fill: none;
+            stroke: #10b981;
+            stroke-width: 3;
+            filter: drop-shadow(0 0 5px #10b981);
+        }
+        .axis {
+            stroke: #64748b;
+            stroke-width: 1;
+        }
+        .ethics-display {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 0.5rem;
+        }
+        .ethics-item {
+            text-align: center;
+        }
+        .ethics-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #fbbf24;
+        }
+        .ethics-label {
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        .graph-container {
+            height: 200px;
+            margin-top: 1rem;
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 0.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .graph-line {
+            fill: none;
+            stroke: #a78bfa;
+            stroke-width: 2;
+        }
+        .graph-point {
+            fill: #f472b6;
+            r: 4;
+        }
+        .controls {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+        }
+        button {
+            flex: 1;
+            padding: 0.8rem 1.5rem;
+            border: none;
+            border-radius: 0.75rem;
+            background: linear-gradient(90deg, #4f46e5, #7c3aed);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, opacity 0.2s;
+            min-width: 140px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            opacity: 0.9;
+        }
+        button.secondary {
+            background: linear-gradient(90deg, #475569, #64748b);
+        }
+        .log {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 0.5rem;
+            font-family: monospace;
+            font-size: 0.85rem;
+            max-height: 150px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                align-items: center;
+            }
+            .panel {
+                width: 100%;
+            }
+        }
+    </style>
 </head>
 <body>
-<h1>MirrorNet Ethical Haptic Interface Demo</h1>
-<div id="controls">
-  <label>Ethical policy:
-    <select id="policy">
-      <option value="none">None (pass‑through)</option>
-      <option value="blockHighArousal">Block high arousal</option>
-      <option value="blockNegativeValence">Block negative valence</option>
-    </select>
-  </label>
-  <label>Latency (ms):
-    <input type="range" id="latency" min="0" max="1000" step="50" value="200">
-    <span id="latVal">200</span>
-  </label>
-</div>
-<canvas id="canvas" width="360" height="480"></canvas>
-<div class="info" id="log"></div>
-<script>
-(() => {
-  const canvas = document.getElementById('canvas');
-  const ctx = canvas.getContext('2d');
-  const policySelect = document.getElementById('policy');
-  const latencySlider = document.getElementById('latency');
-  const latencyVal = document.getElementById('latVal');
-  const log = document.getElementById('log');
+    <header>
+        <h1>Prototype of MirrorNet Ethical Haptic Interface</h1>
+        <p class="subtitle">Interactive simulation of a wrist‑wearable that captures micro‑vibrations from facial muscles, encodes them into a 4‑bit affect vector, and delivers haptic pulses after a signed consent handshake. Adjust parameters, move the object, and watch mirror‑neuron activation and ethical weighting shape the response.</p>
+    </header>
 
-  const w = canvas.width, h = canvas.height;
-  const mirrorRect = {x: w*0.05, y: h*0.1, w: w*0.4, h: h*0.8};
-  const avatarRect = {x: w*0.55, y: h*0.1, w: w*0.4, h: h*0.8};
+    <div class="container">
+        <div class="panel">
+            <h2>Haptic & Ethical Parameters</h2>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Haptic Intensity</span>
+                    <span class="slider-value" id="intensity-value">0.20 g</span>
+                </div>
+                <input type="range" id="intensity" min="1" max="4" step="1" value="2">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Feedback Delay</span>
+                    <span class="slider-value" id="delay-value">150 ms</span>
+                </div>
+                <input type="range" id="delay" min="50" max="300" step="50" value="150">
+            </div>
+            <div class="slider-group">
+                <div class="slider-label">
+                    <span>Ethical Weighting</span>
+                    <span class="slider-value" id="weight-value">0.7</span>
+                </div>
+                <input type="range" id="weight" min="0" max="10" step="0.1" value="7">
+            </div>
 
-  let pointer = {x: avatarRect.x + avatarRect.w/2, y: avatarRect.y + avatarRect.h/2};
-  let lastPose = null; // {valence, arousal}
-  let queued = null; // timeout id
+            <div class="avatar-area">
+                <div class="avatar">
+                    <div class="hand hand-left" id="hand-left"></div>
+                    <div class="hand hand-right" id="hand-right"></div>
+                    <div class="object" id="object"></div>
+                </div>
+                <p style="text-align: center; margin-bottom: 1rem;">Drag the yellow object up/down. The avatar mirrors your movement after the set delay.</p>
+                
+                <div class="feedback-curve">
+                    <svg width="100%" height="100%" viewBox="0 0 300 100" preserveAspectRatio="none">
+                        <line x1="0" y1="50" x2="300" y2="50" class="axis"/>
+                        <path id="curve" class="curve-path" d="M0,50"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
 
-  // map angle to valence (2 bits) and distance to arousal (2 bits)
-  function analysePose(px, py) {
-    const cx = avatarRect.x + avatarRect.w/2;
-    const cy = avatarRect.y + avatarRect.h/2;
-    const dx = px - cx, dy = py - cy;
-    const angle = Math.atan2(dy, dx); // -π .. π
-    const dist = Math.hypot(dx, dy) / (Math.min(avatarRect.w, avatarRect.h)/2);
-    // valence bits: quadrant
-    let valenceIdx = (angle < -Math.PI/2) ? 0 : (angle < 0) ? 1 : (angle < Math.PI/2) ? 2 : 3;
-    // arousal bits: distance bucket
-    let arousalIdx = Math.min(3, Math.max(0, Math.floor(dist * 4)));
-    return {valenceIdx, arousalIdx, angle, dist};
-  }
+        <div class="panel">
+            <h2>Mirror Activation & Ethical Overlay</h2>
+            <div class="ethics-display">
+                <div class="ethics-item">
+                    <div class="ethics-value" id="mirror-activation">42</div>
+                    <div class="ethics-label">Mirror‑Neuron Activation (%)</div>
+                </div>
+                <div class="ethics-item">
+                    <div class="ethics-value" id="ethical-score">0.7</div>
+                    <div class="ethics-label">Ethical Score</div>
+                </div>
+                <div class="ethics-item">
+                    <div class="ethics-value" id="response-type">Cooperative</div>
+                    <div class="ethics-label">Response Type</div>
+                </div>
+            </div>
 
-  const freqMap = [100,150,200,250]; // Hz
-  const ampMap = [0.10,0.20,0.30,0.40]; // g (simulated)
+            <div class="graph-container">
+                <svg width="100%" height="100%" viewBox="0 0 400 200" preserveAspectRatio="none">
+                    <line x1="0" y1="180" x2="400" y2="180" class="axis"/>
+                    <line x1="20" y1="0" x2="20" y2="200" class="axis"/>
+                    <path id="graph-line" class="graph-line" d="M20,180"/>
+                    <circle id="graph-point" class="graph-point" cx="20" cy="180"/>
+                </svg>
+            </div>
 
-  function applyEthics(pose) {
-    const policy = policySelect.value;
-    if (policy === 'blockHighArousal' && pose.arousalIdx >= 3) return false;
-    if (policy === 'blockNegativeValence' && pose.valenceIdx === 0) return false;
-    return true;
-  }
+            <div class="controls">
+                <button id="run-trial">Run Short Trial (5s)</button>
+                <button id="reset" class="secondary">Reset Log</button>
+                <button id="download" class="secondary">Download Log</button>
+            </div>
 
-  function drawScene() {
-    ctx.clearRect(0,0,w,h);
-    // draw mirror surface
-    ctx.fillStyle = '#e0e0e0';
-    ctx.fillRect(mirrorRect.x, mirrorRect.y, mirrorRect.w, mirrorRect.h);
-    ctx.strokeStyle = '#777';
-    ctx.strokeRect(mirrorRect.x, mirrorRect.y, mirrorRect.w, mirrorRect.h);
-    // draw avatar area
-    ctx.fillStyle = '#f5f5f5';
-    ctx.fillRect(avatarRect.x, avatarRect.y, avatarRect.w, avatarRect.h);
-    ctx.strokeStyle = '#777';
-    ctx.strokeRect(avatarRect.x, avatarRect.y, avatarRect.w, avatarRect.h);
-    // draw user avatar
-    drawAvatar(pointer.x, pointer.y, '#0066cc');
-    // draw mirrored avatar (horizontally flipped)
-    const mx = mirrorRect.x + mirrorRect.w - (pointer.x - avatarRect.x);
-    const my = pointer.y - avatarRect.y + mirrorRect.y;
-    drawAvatar(mx, my, '#cc6600');
-    // if we have a processed pose, render haptic cue
-    if (lastPose && lastPose.allowed) {
-      const {valenceIdx, arousalIdx} = lastPose;
-      const freq = freqMap[valenceIdx];
-      const amp = ampMap[arousalIdx];
-      const radiusBase = 30;
-      const t = performance.now()/1000;
-      const pulse = Math.sin(2*Math.PI*freq*t)*0.5+0.5; // 0..1
-      const radius = radiusBase + pulse*10*amp*10; // visual scaling
-      ctx.beginPath();
-      ctx.arc(pointer.x, pointer.y, radius,0,2*Math.PI);
-      ctx.strokeStyle = `rgba(255,0,0,${0.6+0.4*pulse})`;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      // label
-      ctx.font='12px sans-serif';
-      ctx.fillStyle='#000';
-      ctx.fillText(`f:${freq}Hz a:${amp.toFixed(2)}g`, pointer.x+5, pointer.y-35);
-    } else if (lastPose && !lastPose.allowed) {
-      // blocked – show red cross
-      ctx.strokeStyle='red';
-      ctx.lineWidth=4;
-      ctx.beginPath();
-      ctx.moveTo(pointer.x-20, pointer.y-20);
-      ctx.lineTo(pointer.x+20, pointer.y+20);
-      ctx.moveTo(pointer.x+20, pointer.y-20);
-      ctx.lineTo(pointer.x-20, pointer.y+20);
-      ctx.stroke();
-    }
-  }
+            <div class="log" id="log">Log will appear here.
+Trial started. Drag object to generate data.</div>
+        </div>
+    </div>
 
-  function drawAvatar(x,y,color) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, 15,0,2*Math.PI);
-    ctx.fill();
-    // simple arms line based on angle (for visual cue)
-    const angle = Math.atan2(y - (avatarRect.y+avatarRect.h/2), x - (avatarRect.x+avatarRect.w/2));
-    const armLen = 25;
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(angle)*armLen, y + Math.sin(angle)*armLen);
-    ctx.stroke();
-  }
+    <script>
+        const intensitySlider = document.getElementById('intensity');
+        const delaySlider = document.getElementById('delay');
+        const weightSlider = document.getElementById('weight');
+        const intensityValue = document.getElementById('intensity-value');
+        const delayValue = document.getElementById('delay-value');
+        const weightValue = document.getElementById('weight-value');
+        const object = document.getElementById('object');
+        const handLeft = document.getElementById('hand-left');
+        const handRight = document.getElementById('hand-right');
+        const curve = document.getElementById('curve');
+        const mirrorActivation = document.getElementById('mirror-activation');
+        const ethicalScore = document.getElementById('ethical-score');
+        const responseType = document.getElementById('response-type');
+        const graphLine = document.getElementById('graph-line');
+        const graphPoint = document.getElementById('graph-point');
+        const runTrialBtn = document.getElementById('run-trial');
+        const resetBtn = document.getElementById('reset');
+        const downloadBtn = document.getElementById('download');
+        const log = document.getElementById('log');
 
-  function scheduleProcessing(pose) {
-    const latency = parseInt(latencySlider.value);
-    if (queued) clearTimeout(queued);
-    queued = setTimeout(() => {
-      const allowed = applyEthics(pose);
-      lastPose = {...pose, allowed};
-      drawScene();
-      log.textContent = allowed ? 'Haptic cue emitted' : 'Blocked by ethical policy';
-    }, latency);
-  }
+        const intensityMap = {1: '0.10 g', 2: '0.20 g', 3: '0.30 g', 4: '0.40 g'};
+        const delayMap = {50: '50 ms', 100: '100 ms', 150: '150 ms', 200: '200 ms', 250: '250 ms', 300: '300 ms'};
+        
+        let objectY = 0;
+        let isDragging = false;
+        let startY = 0;
+        let startObjectY = 0;
+        let activationHistory = [];
+        let ethicalHistory = [];
+        let trialActive = false;
+        let logEntries = [];
+        let trialCount = 0;
 
-  // interaction handling
-  function updatePointer(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    // constrain to avatar area
-    const minX = avatarRect.x + 15, maxX = avatarRect.x + avatarRect.w - 15;
-    const minY = avatarRect.y + 15, maxY = avatarRect.y + avatarRect.h - 15;
-    pointer.x = Math.min(maxX, Math.max(minX, x));
-    pointer.y = Math.min(maxY, Math.max(minY, y));
-    drawScene();
-    const pose = analysePose(pointer.x, pointer.y);
-    scheduleProcessing(pose);
-  }
+        function updateSliders() {
+            intensityValue.textContent = intensityMap[intensitySlider.value];
+            delayValue.textContent = delayMap[delaySlider.value];
+            weightValue.textContent = (weightSlider.value / 10).toFixed(1);
+        }
 
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); updatePointer(e.clientX, e.clientY); });
-  canvas.addEventListener('pointermove', e => { if (e.buttons) updatePointer(e.clientX, e.clientY); });
-  canvas.addEventListener('pointerup', e => { canvas.releasePointerCapture(e.pointerId); });
+        function computeActivation(y) {
+            const normalized = Math.abs(y) / 80;
+            const base = 20 + normalized * 60;
+            const weight = weightSlider.value / 10;
+            return Math.min(95, Math.max(5, base * (0.5 + weight * 0.5)));
+        }
 
-  latencySlider.addEventListener('input', () => { latencyVal.textContent = latencySlider.value; });
+        function computeEthicalScore(activation, weight) {
+            const raw = (activation / 100) * (weight / 10);
+            return Math.min(1, raw * 1.2).toFixed(2);
+        }
 
-  // initial draw
-  drawScene();
-})();
-</script>
+        function determineResponse(activation, eScore) {
+            if (eScore > 0.8) return 'Cooperative';
+            if (eScore > 0.5) return 'Neutral';
+            return 'Competitive';
+        }
+
+        function updateAvatar(y) {
+            const delay = parseInt(delaySlider.value);
+            const intensity = parseInt(intensitySlider.value);
+            const handY = y * 0.7;
+            const handRot = y * 0.5;
+            
+            handLeft.style.setProperty('--hand-y', `${handY}px`);
+            handLeft.style.setProperty('--hand-rot', `${handRot}deg`);
+            handRight.style.setProperty('--hand-y', `${handY}px`);
+            handRight.style.setProperty('--hand-rot', `${-handRot}deg`);
+            
+            const activation = computeActivation(y);
+            const eScore = computeEthicalScore(activation, weightSlider.value);
+            const response = determineResponse(activation, eScore);
+            
+            mirrorActivation.textContent = Math.round(activation);
+            ethicalScore.textContent = eScore;
+            responseType.textContent = response;
+            
+            const points = [];
+            for (let i = 0; i <= 300; i += 10) {
+                const t = i / 300;
+                const wave = Math.sin(t * Math.PI * 4) * Math.exp(-t * 2);
+                const val = 50 + (y / 2) * wave * (intensity * 0.3);
+                points.push(`${i},${val}`);
+            }
+            curve.setAttribute('d', `M${points.join(' L')}`);
+            
+            if (trialActive) {
+                activationHistory.push(activation);
+                ethicalHistory.push(parseFloat(eScore));
+                updateGraph();
+                
+                logEntries.push(`T${trialCount}: t=${Date.now()}, y=${y.toFixed(1)}, act=${activation.toFixed(1)}, ethical=${eScore}, response=${response}`);
+                if (logEntries.length > 6) logEntries.shift();
+                log.textContent = logEntries.join('\n');
+            }
+        }
+
+        function updateGraph() {
+            if (activationHistory.length < 2) return;
+            let path = 'M20,180';
+            const maxPoints = 20;
+            const start = Math.max(0, activationHistory.length - maxPoints);
+            const slice = activationHistory.slice(start);
+            
+            slice.forEach((act, i) => {
+                const x = 20 + (i / (slice.length - 1)) * 360;
+                const y = 180 - (act / 100) * 160;
+                path += ` L${x},${y}`;
+                if (i === slice.length - 1) {
+                    graphPoint.setAttribute('cx', x);
+                    graphPoint.setAttribute('cy', y);
+                }
+            });
+            graphLine.setAttribute('d', path);
+        }
+
+        function startDrag(e) {
+            isDragging = true;
+            startY = e.clientY || e.touches[0].clientY;
+            startObjectY = objectY;
+            object.style.cursor = 'grabbing';
+        }
+
+        function doDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            const y = e.clientY || e.touches[0].clientY;
+            const delta = y - startY;
+            objectY = Math.max(-80, Math.min(80, startObjectY + delta));
+            object.style.setProperty('--obj-y', `${objectY}px`);
+            updateAvatar(objectY);
+        }
+
+        function endDrag() {
+            isDragging = false;
+            object.style.cursor = 'grab';
+        }
+
+        function runTrial() {
+            trialActive = true;
+            trialCount++;
+            activationHistory = [];
+            ethicalHistory = [];
+            logEntries.push(`--- Trial ${trialCount} started ---`);
+            log.textContent = logEntries.join('\n');
+            runTrialBtn.disabled = true;
+            setTimeout(() => {
+                trialActive = false;
+                runTrialBtn.disabled = false;
+                logEntries.push(`--- Trial ${trialCount} ended ---`);
+                log.textContent = logEntries.join('\n');
+            }, 5000);
+        }
+
+        function resetLog() {
+            logEntries = ['Log reset.']; 
+            activationHistory = [];
+            ethicalHistory = [];
+            graphLine.setAttribute('d', 'M20,180');
+            graphPoint.setAttribute('cx', '20');
+            graphPoint.setAttribute('cy', '180');
+            log.textContent = 'Log reset.';
+        }
+
+        function downloadLog() {
+            const blob = new Blob([logEntries.join('\n')], {type: 'text/plain'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mirrornet_log_${Date.now()}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        intensitySlider.addEventListener('input', updateSliders);
+        delaySlider.addEventListener('input', updateSliders);
+        weightSlider.addEventListener('input', updateSliders);
+        object.addEventListener('mousedown', startDrag);
+        object.addEventListener('touchstart', startDrag);
+        document.addEventListener('mousemove', doDrag);
+        document.addEventListener('touchmove', doDrag);
+        document.addEventListener('mouseup', endDrag);
+        document.addEventListener('touchend', endDrag);
+        runTrialBtn.addEventListener('click', runTrial);
+        resetBtn.addEventListener('click', resetLog);
+        downloadBtn.addEventListener('click', downloadLog);
+        
+        updateSliders();
+        updateAvatar(0);
+    </script>
 </body>
 </html>
