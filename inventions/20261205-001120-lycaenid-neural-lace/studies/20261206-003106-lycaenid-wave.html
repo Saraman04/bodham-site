@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blue Spot Resonance</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #0d0f18;
+            color: #c6d0f0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
+            padding: 2rem;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 900px;
+            text-align: center;
+        }
+        header {
+            margin-bottom: 3rem;
+        }
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 300;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(90deg, #7ab3ef, #b48ef0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            font-size: 1rem;
+            color: #8c9bc6;
+            max-width: 600px;
+            margin: 0 auto;
+            line-height: 1.5;
+        }
+        .wristband {
+            width: 320px;
+            height: 120px;
+            background: linear-gradient(90deg, #1a1f2e, #252b3d);
+            border-radius: 60px;
+            margin: 3rem auto;
+            position: relative;
+            box-shadow: 
+                0 10px 30px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 0 30px;
+        }
+        .spot {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #2a3350;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .spot::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #3d4b75;
+        }
+        .controls {
+            display: flex;
+            gap: 2rem;
+            margin: 2rem 0 3rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        label {
+            font-size: 0.9rem;
+            color: #8c9bc6;
+        }
+        input[type="range"] {
+            width: 200px;
+            height: 6px;
+            -webkit-appearance: none;
+            background: #252b3d;
+            border-radius: 3px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #7ab3ef;
+            cursor: pointer;
+            border: 2px solid #0d0f18;
+            box-shadow: 0 0 10px rgba(122, 179, 239, 0.5);
+        }
+        .wave-display {
+            width: 100%;
+            height: 150px;
+            margin: 2rem 0;
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            background: rgba(26, 31, 46, 0.5);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .status {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            margin-top: 2rem;
+            font-size: 0.9rem;
+        }
+        .status-item {
+            background: rgba(37, 43, 61, 0.7);
+            padding: 0.8rem 1.5rem;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+        }
+        .status-value {
+            font-size: 1.2rem;
+            color: #b48ef0;
+            font-weight: 500;
+        }
+        .instructions {
+            margin-top: 3rem;
+            padding: 1.5rem;
+            background: rgba(26, 31, 46, 0.5);
+            border-radius: 12px;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            max-width: 600px;
+        }
+        .instructions h3 {
+            color: #7ab3ef;
+            margin-bottom: 0.8rem;
+        }
+        footer {
+            margin-top: 3rem;
+            color: #5b678c;
+            font-size: 0.8rem;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Blue Spot Resonance</h1>
+            <p class="subtitle">A simulation of synchronized emotional waves via the Lycaenid Neural Lace prototype</p>
+        </header>
+
+        <div class="wristband" id="wristband">
+            <!-- Spots will be generated by JavaScript -->
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="coherence">EEG Coherence</label>
+                <input type="range" id="coherence" min="0" max="100" value="30">
+            </div>
+            <div class="control-group">
+                <label for="intensity">Wave Intensity</label>
+                <input type="range" id="intensity" min="0" max="100" value="50">
+            </div>
+            <div class="control-group">
+                <label for="frequency">Pulse Frequency</label>
+                <input type="range" id="frequency" min="1" max="10" value="3">
+            </div>
+        </div>
+
+        <div class="wave-display">
+            <canvas id="waveCanvas"></canvas>
+        </div>
+
+        <div class="status">
+            <div class="status-item">
+                <span>Connected Devices</span>
+                <span class="status-value" id="devices">3</span>
+            </div>
+            <div class="status-item">
+                <span>Signal Latency</span>
+                <span class="status-value" id="latency">42ms</span>
+            </div>
+            <div class="status-item">
+                <span>Wave Match</span>
+                <span class="status-value" id="match">78%</span>
+            </div>
+        </div>
+
+        <div class="instructions">
+            <h3>How it works</h3>
+            <p>Each blue spot represents a micro‑vibrator/LED pair on the wristband, patterned after Anthene lucretilis wing markings. Anonymized EEG bursts from multiple wearers are edge‑processed into synchronized light pulses. Adjacent spots activate in sequence, creating a traveling wave of haptic‑visual feedback that corresponds to shared emotional states.</p>
+            <p>Adjust the sliders to simulate different synchronization conditions. Higher coherence creates smoother wave propagation; intensity affects spot brightness and vibration strength; frequency controls how quickly the wave travels around the band.</p>
+        </div>
+
+        <footer>
+            Lycaenid Neural Lace – Prototype Simulation v0.1
+        </footer>
+    </div>
+
+    <script>
+        const wristband = document.getElementById('wristband');
+        const coherenceSlider = document.getElementById('coherence');
+        const intensitySlider = document.getElementById('intensity');
+        const frequencySlider = document.getElementById('frequency');
+        const waveCanvas = document.getElementById('waveCanvas');
+        const ctx = waveCanvas.getContext('2d');
+        
+        const devicesEl = document.getElementById('devices');
+        const latencyEl = document.getElementById('latency');
+        const matchEl = document.getElementById('match');
+        
+        // Create spots
+        const spotCount = 8;
+        const spots = [];
+        for (let i = 0; i < spotCount; i++) {
+            const spot = document.createElement('div');
+            spot.className = 'spot';
+            spot.dataset.index = i;
+            wristband.appendChild(spot);
+            spots.push(spot);
+        }
+        
+        // Set canvas size
+        function resizeCanvas() {
+            waveCanvas.width = waveCanvas.offsetWidth;
+            waveCanvas.height = waveCanvas.offsetHeight;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        let time = 0;
+        let wavePhase = 0;
+        
+        function updateSpots() {
+            const coherence = coherenceSlider.value / 100;
+            const intensity = intensitySlider.value / 100;
+            const frequency = frequencySlider.value;
+            
+            // Update status display
+            devicesEl.textContent = Math.floor(2 + intensity * 3);
+            latencyEl.textContent = Math.floor(60 - coherence * 30) + 'ms';
+            matchEl.textContent = Math.floor(60 + coherence * 40) + '%';
+            
+            // Calculate wave position
+            wavePhase = (wavePhase + frequency * 0.01) % (Math.PI * 2);
+            
+            spots.forEach((spot, i) => {
+                const angle = (i / spots.length) * Math.PI * 2;
+                const waveValue = 0.5 + 0.5 * Math.sin(wavePhase - angle * 2);
+                
+                // Add coherence-based smoothing
+                const jitter = (1 - coherence) * (Math.random() - 0.5) * 0.3;
+                const spotIntensity = Math.max(0, Math.min(1, waveValue + jitter)) * intensity;
+                
+                // Visual feedback
+                const brightness = 30 + spotIntensity * 70;
+                const size = 24 + spotIntensity * 16;
+                const innerGlow = 6 + spotIntensity * 6;
+                
+                spot.style.width = size + 'px';
+                spot.style.height = size + 'px';
+                spot.style.background = `radial-gradient(circle at 30% 30%, 
+                    hsl(220, 50%, ${brightness}%), 
+                    hsl(220, 60%, ${brightness * 0.7}%))`;
+                
+                spot.style.boxShadow = `0 0 ${8 + spotIntensity * 20}px 
+                    hsla(220, 80%, 70%, ${spotIntensity * 0.7})`;
+                
+                // Inner spot
+                spot.style.setProperty('--inner-size', innerGlow + 'px');
+                spot.querySelector('::after')?.style.setProperty('width', innerGlow + 'px');
+                spot.querySelector('::after')?.style.setProperty('height', innerGlow + 'px');
+            });
+        }
+        
+        function drawWave() {
+            const width = waveCanvas.width;
+            const height = waveCanvas.height;
+            const coherence = coherenceSlider.value / 100;
+            const intensity = intensitySlider.value / 100;
+            const frequency = frequencySlider.value;
+            
+            // Clear with fade effect
+            ctx.fillStyle = 'rgba(13, 15, 24, 0.1)';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Draw multiple wave layers
+            const layers = 3;
+            for (let l = 0; l < layers; l++) {
+                const layerPhase = time * 0.002 + l * 0.5;
+                const layerAmp = intensity * (1 - l * 0.3);
+                
+                ctx.beginPath();
+                for (let x = 0; x <= width; x += 2) {
+                    const t = (x / width) * Math.PI * 4 + layerPhase;
+                    
+                    // Base sine with harmonics
+                    let y = Math.sin(t) * 0.7 
+                           + Math.sin(t * 2.3) * 0.2 
+                           + Math.sin(t * 0.7) * 0.1;
+                    
+                    // Add coherence-based noise
+                    const noise = (1 - coherence) * (Math.random() - 0.5) * 0.5;
+                    y = (y + noise) * layerAmp;
+                    
+                    const yPos = height / 2 + y * height * 0.3;
+                    
+                    if (x === 0) {
+                        ctx.moveTo(x, yPos);
+                    } else {
+                        ctx.lineTo(x, yPos);
+                    }
+                }
+                
+                // Gradient stroke
+                const gradient = ctx.createLinearGradient(0, 0, width, 0);
+                const alpha = 0.3 + layerAmp * 0.3;
+                gradient.addColorStop(0, `hsla(220, 80%, 70%, ${alpha})`);
+                gradient.addColorStop(0.5, `hsla(280, 70%, 75%, ${alpha})`);
+                gradient.addColorStop(1, `hsla(220, 80%, 70%, ${alpha})`);
+                
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            
+            // Draw connection points
+            const pointCount = 6;
+            for (let i = 0; i < pointCount; i++) {
+                const x = (i / (pointCount - 1)) * width;
+                const t = (x / width) * Math.PI * 4 + time * 0.002;
+                const y = Math.sin(t) * intensity;
+                const yPos = height / 2 + y * height * 0.3;
+                
+                ctx.beginPath();
+                ctx.arc(x, yPos, 4 + intensity * 4, 0, Math.PI * 2);
+                
+                const gradient = ctx.createRadialGradient(x, yPos, 0, x, yPos, 8);
+                gradient.addColorStop(0, `hsla(220, 100%, 80%, ${0.8 + intensity * 0.2})`);
+                gradient.addColorStop(1, `hsla(220, 100%, 80%, 0)`);
+                
+                ctx.fillStyle = gradient;
+                ctx.fill();
+            }
+        }
+        
+        function animate() {
+            time++;
+            updateSpots();
+            drawWave();
+            requestAnimationFrame(animate);
+        }
+        
+        // Initialize
+        coherenceSlider.addEventListener('input', updateSpots);
+        intensitySlider.addEventListener('input', updateSpots);
+        frequencySlider.addEventListener('input', updateSpots);
+        
+        animate();
+    </script>
+</body>
+</html>
