@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sugar Knot</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Georgia', serif;
+            overflow: hidden;
+        }
+        #container {
+            width: 80vw;
+            height: 80vh;
+            position: relative;
+        }
+        #visual {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        #playButton {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+        #playButton:hover {
+            background: #ff5252;
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+        #playButton:active {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+        .wiki-text {
+            position: absolute;
+            font-size: 12px;
+            color: #888;
+            opacity: 0.3;
+            white-space: pre;
+            line-height: 1.4;
+            z-index: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <svg id="visual" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet">
+            <defs>
+                <filter id="blur" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="2" />
+                </filter>
+                <linearGradient id="cordGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#e0e0e0" />
+                    <stop offset="50%" stop-color="#ffffff" />
+                    <stop offset="100%" stop-color="#e0e0e0" />
+                </linearGradient>
+            </defs>
+            <path id="cord" d="M 400 50 Q 500 150 450 250 Q 350 350 400 450 Q 450 550 400 550" stroke="url(#cordGradient)" stroke-width="8" fill="none" stroke-linecap="round" />
+        </svg>
+        <button id="playButton">Play</button>
+        <div id="wikiLayer"></div>
+    </div>
+
+    <script>
+        // Wiki text fragments with rhythmic misspellings
+        const wikiFragments = [
+            "Sugar Ray was an American rock band formed in 1994.",
+            "The band gained fame with their hit single 'Fly' in 1997.",
+            "Their music often blended rock with elements of funk and hip-hop.",
+            "Lemonade and Brownies was their debut studio album.",
+            "Suger Ray's sound evolved over time to include more electronic influences.",
+            "The album '14:59' was a commercial success.",
+            "Mark McGrath, the lead vocalist, became known for his blonde hair and charismatic stage presence.",
+            "The band released their final album in 2009.",
+            "Sugar Ray's music was featured in several films and TV shows."
+        ];
+        
+        // Populate wiki text layer
+        const wikiLayer = document.getElementById('wikiLayer');
+        wikiFragments.forEach((text, i) => {
+            const div = document.createElement('div');
+            div.className = 'wiki-text';
+            div.textContent = text;
+            div.style.left = `${Math.random() * 70 + 10}%`;
+            div.style.top = `${Math.random() * 80 + 10}%`;
+            div.style.transform = `rotate(${Math.random() * 10 - 5}deg)`;
+            wikiLayer.appendChild(div);
+        });
+        
+        // Audio context setup
+        let audioContext;
+        let masterGain;
+        let oscillators = [];
+        let bassOscillator;
+        let bassGain;
+        let isPlaying = false;
+        
+        // Sugar Ray album beat (approximate)
+        const beatPattern = [0.3, 0.4, 0.3, 0.4, 0.6, 0.2];
+        let beatIndex = 0;
+        
+        // DMN suppression intervals (near-silence)
+        const dmnIntervals = [8, 12, 16, 20];
+        let nextDmnTime = dmnIntervals[0];
+        
+        // Cord visualization
+        const cord = document.getElementById('cord');
+        let cordPath = cord.getAttribute('d');
+        let knotTightness = 0;
+        
+        // Update cord path based on knot tightness
+        function updateCord() {
+            const tightness = Math.min(knotTightness, 20);
+            const newPath = cordPath.replace(/Q \d+ \d+/g, (match) => {
+                const coords = match.match(/\d+/g);
+                const x = parseInt(coords[0]) + (Math.random() * tightness - tightness/2);
+                const y = parseInt(coords[1]) + (Math.random() * tightness - tightness/2);
+                return `Q ${x} ${y}`;
+            });
+            cord.setAttribute('d', newPath);
+        }
+        
+        // Create dissonant chord
+        function createDissonantChord() {
+            // Microtonal detuning for dissonance
+            const baseFreq = 220 + Math.random() * 40;
+            oscillators.forEach(osc => osc.stop());
+            oscillators = [];
+            
+            for (let i = 0; i < 8; i++) {
+                const osc = audioContext.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.value = baseFreq * (1 + i * 0.05 + Math.random() * 0.02 - 0.01);
+                const gain = audioContext.createGain();
+                gain.gain.value = 0.05 + Math.random() * 0.05;
+                osc.connect(gain).connect(masterGain);
+                osc.start();
+                oscillators.push(osc);
+            }
+            
+            // Add reversal echoes
+            setTimeout(() => {
+                oscillators.forEach(osc => {
+                    const echoOsc = audioContext.createOscillator();
+                    echoOsc.type = 'sawtooth';
+                    echoOsc.frequency.value = osc.frequency.value * 0.99;
+                    const echoGain = audioContext.createGain();
+                    echoGain.gain.value = 0.03;
+                    echoOsc.connect(echoGain).connect(masterGain);
+                    echoOsc.start();
+                    oscillators.push(echoOsc);
+                });
+            }, 200);
+        }
+        
+        // Create pure third resolution
+        function createResolution() {
+            oscillators.forEach(osc => osc.stop());
+            oscillators = [];
+            
+            const baseFreq = 220;
+            const third = baseFreq * 1.25; // Just intonation major third
+            
+            const osc1 = audioContext.createOscillator();
+            osc1.type = 'sine';
+            osc1.frequency.value = baseFreq;
+            const gain1 = audioContext.createGain();
+            gain1.gain.value = 0.2;
+            osc1.connect(gain1).connect(masterGain);
+            
+            const osc2 = audioContext.createOscillator();
+            osc2.type = 'sine';
+            osc2.frequency.value = third;
+            const gain2 = audioContext.createGain();
+            gain2.gain.value = 0.2;
+            osc2.connect(gain2).connect(masterGain);
+            
+            osc1.start();
+            osc2.start();
+            
+            oscillators.push(osc1, osc2);
+            
+            // Lift out effect
+            let time = audioContext.currentTime;
+            for (let i = 0; i < 5; i++) {
+                setTimeout(() => {
+                    gain1.gain.exponentialRampToValueAtTime(0.3, time + 0.5);
+                    gain2.gain.exponentialRampToValueAtTime(0.3, time + 0.5);
+                    time += 0.5;
+                    cord.setAttribute('stroke-width', 12 - i * 2);
+                }, i * 500);
+            }
+        }
+        
+        // Play bass rhythm
+        function playBass() {
+            const now = audioContext.currentTime;
+            const duration = beatPattern[beatIndex] * 0.8;
+            
+            bassOscillator = audioContext.createOscillator();
+            bassOscillator.type = 'triangle';
+            bassOscillator.frequency.value = 110 + Math.random() * 5;
+            
+            bassGain = audioContext.createGain();
+            bassGain.gain.setValueAtTime(0.1, now);
+            bassGain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+            
+            bassOscillator.connect(bassGain).connect(masterGain);
+            bassOscillator.start(now);
+            bassOscillator.stop(now + duration);
+            
+            beatIndex = (beatIndex + 1) % beatPattern.length;
+            setTimeout(playBass, beatPattern[beatIndex] * 1000);
+        }
+        
+        // DMN suppression (near-silence)
+        function triggerDmnSuppression() {
+            masterGain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+            cord.setAttribute('stroke-width', '2');
+            
+            setTimeout(() => {
+                masterGain.gain.exponentialRampToValueAtTime(0.8, audioContext.currentTime + 0.5);
+                cord.setAttribute('stroke-width', '8');
+                createResolution();
+                
+                // Schedule next DMN interval
+                nextDmnTime = dmnIntervals[Math.floor(Math.random() * dmnIntervals.length)];
+                setTimeout(triggerDmnSuppression, nextDmnTime * 1000);
+            }, 3000);
+        }
+        
+        // Main play function
+        function play() {
+            if (isPlaying) return;
+            isPlaying = true;
+            
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioContext.createGain();
+            masterGain.gain.value = 0.8;
+            masterGain.connect(audioContext.destination);
+            
+            // Initial dissonant chord
+            createDissonantChord();
+            
+            // Start bass rhythm
+            playBass();
+            
+            // Start DMN suppression cycles
+            setTimeout(triggerDmnSuppression, nextDmnTime * 1000);
+            
+            // Visual animation
+            let lastTime = 0;
+            function animate(currentTime) {
+                if (!lastTime) lastTime = currentTime;
+                const deltaTime = currentTime - lastTime;
+                lastTime = currentTime;
+                
+                // Update knot tightness based on audio activity
+                const gainValue = masterGain.gain.value;
+                if (gainValue > 0.5) {
+                    knotTightness += deltaTime * 0.02;
+                } else {
+                    knotTightness = Math.max(0, knotTightness - deltaTime * 0.01);
+                }
+                
+                updateCord();
+                requestAnimationFrame(animate);
+            }
+            requestAnimationFrame(animate);
+            
+            // Hide play button
+            document.getElementById('playButton').style.display = 'none';
+        }
+        
+        // Event listener
+        document.getElementById('playButton').addEventListener('click', play);
+    </script>
+</body>
+</html>

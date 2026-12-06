@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sugar Knot</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a0a12;
+            color: #e8e8f0;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #playButton {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 20px 40px;
+            font-size: 1.5rem;
+            background: rgba(255, 100, 100, 0.2);
+            border: 2px solid #ff6464;
+            color: #ffb4b4;
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 10;
+            transition: all 0.3s;
+            backdrop-filter: blur(4px);
+        }
+        
+        #playButton:hover {
+            background: rgba(255, 100, 100, 0.4);
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #subtitle {
+            position: absolute;
+            bottom: 40px;
+            width: 80%;
+            text-align: center;
+            font-size: 0.9rem;
+            color: rgba(255, 200, 200, 0.7);
+            opacity: 0;
+            transition: opacity 1s;
+            line-height: 1.4;
+            z-index: 5;
+        }
+        
+        #title {
+            position: absolute;
+            top: 30px;
+            text-align: center;
+            width: 100%;
+            font-size: 2rem;
+            color: #ffb4b4;
+            opacity: 0.8;
+            letter-spacing: 4px;
+        }
+        
+        #instruction {
+            position: absolute;
+            top: 80px;
+            text-align: center;
+            width: 100%;
+            font-size: 0.9rem;
+            color: rgba(255, 200, 200, 0.5);
+            opacity: 0.8;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        #progress {
+            position: absolute;
+            bottom: 20px;
+            width: 80%;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.1);
+            left: 10%;
+        }
+        
+        #progressBar {
+            height: 100%;
+            width: 0%;
+            background: #ff6464;
+            transition: width 0.1s;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h1 id="title">SUGAR KNOT</h1>
+        <p id="instruction">DMN quiet, tension, resolution</p>
+        <button id="playButton">BEGIN KNOT</button>
+        <canvas id="canvas"></canvas>
+        <div id="subtitle"></div>
+        <div id="progress"><div id="progressBar"></div></div>
+    </div>
+
+    <script>
+        const playButton = document.getElementById('playButton');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const subtitle = document.getElementById('subtitle');
+        const progressBar = document.getElementById('progressBar');
+        
+        let audioContext;
+        let isPlaying = false;
+        let startTime;
+        let animationId;
+        
+        // Wiki article text (Sugar Ray album)
+        const wikiText = "Sugar Ray is the debut studio album by American rock band Sugar Ray released on July 11 1995 by Atlantic Records The album produced three singles Fly Every Morning and RPM The album received mixed reviews from critics but was a commercial success peaking at number six on the Billboard 200 and being certified platinum by the Recording Industry Association of America";
+        const words = wikiText.split(' ');
+        let currentWordIndex = 0;
+        
+        // Knot parameters
+        const knots = [];
+        const knotCount = 40;
+        const knotRadius = 300;
+        
+        // Colors
+        const dissonantColor = {r: 255, g: 100, b: 100};
+        const quietColor = {r: 150, g: 150, b: 200};
+        const resolutionColor = {r: 100, g: 255, b: 200};
+        
+        // Timeline (seconds)
+        const timeline = [
+            {phase: 'dissonance', duration: 12, color: dissonantColor, intensity: 1.0},
+            {phase: 'quiet', duration: 4, color: quietColor, intensity: 0.3},
+            {phase: 'dissonance', duration: 8, color: dissonantColor, intensity: 0.8},
+            {phase: 'quiet', duration: 3, color: quietColor, intensity: 0.2},
+            {phase: 'dissonance', duration: 6, color: dissonantColor, intensity: 0.9},
+            {phase: 'quiet', duration: 5, color: quietColor, intensity: 0.1},
+            {phase: 'resolution', duration: 10, color: resolutionColor, intensity: 0.6},
+        ];
+        
+        let totalDuration = timeline.reduce((sum, phase) => sum + phase.duration, 0);
+        
+        // Initialize knots
+        for (let i = 0; i < knotCount; i++) {
+            knots.push({
+                angle: (i / knotCount) * Math.PI * 2,
+                radius: knotRadius,
+                tightness: 0.5 + Math.random() * 0.5,
+                pulse: 0,
+                pulseSpeed: 0.02 + Math.random() * 0.03,
+                offsetX: (Math.random() - 0.5) * 20,
+                offsetY: (Math.random() - 0.5) * 20
+            });
+        }
+        
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        function getCurrentPhase(elapsed) {
+            let time = 0;
+            for (const phase of timeline) {
+                if (elapsed >= time && elapsed < time + phase.duration) {
+                    return {
+                        phase: phase,
+                        progressInPhase: (elapsed - time) / phase.duration,
+                        timeInPhase: elapsed - time
+                    };
+                }
+                time += phase.duration;
+            }
+            return null;
+        }
+        
+        function createDissonantOscillator(freq, time, duration) {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            // Microtonal detuning
+            const detune = (Math.random() - 0.5) * 50;
+            osc.frequency.setValueAtTime(freq, time);
+            osc.detune.setValueAtTime(detune, time);
+            
+            // Reverse echo effect
+            const delay = audioContext.createDelay(0.5);
+            delay.delayTime.setValueAtTime(0.1 + Math.random() * 0.2, time);
+            
+            const feedback = audioContext.createGain();
+            feedback.gain.setValueAtTime(0.5, time);
+            
+            osc.connect(gain);
+            gain.connect(delay);
+            delay.connect(feedback);
+            feedback.connect(delay);
+            feedback.connect(audioContext.destination);
+            gain.connect(audioContext.destination);
+            
+            // Envelope
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(0.1, time + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+            
+            osc.start(time);
+            osc.stop(time + duration + 0.5);
+        }
+        
+        function createBassNote(time, freq) {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, time);
+            
+            const filter = audioContext.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(200, time);
+            
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioContext.destination);
+            
+            gain.gain.setValueAtTime(0, time);
+            gain.gain.linearRampToValueAtTime(0.3, time + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + 0.3);
+            
+            osc.start(time);
+            osc.stop(time + 0.3);
+        }
+        
+        function createResolutionChord(time) {
+            const frequencies = [330, 412.5, 495]; // Major third stack
+            
+            frequencies.forEach((freq, i) => {
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                
+                const startDelay = i * 0.1;
+                gain.gain.setValueAtTime(0, time + startDelay);
+                gain.gain.linearRampToValueAtTime(0.15, time + startDelay + 0.5);
+                gain.gain.exponentialRampToValueAtTime(0.001, time + 8);
+                
+                osc.start(time + startDelay);
+                osc.stop(time + 8);
+            });
+        }
+        
+        function scheduleAudio() {
+            startTime = audioContext.currentTime;
+            
+            // Bass rhythm (from "Sugar Ray (album)" beat count - 11 letters)
+            let bassTime = startTime;
+            const bassInterval = 0.5;
+            const bassNotes = 24;
+            
+            for (let i = 0; i < bassNotes; i++) {
+                const freq = 55 * Math.pow(2, Math.floor(i / 8));
+                createBassNote(bassTime, freq);
+                bassTime += bassInterval;
+            }
+            
+            // Dissonant layers
+            let dissonanceTime = startTime;
+            for (const phase of timeline) {
+                if (phase.phase === 'dissonance') {
+                    const layerCount = Math.floor(phase.duration * 3);
+                    for (let i = 0; i < layerCount; i++) {
+                        const timeInPhase = (i / layerCount) * phase.duration;
+                        const baseFreq = 220 + Math.random() * 440;
+                        createDissonantOscillator(baseFreq, dissonanceTime + timeInPhase, 1.5);
+                    }
+                }
+                dissonanceTime += phase.duration;
+            }
+            
+            // Resolution chord
+            let resolutionStart = startTime;
+            for (const phase of timeline) {
+                if (phase.phase === 'resolution') {
+                    createResolutionChord(resolutionStart + 1);
+                    break;
+                }
+                resolutionStart += phase.duration;
+            }
+        }
+        
+        function drawKnot(phaseInfo) {
+            const width = canvas.width;
+            const height = canvas.height;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            const phase = phaseInfo.phase;
+            const progress = phaseInfo.progressInPhase;
+            
+            // Update knots
+            knots.forEach(knot => {
+                knot.pulse += knot.pulseSpeed;
+                
+                if (phase.phase === 'dissonance') {
+                    knot.tightness = 0.8 + Math.sin(knot.pulse) * 0.3;
+                } else if (phase.phase === 'quiet') {
+                    knot.tightness = 0.3 + Math.sin(knot.pulse * 0.3) * 0.1;
+                } else {
+                    knot.tightness = 0.5 + (1 - progress) * 0.5;
+                }
+            });
+            
+            // Draw knot
+            ctx.beginPath();
+            ctx.lineWidth = phase.phase === 'resolution' ? 3 : 2;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            const alpha = phase.intensity;
+            const color = phase.color;
+            ctx.strokeStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha})`;
+            
+            // Draw coiled knot or unwinding line
+            if (phase.phase === 'resolution') {
+                // Unwind to simple line
+                const unwindProgress = progress * 1.2;
+                const points = [];
+                
+                for (let i = 0; i < knotCount; i++) {
+                    const knot = knots[i];
+                    const angle = knot.angle;
+                    const radius = knotRadius * (1 - unwindProgress);
+                    
+                    const x = centerX + Math.cos(angle) * radius + knot.offsetX * (1 - unwindProgress);
+                    const y = centerY + Math.sin(angle) * radius + knot.offsetY * (1 - unwindProgress);
+                    
+                    points.push({x, y});
+                }
+                
+                // Draw smooth curve through points
+                if (points.length > 2) {
+                    ctx.moveTo(points[0].x, points[0].y);
+                    for (let i = 1; i < points.length; i++) {
+                        const prev = points[i-1];
+                        const curr = points[i];
+                        const cpX = (prev.x + curr.x) / 2;
+                        const cpY = (prev.y + curr.y) / 2;
+                        ctx.quadraticCurveTo(prev.x, prev.y, cpX, cpY);
+                    }
+                    ctx.lineTo(points[points.length-1].x, points[points.length-1].y);
+                }
+            } else {
+                // Draw tight knot
+                for (let i = 0; i < knotCount; i++) {
+                    const knot = knots[i];
+                    const nextKnot = knots[(i + 1) % knotCount];
+                    
+                    const angle1 = knot.angle;
+                    const angle2 = nextKnot.angle;
+                    
+                    const radius1 = knotRadius * knot.tightness;
+                    const radius2 = knotRadius * nextKnot.tightness;
+                    
+                    const x1 = centerX + Math.cos(angle1) * radius1 + knot.offsetX;
+                    const y1 = centerY + Math.sin(angle1) * radius1 + knot.offsetY;
+                    
+                    const x2 = centerX + Math.cos(angle2) * radius2 + nextKnot.offsetX;
+                    const y2 = centerY + Math.sin(angle2) * radius2 + nextKnot.offsetY;
+                    
+                    if (i === 0) {
+                        ctx.moveTo(x1, y1);
+                    }
+                    
+                    const cpX = (x1 + x2) / 2 + Math.sin(angle1) * 30;
+                    const cpY = (y1 + y2) / 2 + Math.cos(angle1) * 30;
+                    
+                    ctx.quadraticCurveTo(cpX, cpY, x2, y2);
+                }
+            }
+            
+            ctx.stroke();
+            
+            // Add glow in resolution phase
+            if (phase.phase === 'resolution' && progress > 0.3) {
+                ctx.shadowColor = `rgb(${color.r}, ${color.g}, ${color.b})`;
+                ctx.shadowBlur = 20;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+            
+            // Update subtitle with rhythmically misspelled words
+            if (phaseInfo.timeInPhase % 2 < 0.1 && currentWordIndex < words.length) {
+                let word = words[currentWordIndex];
+                // Misspell occasionally
+                if (Math.random() > 0.7 && word.length > 3) {
+                    const chars = word.split('');
+                    const swapIdx = Math.floor(Math.random() * (chars.length - 1));
+                    [chars[swapIdx], chars[swapIdx + 1]] = [chars[swapIdx + 1], chars[swapIdx]];
+                    word = chars.join('');
+                }
+                subtitle.textContent += word + ' ';
+                subtitle.style.opacity = 1;
+                currentWordIndex++;
+                
+                // Fade out old text
+                setTimeout(() => {
+                    subtitle.style.opacity = 0.3;
+                }, 1500);
+            }
+        }
+        
+        function animate() {
+            if (!isPlaying) return;
+            
+            const elapsed = audioContext.currentTime - startTime;
+            
+            if (elapsed >= totalDuration) {
+                isPlaying = false;
+                playButton.classList.remove('hidden');
+                playButton.textContent = 'KNOT COMPLETE';
+                return;
+            }
+            
+            const phaseInfo = getCurrentPhase(elapsed);
+            if (phaseInfo) {
+                drawKnot(phaseInfo);
+                
+                // Update progress bar
+                const progressPercent = (elapsed / totalDuration) * 100;
+                progressBar.style.width = `${progressPercent}%`;
+            }
+            
+            animationId = requestAnimationFrame(animate);
+        }
+        
+        function startExperience() {
+            if (isPlaying) return;
+            
+            // Initialize audio
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            playButton.classList.add('hidden');
+            subtitle.textContent = '';
+            subtitle.style.opacity = 1;
+            progressBar.style.width = '0%';
+            currentWordIndex = 0;
+            
+            resizeCanvas();
+            scheduleAudio();
+            
+            isPlaying = true;
+            animate();
+        }
+        
+        // Event listeners
+        playButton.addEventListener('click', startExperience);
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Initial setup
+        resizeCanvas();
+        ctx.fillStyle = '#0a0a12';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw initial static knot
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        
+        for (let i = 0; i < knotCount; i++) {
+            const knot = knots[i];
+            const nextKnot = knots[(i + 1) % knotCount];
+            
+            const x1 = centerX + Math.cos(knot.angle) * knotRadius * 0.7 + knot.offsetX;
+            const y1 = centerY + Math.sin(knot.angle) * knotRadius * 0.7 + knot.offsetY;
+            
+            const x2 = centerX + Math.cos(nextKnot.angle) * knotRadius * 0.7 + nextKnot.offsetX;
+            const y2 = centerY + Math.sin(nextKnot.angle) * knotRadius * 0.7 + nextKnot.offsetY;
+            
+            if (i === 0) ctx.moveTo(x1, y1);
+            
+            const cpX = (x1 + x2) / 2 + Math.sin(knot.angle) * 20;
+            const cpY = (y1 + y2) / 2 + Math.cos(knot.angle) * 20;
+            
+            ctx.quadraticCurveTo(cpX, cpY, x2, y2);
+        }
+        
+        ctx.stroke();
+    </script>
+</body>
+</html>
