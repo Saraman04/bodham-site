@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lycaenid Neural Lace: Shared Emotion Wave</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 100%);
+            color: #e0e0ff;
+            line-height: 1.6;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        
+        h1 {
+            font-size: 2.8rem;
+            font-weight: 300;
+            margin-bottom: 1rem;
+            background: linear-gradient(90deg, #ffd700, #ffed4e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.8;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .simulation-area {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 2rem;
+            margin-bottom: 3rem;
+        }
+        
+        @media (max-width: 768px) {
+            .simulation-area {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .wristband-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2rem;
+            perspective: 1000px;
+        }
+        
+        .wristband {
+            background: rgba(30, 30, 50, 0.7);
+            border-radius: 20px;
+            padding: 1.5rem;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.3s ease;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        .wristband:hover {
+            transform: translateY(-5px) rotateX(5deg);
+        }
+        
+        .wristband-name {
+            text-align: center;
+            font-size: 1.1rem;
+            margin-bottom: 1.5rem;
+            color: #ffed4e;
+            font-weight: 500;
+        }
+        
+        .led-strip {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin: 1.5rem 0;
+        }
+        
+        .led {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+        }
+        
+        .emotion-wave {
+            height: 100px;
+            background: rgba(10, 10, 20, 0.8);
+            border-radius: 10px;
+            margin-top: 2rem;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid rgba(255, 215, 0, 0.1);
+        }
+        
+        .wave-line {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #ffd700, transparent);
+            opacity: 0.7;
+            animation: waveMove 4s linear infinite;
+        }
+        
+        @keyframes waveMove {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        
+        .controls {
+            background: rgba(20, 20, 40, 0.8);
+            border-radius: 15px;
+            padding: 1.5rem;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+        }
+        
+        .control-group {
+            margin-bottom: 2rem;
+        }
+        
+        h3 {
+            color: #ffed4e;
+            margin-bottom: 1rem;
+            font-size: 1.2rem;
+            font-weight: 500;
+        }
+        
+        .slider-container {
+            margin: 1rem 0;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            opacity: 0.9;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            background: rgba(255, 215, 0, 0.2);
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #ffd700;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        button {
+            flex: 1;
+            padding: 0.8rem;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            color: #ffed4e;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        
+        button:hover {
+            background: linear-gradient(135deg, #16213e, #0f3460);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 215, 0, 0.2);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .info-panel {
+            background: rgba(20, 20, 40, 0.8);
+            border-radius: 15px;
+            padding: 2rem;
+            margin-top: 3rem;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 2rem;
+            margin-top: 1.5rem;
+        }
+        
+        .info-card {
+            background: rgba(30, 30, 50, 0.5);
+            padding: 1.5rem;
+            border-radius: 10px;
+            border-left: 4px solid #ffd700;
+        }
+        
+        .info-card h4 {
+            color: #ffed4e;
+            margin-bottom: 0.8rem;
+            font-size: 1.1rem;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+        
+        .active { background-color: #00ff88; }
+        .processing { background-color: #ffd700; }
+        .idle { background-color: #666; }
+        
+        footer {
+            text-align: center;
+            margin-top: 3rem;
+            padding-top: 2rem;
+            border-top: 1px solid rgba(255, 215, 0, 0.2);
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Lycaenid Neural Lace</h1>
+            <p class="subtitle">An experimental simulation of shared emotional perception through synchronized light pulses, inspired by Anthene lucretilis wing patterns and anonymized EEG bursts</p>
+        </header>
+        
+        <div class="simulation-area">
+            <div class="wristband-grid">
+                <div class="wristband">
+                    <div class="wristband-name">Wristband Alpha</div>
+                    <div class="led-strip" id="leds-alpha">
+                        <!-- LEDs will be generated by JavaScript -->
+                    </div>
+                    <div class="emotion-wave">
+                        <div class="wave-line" style="top: 25%; animation-delay: 0s;"></div>
+                        <div class="wave-line" style="top: 50%; animation-delay: 0.5s;"></div>
+                        <div class="wave-line" style="top: 75%; animation-delay: 1s;"></div>
+                    </div>
+                </div>
+                
+                <div class="wristband">
+                    <div class="wristband-name">Wristband Beta</div>
+                    <div class="led-strip" id="leds-beta">
+                        <!-- LEDs will be generated by JavaScript -->
+                    </div>
+                    <div class="emotion-wave">
+                        <div class="wave-line" style="top: 25%; animation-delay: 0.2s;"></div>
+                        <div class="wave-line" style="top: 50%; animation-delay: 0.7s;"></div>
+                        <div class="wave-line" style="top: 75%; animation-delay: 1.2s;"></div>
+                    </div>
+                </div>
+                
+                <div class="wristband">
+                    <div class="wristband-name">Wristband Gamma</div>
+                    <div class="led-strip" id="leds-gamma">
+                        <!-- LEDs will be generated by JavaScript -->
+                    </div>
+                    <div class="emotion-wave">
+                        <div class="wave-line" style="top: 25%; animation-delay: 0.4s;"></div>
+                        <div class="wave-line" style="top: 50%; animation-delay: 0.9s;"></div>
+                        <div class="wave-line" style="top: 75%; animation-delay: 1.4s;"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="controls">
+                <div class="control-group">
+                    <h3>Emotional Intensity</h3>
+                    <div class="slider-container">
+                        <label for="intensity">EEG Burst Strength: <span id="intensity-value">50</span>%</label>
+                        <input type="range" id="intensity" min="0" max="100" value="50">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <label for="synchronization">Mesh Synchronization: <span id="sync-value">75</span>%</label>
+                        <input type="range" id="synchronization" min="0" max="100" value="75">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Wave Parameters</h3>
+                    <div class="slider-container">
+                        <label for="frequency">Pulse Frequency: <span id="freq-value">3.5</span> Hz</label>
+                        <input type="range" id="frequency" min="1" max="10" step="0.5" value="3.5">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <label for="spread">Wave Spread: <span id="spread-value">65</span>%</label>
+                        <input type="range" id="spread" min="0" max="100" value="65">
+                    </div>
+                </div>
+                
+                <div class="buttons">
+                    <button id="start-btn">Start Mesh</button>
+                    <button id="reset-btn">Reset Simulation</button>
+                    <button id="random-btn">Random Burst</button>
+                </div>
+                
+                <div style="margin-top: 2rem; padding: 1rem; background: rgba(0, 0, 0, 0.3); border-radius: 8px;">
+                    <h3 style="margin-top: 0;">System Status</h3>
+                    <p><span class="status-indicator active"></span> Bluetooth Mesh: <span id="mesh-status">Active</span></p>
+                    <p><span class="status-indicator processing"></span> Edge Processing: <span id="edge-status">Processing EEG</span></p>
+                    <p><span class="status-indicator idle"></span> Anonymization: <span id="anon-status">Enabled</span></p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h3>How Lycaenid Neural Lace Works</h3>
+            <div class="info-grid">
+                <div class="info-card">
+                    <h4>Biological Inspiration</h4>
+                    <p>The Anthene lucretilis butterfly's wing spots create optical interference patterns that communicate across distances. Our micro-LED arrays mimic this natural signaling system.</p>
+                </div>
+                
+                <div class="info-card">
+                    <h4>EEG Processing</h4>
+                    <p>Anonymized alpha and beta wave bursts are edge-processed locally, extracting emotional valence without personal identifiers, then broadcast via Bluetooth mesh.</p>
+                </div>
+                
+                <div class="info-card">
+                    <h4>Shared Perception</h4>
+                    <p>Synchronized light pulses create a "shared emotional wave"—a collective sense of connection without verbal communication, preserving privacy through data minimalism.</p>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>Lycaenid Neural Lace Simulation • Experimental Prototype v0.1 • Inspired by cross-species signaling research</p>
+            <p>This simulation demonstrates the core interaction concept only. Not a medical device.</p>
+        </footer>
+    </div>
+
+    <script>
+        // Initialize LED arrays
+        const wristbands = ['alpha', 'beta', 'gamma'];
+        wristbands.forEach(band => {
+            const container = document.getElementById(`leds-${band}`);
+            for (let i = 0; i < 9; i++) {
+                const led = document.createElement('div');
+                led.className = 'led';
+                led.dataset.index = i;
+                container.appendChild(led);
+            }
+        });
+        
+        // State management
+        let isActive = true;
+        let currentIntensity = 50;
+        let currentSync = 75;
+        let currentFreq = 3.5;
+        let currentSpread = 65;
+        
+        // DOM elements
+        const intensitySlider = document.getElementById('intensity');
+        const syncSlider = document.getElementById('synchronization');
+        const freqSlider = document.getElementById('frequency');
+        const spreadSlider = document.getElementById('spread');
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const randomBtn = document.getElementById('random-btn');
+        
+        // Update display values
+        intensitySlider.addEventListener('input', (e) => {
+            currentIntensity = e.target.value;
+            document.getElementById('intensity-value').textContent = currentIntensity;
+            updateLEDs();
+        });
+        
+        syncSlider.addEventListener('input', (e) => {
+            currentSync = e.target.value;
+            document.getElementById('sync-value').textContent = currentSync;
+            updateLEDs();
+        });
+        
+        freqSlider.addEventListener('input', (e) => {
+            currentFreq = e.target.value;
+            document.getElementById('freq-value').textContent = currentFreq;
+            updateWaveAnimation();
+        });
+        
+        spreadSlider.addEventListener('input', (e) => {
+            currentSpread = e.target.value;
+            document.getElementById('spread-value').textContent = currentSpread;
+            updateLEDs();
+        });
+        
+        // Button handlers
+        startBtn.addEventListener('click', () => {
+            isActive = !isActive;
+            startBtn.textContent = isActive ? 'Pause Mesh' : 'Start Mesh';
+            document.getElementById('mesh-status').textContent = isActive ? 'Active' : 'Paused';
+            if (isActive) updateLEDs();
+        });
+        
+        resetBtn.addEventListener('click', () => {
+            intensitySlider.value = 50;
+            syncSlider.value = 75;
+            freqSlider.value = 3.5;
+            spreadSlider.value = 65;
+            
+            currentIntensity = 50;
+            currentSync = 75;
+            currentFreq = 3.5;
+            currentSpread = 65;
+            
+            document.getElementById('intensity-value').textContent = '50';
+            document.getElementById('sync-value').textContent = '75';
+            document.getElementById('freq-value').textContent = '3.5';
+            document.getElementById('spread-value').textContent = '65';
+            
+            updateLEDs();
+            updateWaveAnimation();
+        });
+        
+        randomBtn.addEventListener('click', () => {
+            // Generate random EEG burst
+            currentIntensity = Math.floor(Math.random() * 30) + 70; // 70-100%
+            currentSync = Math.floor(Math.random() * 40) + 60; // 60-100%
+            
+            intensitySlider.value = currentIntensity;
+            syncSlider.value = currentSync;
+            
+            document.getElementById('intensity-value').textContent = currentIntensity;
+            document.getElementById('sync-value').textContent = currentSync;
+            
+            updateLEDs(true);
+            
+            // Update status
+            document.getElementById('edge-status').textContent = 'Processing EEG Burst';
+            setTimeout(() => {
+                document.getElementById('edge-status').textContent = 'Processing EEG';
+            }, 2000);
+        });
+        
+        // Update LED animation
+        function updateLEDs(isBurst = false) {
+            if (!isActive) return;
+            
+            wristbands.forEach((band, bandIndex) => {
+                const leds = document.querySelectorAll(`#leds-${band} .led`);
+                
+                leds.forEach((led, index) => {
+                    // Calculate phase offset based on synchronization
+                    const phaseOffset = bandIndex * (100 - currentSync) / 2;
+                    
+                    // Calculate brightness based on intensity, spread, and position
+                    const centerPos = 4; // Middle LED
+                    const distance = Math.abs(index - centerPos);
+                    const maxDistance = 4;
+                    const spreadFactor = currentSpread / 100;
+                    
+                    let brightness;
+                    if (isBurst) {
+                        // Burst mode: all LEDs bright
+                        brightness = currentIntensity / 100;
+                    } else {
+                        // Normal mode: wave pattern
+                        const time = Date.now() / 1000 * currentFreq;
+                        const wavePos = (time + phaseOffset / 50) % 1;
+                        const ledPos = index / (leds.length - 1);
+                        const waveValue = Math.sin((wavePos - ledPos) * Math.PI * 2) * 0.5 + 0.5;
+                        
+                        // Apply distance falloff
+                        const distanceFactor = 1 - (distance / maxDistance) * (1 - spreadFactor);
+                        brightness = waveValue * (currentIntensity / 100) * distanceFactor;
+                    }
+                    
+                    // Apply to LED
+                    const hue = 50 + brightness * 10; // Gold to yellow
+                    const saturation = 80 + brightness * 20;
+                    const lightness = 30 + brightness * 40;
+                    
+                    led.style.background = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+                    led.style.boxShadow = `inset 0 0 5px rgba(255, 255, 255, 0.3),
+                                          0 0 15px hsla(${hue}, ${saturation}%, ${lightness}%, 0.7)`;
+                    
+                    // Subtle pulsing animation
+                    const scale = 0.9 + brightness * 0.2;
+                    led.style.transform = `scale(${scale})`;
+                });
+            });
+        }
+        
+        // Update wave animation speed
+        function updateWaveAnimation() {
+            const waveLines = document.querySelectorAll('.wave-line');
+            waveLines.forEach(line => {
+                line.style.animationDuration = `${4 / currentFreq}s`;
+            });
+        }
+        
+        // Initial update
+        updateLEDs();
+        updateWaveAnimation();
+        
+        // Continuous animation
+        setInterval(() => {
+            if (isActive) updateLEDs();
+        }, 100);
+        
+        // Initial random variation
+        setTimeout(() => {
+            randomBtn.click();
+        }, 1000);
+    </script>
+</body>
+</html>
