@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Outfield at 4 a.m.</title>
+<style>
+  body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #1a1a2e;
+    font-family: 'Courier New', monospace;
+    color: #e6e6e6;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .container {
+    display: flex;
+    width: 90vw;
+    height: 60vh;
+    gap: 2vw;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .zone {
+    flex: 1;
+    height: 100%;
+    position: relative;
+    border: 1px solid #3a3a5a;
+    background-color: #0a0a1a;
+    overflow: hidden;
+  }
+  
+  .film-screen {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    background: linear-gradient(to bottom, #1a1a2e 0%, #0a0a1a 100%);
+    overflow: hidden;
+  }
+  
+  .film-grain {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    opacity: 0.1;
+    background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZmlsdGVyIGlkPSJub2lzZSI+PGZlVHVyYnVsZW5jZSB0eXBlPSJmcmFjdGFsTm9pc2UiIGJhc2VGcmVxdWVuY3k9IjAuOCIgbnVtT2N0YXZlcz0iNCIgc3RpdGNoVGlsZXM9InN0aXRjaCIvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWx0ZXI9InVybCgjbm9pc2UpIi8+PC9zdmc+');
+  }
+  
+  .film-content {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.7;
+    transition: opacity 0.5s ease;
+  }
+  
+  .film-content img {
+    max-width: 80%;
+    max-height: 80%;
+    filter: sepia(0.3) brightness(0.8) contrast(1.2);
+  }
+  
+  .film-detail {
+    opacity: 0;
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.5s ease;
+  }
+  
+  .film-detail img {
+    max-width: 60%;
+    max-height: 60%;
+    filter: sepia(0.2) brightness(0.9) contrast(1.1);
+  }
+  
+  .distant-view {
+    background: radial-gradient(circle, rgba(30,30,60,0.3) 0%, rgba(10,10,26,0) 70%);
+  }
+  
+  .heatmap-case {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    background-color: #0a0a1a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  
+  .heatmap {
+    width: 90%;
+    height: 90%;
+    position: relative;
+    background-image: url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMDAgMzAwIj48cGF0aCBkPSJNMTAwIDE1MEwyMDAgNjBMMjAwIDI0MEwxMDAgMTUwWiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMmEyYTRhIiBzdHJva2Utd2lkdGg9IjAuNSIvPjxwYXRoIGQ9Ik0xMDAgMTUwTDE1MCAxMjBMMTUwIDIwMEwxMDAgMTUwWiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMmEyYTRhIiBzdHJva2Utd2lkdGg9IjAuNSIvPjxwYXRoIGQ9Ik0xMDAgMTAwTDE4MCAxNTBMMTgwIDIwMEwxMDAgMjUwWiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMmEyYTRhIiBzdHJva2Utd2lkdGg9IjAuNSIvPjwvc3ZnPg==');
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+  }
+  
+  .phosphor-dots {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+  
+  .phosphor-dot {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    background-color: #4a6fa5;
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.3s ease, transform 0.5s ease;
+  }
+  
+  .guitar-pickup {
+    position: absolute;
+    right: -20px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 60px;
+    background-color: #5a4a3a;
+    border: 2px solid #8a7a6a;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    writing-mode: vertical-rl;
+    color: #e6e6e6;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  
+  .sensor-indicator {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20px;
+    height: 20px;
+    border: 1px solid #4a6fa5;
+    background-color: rgba(74, 111, 165, 0.1);
+  }
+  
+  .audio-hum {
+    display: none;
+  }
+  
+  @media (max-width: 768px) {
+    .container {
+      flex-direction: column;
+      height: 90vh;
+      width: 95vw;
+    }
+    
+    .zone {
+      height: 45vh;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="zone" id="zone1">
+      <div class="film-screen">
+        <div class="film-grain"></div>
+        <div class="film-content distant-view">
+          <svg width="100%" height="100%" viewBox="0 0 300 300">
+            <circle cx="150" cy="200" r="30" fill="#e6e6e6" opacity="0.6"/>
+            <path d="M120 180 Q150 160 180 180" stroke="#e6e6e6" stroke-width="2" fill="none" opacity="0.5"/>
+          </svg>
+        </div>
+        <div class="film-content film-detail">
+          <svg width="100%" height="100%" viewBox="0 0 300 300">
+            <path d="M100 120 Q140 100 180 120 Q200 130 180 140 Q160 150 140 140 Q120 150 100 140 Z" fill="#d4a017" opacity="0.8"/>
+            <ellipse cx="150" cy="130" rx="15" ry="25" fill="#e6e6e6" opacity="0.7"/>
+          </svg>
+        </div>
+        <div class="sensor-indicator"></div>
+      </div>
+    </div>
+    
+    <div class="zone" id="zone2">
+      <div class="heatmap-case">
+        <div class="heatmap">
+          <div class="phosphor-dots" id="phosphorDots"></div>
+        </div>
+        <div class="guitar-pickup" id="guitarPickup">
+          FLICK
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <audio class="audio-hum" id="audioHum">
+    <source src="data:audio/wav;base64,UklGRiZxAwBXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQDAAwBnZHNjbwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" type="audio/wav">
+  </audio>
+
+  <script>
+    // Zone 1: Film screen interaction
+    const zone1 = document.getElementById('zone1');
+    const distantView = document.querySelector('.distant-view');
+    const filmDetail = document.querySelector('.film-detail');
+    const sensorIndicator = document.querySelector('.sensor-indicator');
+    
+    let proximityActive = false;
+    
+    zone1.addEventListener('mousemove', (e) => {
+      const rect = zone1.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // Simulate proximity sensor (bottom 20% of zone)
+      if (y > rect.height * 0.8 && x > rect.width * 0.2 && x < rect.width * 0.8) {
+        if (!proximityActive) {
+          proximityActive = true;
+          sensorIndicator.style.backgroundColor = '#4a6fa5';
+          distantView.style.opacity = '0';
+          filmDetail.style.opacity = '0.9';
+        }
+      } else {
+        if (proximityActive) {
+          proximityActive = false;
+          sensorIndicator.style.backgroundColor = 'rgba(74, 111, 165, 0.1)';
+          distantView.style.opacity = '0.7';
+          filmDetail.style.opacity = '0';
+        }
+      }
+    });
+    
+    // Mobile touch support
+    zone1.addEventListener('touchmove', (e) => {
+      const rect = zone1.getBoundingClientRect();
+      const touch = e.touches[0];
+      const x = touch.clientX - rect.left;
+      const y = touch.clientY - rect.top;
+      
+      if (y > rect.height * 0.8 && x > rect.width * 0.2 && x < rect.width * 0.8) {
+        if (!proximityActive) {
+          proximityActive = true;
+          sensorIndicator.style.backgroundColor = '#4a6fa5';
+          distantView.style.opacity = '0';
+          filmDetail.style.opacity = '0.9';
+        }
+      } else {
+        if (proximityActive) {
+          proximityActive = false;
+          sensorIndicator.style.backgroundColor = 'rgba(74, 111, 165, 0.1)';
+          distantView.style.opacity = '0.7';
+          filmDetail.style.opacity = '0';
+        }
+      }
+    });
+    
+    // Zone 2: Heatmap interaction
+    const guitarPickup = document.getElementById('guitarPickup');
+    const phosphorDots = document.getElementById('phosphorDots');
+    const audioHum = document.getElementById('audioHum');
+    
+    // Create phosphor dots along baseball diamond paths
+    const paths = [
+      { x1: 0.5, y1: 0.8, x2: 0.5, y2: 0.2 }, // Vertical
+      { x1: 0.5, y1: 0.5, x2: 0.2, y2: 0.2 }, // Left diagonal
+      { x1: 0.5, y1: 0.5, x2: 0.8, y2: 0.2 }  // Right diagonal
+    ];
+    
+    paths.forEach(path => {
+      for (let i = 0; i < 15; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'phosphor-dot';
+        const t = i / 14;
+        const x = path.x1 + (path.x2 - path.x1) * t;
+        const y = path.y1 + (path.y2 - path.y1) * t;
+        dot.style.left = `${x * 100}%`;
+        dot.style.top = `${y * 100}%`;
+        phosphorDots.appendChild(dot);
+      }
+    });
+    
+    let isHumming = false;
+    
+    const flickHandler = () => {
+      if (isHumming) return;
+      
+      isHumming = true;
+      audioHum.currentTime = 0;
+      audioHum.play();
+      
+      const dots = document.querySelectorAll('.phosphor-dot');
+      dots.forEach((dot, index) => {
+        dot.style.opacity = '0';
+        setTimeout(() => {
+          dot.style.opacity = '0.7';
+          dot.style.transform = `translate(${(Math.random() - 0.5) * 20}px, ${(Math.random() - 0.5) * 20}px)`;
+          
+          // Reset after animation
+          setTimeout(() => {
+            dot.style.transform = '';
+            if (index === dots.length - 1) {
+              setTimeout(() => {
+                audioHum.pause();
+                isHumming = false;
+              }, 1000);
+            }
+          }, 1500);
+        }, index * 100);
+      });
+    };
+    
+    // Desktop interaction
+    guitarPickup.addEventListener('mousedown', flickHandler);
+    
+    // Mobile interaction
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    
+    guitarPickup.addEventListener('touchstart', (e) => {
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+    });
+    
+    guitarPickup.addEventListener('touchend', (e) => {
+      const touchEndY = e.changedTouches[0].clientY;
+      const touchDuration = Date.now() - touchStartTime;
+      
+      if (touchEndY < touchStartY - 20 && touchDuration < 200) {
+        flickHandler();
+      }
+    });
+    
+    // Add subtle ambient motion
+    let ambientAngle = 0;
+    function ambientMotion() {
+      ambientAngle += 0.002;
+      const dots = document.querySelectorAll('.phosphor-dot');
+      dots.forEach((dot, index) => {
+        if (Math.random() > 0.99) {
+          dot.style.opacity = Math.random() > 0.8 ? '0.7' : '0';
+        }
+      });
+      requestAnimationFrame(ambientMotion);
+    }
+    ambientMotion();
+  </script>
+</body>
+</html>

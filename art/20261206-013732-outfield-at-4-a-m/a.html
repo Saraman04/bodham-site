@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Outfield at 4 a.m.</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0e14;
+            color: #8a9ba8;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 900px;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+        .title {
+            grid-column: 1 / -1;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 1.4rem;
+            letter-spacing: 2px;
+            color: #abb9c5;
+            border-bottom: 1px solid #1c2b3a;
+            padding-bottom: 10px;
+        }
+        .zone {
+            background: #111822;
+            border: 1px solid #1c2b3a;
+            border-radius: 4px;
+            padding: 20px;
+            position: relative;
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 12px rgba(0, 10, 30, 0.5);
+        }
+        .zone-label {
+            position: absolute;
+            top: -12px;
+            left: 15px;
+            background: #111822;
+            padding: 0 10px;
+            font-size: 0.85rem;
+            color: #5d7b9c;
+        }
+        .screen-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #253447;
+            background: #05080c;
+        }
+        #film-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .distance-indicator {
+            margin-top: 15px;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #5d7b9c;
+        }
+        .diamond-container {
+            flex: 1;
+            position: relative;
+            border: 1px solid #253447;
+            background: #0d1219;
+            overflow: hidden;
+        }
+        #diamond-svg {
+            width: 100%;
+            height: 100%;
+        }
+        .stir-bar {
+            position: absolute;
+            width: 40px;
+            height: 4px;
+            background: linear-gradient(90deg, #2a4a6e, #5d8cc0);
+            border-radius: 2px;
+            top: 50%;
+            left: 50%;
+            transform-origin: center;
+            box-shadow: 0 0 8px rgba(93, 140, 192, 0.3);
+            transition: transform 0.3s ease;
+        }
+        .phosphor-dot {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #00a8ff;
+            box-shadow: 0 0 10px #00a8ff, 0 0 20px rgba(0, 168, 255, 0.4);
+            opacity: 0.9;
+            transition: all 1.5s cubic-bezier(0.19, 1, 0.22, 1);
+        }
+        .instructions {
+            grid-column: 1 / -1;
+            text-align: center;
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: #5d7b9c;
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 15px;
+            border-top: 1px solid #1c2b3a;
+        }
+        .hum {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #1c2b3a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #5d7b9c;
+            font-size: 0.7rem;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .wrist-trigger {
+            margin-top: 15px;
+            text-align: center;
+        }
+        .trigger-btn {
+            background: #1c2b3a;
+            border: 1px solid #2a4a6e;
+            color: #8a9ba8;
+            padding: 8px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+        }
+        .trigger-btn:hover {
+            background: #253447;
+            border-color: #5d8cc0;
+        }
+        .trigger-btn:active {
+            transform: scale(0.98);
+        }
+        .subtitle {
+            font-size: 0.75rem;
+            color: #3a506b;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="title">OUTFIELD AT 4 A.M.</div>
+    <div class="container">
+        <div class="zone">
+            <div class="zone-label">ZONE 1: FILM & DISTANCE</div>
+            <div class="screen-container">
+                <canvas id="film-canvas"></canvas>
+            </div>
+            <div class="distance-indicator">
+                DISTANCE: <span id="dist-value">---</span><br>
+                <span class="subtitle">Move closer/farther from screen</span>
+            </div>
+        </div>
+        <div class="zone">
+            <div class="zone-label">ZONE 2: DIAMOND & WRIST</div>
+            <div class="diamond-container">
+                <svg id="diamond-svg" viewBox="0 0 300 300"></svg>
+                <div class="stir-bar" id="stir-bar"></div>
+            </div>
+            <div class="wrist-trigger">
+                <button class="trigger-btn" id="wrist-btn">FLICK WRIST / UNPINCH</button>
+                <div class="subtitle">Simulates guitar‑strap pickup trigger</div>
+            </div>
+        </div>
+        <div class="instructions">
+            Predawn rehearsal through remembered gesture. Zone 1: your distance toggles film focus between batter's hands and distant outfield. Zone 2: a wrist flick stirs phosphor sediment along base‑paths. The hum is a vintage motor; the light is blue‑phosphor against resin. It is about preparing the mind for trajectories it hasn't completed.
+        </div>
+    </div>
+    <div class="hum" id="hum">HUM</div>
+
+    <script>
+        // Zone 1: Film canvas
+        const canvas = document.getElementById('film-canvas');
+        const ctx = canvas.getContext('2d');
+        const distValue = document.getElementById('dist-value');
+        
+        // Set canvas size to container
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Film parameters
+        let focus = 0.5; // 0=distant, 1=close
+        let time = 0;
+        const filmDirt = [];
+        for (let i = 0; i < 30; i++) {
+            filmDirt.push({
+                x: Math.random(),
+                y: Math.random(),
+                size: Math.random() * 3 + 1,
+                speed: Math.random() * 0.2 + 0.05
+            });
+        }
+        
+        // Distance sensing (simulated via mouse/finger position)
+        let mouseX = 0.5;
+        document.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = (e.clientX - rect.left) / rect.width;
+            if (mouseX < 0) mouseX = 0;
+            if (mouseX > 1) mouseX = 1;
+            focus = 0.2 + mouseX * 0.8;
+            distValue.textContent = (focus * 100).toFixed(0) + '%';
+        });
+        
+        // Touch for mobile
+        document.addEventListener('touchmove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = (e.touches[0].clientX - rect.left) / rect.width;
+            if (mouseX < 0) mouseX = 0;
+            if (mouseX > 1) mouseX = 1;
+            focus = 0.2 + mouseX * 0.8;
+            distValue.textContent = (focus * 100).toFixed(0) + '%';
+            e.preventDefault();
+        }, { passive: false });
+        
+        // Draw film
+        function drawFilm() {
+            const w = canvas.width;
+            const h = canvas.height;
+            
+            // Clear with dark blue-black
+            ctx.fillStyle = '#05080c';
+            ctx.fillRect(0, 0, w, h);
+            
+            // Distant outfield (bluish, low focus)
+            if (focus < 0.7) {
+                ctx.fillStyle = '#1a2f4a';
+                ctx.fillRect(w * 0.2, h * 0.3, w * 0.6, h * 0.4);
+                
+                // Stadium lights
+                ctx.fillStyle = '#2a4a6e';
+                for (let i = 0; i < 5; i++) {
+                    const x = w * (0.3 + i * 0.1);
+                    const y = h * 0.35;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                
+                // Tiny distant figure
+                ctx.fillStyle = '#5d8cc0';
+                ctx.fillRect(w * 0.45, h * 0.5, 10, 20);
+            }
+            
+            // Close-up hands and bat (high focus)
+            if (focus > 0.3) {
+                const closeOpacity = Math.max(0, (focus - 0.3) / 0.7);
+                
+                // Bat
+                ctx.strokeStyle = `rgba(139, 125, 96, ${closeOpacity})`;
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(w * 0.4, h * 0.6);
+                ctx.lineTo(w * 0.7, h * 0.4);
+                ctx.stroke();
+                
+                // Hands
+                ctx.fillStyle = `rgba(168, 154, 132, ${closeOpacity})`;
+                ctx.fillRect(w * 0.42, h * 0.58, 15, 10);
+                ctx.fillRect(w * 0.48, h * 0.56, 15, 10);
+                
+                // Ball
+                ctx.fillStyle = `rgba(255, 255, 255, ${closeOpacity})`;
+                ctx.beginPath();
+                const ballX = w * (0.65 + Math.sin(time * 2) * 0.05);
+                const ballY = h * (0.42 + Math.cos(time * 1.5) * 0.03);
+                ctx.arc(ballX, ballY, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            // Film grain and dirt
+            time += 0.02;
+            ctx.fillStyle = 'rgba(20, 20, 10, 0.1)';
+            for (let i = 0; i < 100; i++) {
+                ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
+            }
+            
+            filmDirt.forEach(d => {
+                d.y += d.speed * 0.01;
+                if (d.y > 1) d.y = 0;
+                ctx.fillStyle = 'rgba(80, 70, 50, 0.4)';
+                ctx.beginPath();
+                ctx.arc(d.x * w, d.y * h, d.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            
+            // Scan lines
+            ctx.strokeStyle = 'rgba(0, 20, 40, 0.15)';
+            ctx.lineWidth = 1;
+            for (let y = 0; y < h; y += 4) {
+                ctx.beginPath();
+                ctx.moveTo(0, y + (time * 10) % 4);
+                ctx.lineTo(w, y + (time * 10) % 4);
+                ctx.stroke();
+            }
+            
+            requestAnimationFrame(drawFilm);
+        }
+        
+        // Zone 2: Baseball diamond and phosphor
+        const svg = document.getElementById('diamond-svg');
+        const stirBar = document.getElementById('stir-bar');
+        const wristBtn = document.getElementById('wrist-btn');
+        const hum = document.getElementById('hum');
+        
+        // Draw diamond heatmap
+        function drawDiamond() {
+            svg.innerHTML = '';
+            
+            // Outer field
+            const field = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            field.setAttribute('points', '150,50 250,150 150,250 50,150');
+            field.setAttribute('fill', '#0d1219');
+            field.setAttribute('stroke', '#1c2b3a');
+            field.setAttribute('stroke-width', '2');
+            svg.appendChild(field);
+            
+            // Bases heatmap
+            const bases = [
+                {x:150, y:50, label:'2B', intensity:0.9},
+                {x:250, y:150, label:'3B', intensity:0.7},
+                {x:150, y:250, label:'1B', intensity:0.8},
+                {x:50, y:150, label:'SS', intensity:0.6}
+            ];
+            
+            bases.forEach(base => {
+                const grad = document.createElementNS('http://www.w3.org/2000/svg', 'radialGradient');
+                grad.id = `grad-${base.label}`;
+                grad.innerHTML = `
+                    <stop offset="0%" stop-color="#2a4a6e" stop-opacity="${base.intensity}"/>
+                    <stop offset="100%" stop-color="#0d1219" stop-opacity="0"/>
+                `;
+                svg.appendChild(grad);
+                
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', base.x);
+                circle.setAttribute('cy', base.y);
+                circle.setAttribute('r', '40');
+                circle.setAttribute('fill', `url(#grad-${base.label})`);
+                svg.appendChild(circle);
+                
+                // Base square
+                const square = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                square.setAttribute('x', base.x - 8);
+                square.setAttribute('y', base.y - 8);
+                square.setAttribute('width', '16');
+                square.setAttribute('height', '16');
+                square.setAttribute('fill', '#8a9ba8');
+                square.setAttribute('stroke', '#abb9c5');
+                svg.appendChild(square);
+                
+                // Label
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', base.x);
+                text.setAttribute('y', base.y - 15);
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('fill', '#5d7b9c');
+                text.setAttribute('font-size', '10');
+                text.textContent = base.label;
+                svg.appendChild(text);
+            });
+            
+            // Pitcher's mound
+            const mound = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            mound.setAttribute('cx', '150');
+            mound.setAttribute('cy', '150');
+            mound.setAttribute('r', '15');
+            mound.setAttribute('fill', '#1c2b3a');
+            mound.setAttribute('stroke', '#2a4a6e');
+            svg.appendChild(mound);
+            
+            // Base paths
+            const pathPoints = [
+                [150,50,250,150],
+                [250,150,150,250],
+                [150,250,50,150],
+                [50,150,150,50]
+            ];
+            pathPoints.forEach(p => {
+                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                line.setAttribute('x1', p[0]);
+                line.setAttribute('y1', p[1]);
+                line.setAttribute('x2', p[2]);
+                line.setAttribute('y2', p[3]);
+                line.setAttribute('stroke', '#253447');
+                line.setAttribute('stroke-width', '3');
+                line.setAttribute('stroke-dasharray', '5,3');
+                svg.appendChild(line);
+            });
+        }
+        
+        // Phosphor dots
+        let phosphorDots = [];
+        function createPhosphorDot(x, y) {
+            const dot = document.createElement('div');
+            dot.className = 'phosphor-dot';
+            dot.style.left = x + 'px';
+            dot.style.top = y + 'px';
+            dot.style.opacity = '0';
+            document.querySelector('.diamond-container').appendChild(dot);
+            
+            // Animate in
+            setTimeout(() => {
+                dot.style.opacity = '0.9';
+                dot.style.transform = 'translate(0, 0)';
+            }, 10);
+            
+            // Fade out slowly
+            setTimeout(() => {
+                dot.style.opacity = '0';
+                setTimeout(() => {
+                    if (dot.parentNode) dot.parentNode.removeChild(dot);
+                }, 1500);
+            }, 3000);
+            
+            phosphorDots.push(dot);
+        }
+        
+        // Wrist trigger
+        let isHumming = false;
+        function triggerWrist() {
+            // Stir bar movement
+            stirBar.style.transform = `translate(-50%, -50%) rotate(${Math.random() * 40 - 20}deg)`;
+            setTimeout(() => {
+                stirBar.style.transform = 'translate(-50%, -50%) rotate(0deg)';
+            }, 300);
+            
+            // Create phosphor dots along base paths
+            const container = document.querySelector('.diamond-container');
+            const rect = container.getBoundingClientRect();
+            const basePositions = [
+                [rect.width * 0.5, rect.height * 0.17],  // 2B
+                [rect.width * 0.83, rect.height * 0.5],  // 3B
+                [rect.width * 0.5, rect.height * 0.83],  // 1B
+                [rect.width * 0.17, rect.height * 0.5]   // SS
+            ];
+            
+            basePositions.forEach(pos => {
+                setTimeout(() => {
+                    createPhosphorDot(pos[0], pos[1]);
+                }, Math.random() * 400);
+            });
+            
+            // Hum effect
+            if (!isHumming) {
+                isHumming = true;
+                hum.style.opacity = '0.8';
+                hum.style.boxShadow = '0 0 15px rgba(93, 140, 192, 0.5)';
+                setTimeout(() => {
+                    hum.style.opacity = '0.5';
+                    hum.style.boxShadow = 'none';
+                    isHumming = false;
+                }, 800);
+            }
+        }
+        
+        wristBtn.addEventListener('click', triggerWrist);
+        wristBtn.addEventListener('touchstart', (e) => {
+            triggerWrist();
+            e.preventDefault();
+        }, { passive: false });
+        
+        // Also trigger on spacebar
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                triggerWrist();
+                e.preventDefault();
+            }
+        });
+        
+        // Initialize
+        drawDiamond();
+        drawFilm();
+        
+        // Initial phosphor dots
+        setTimeout(() => {
+            const container = document.querySelector('.diamond-container');
+            const rect = container.getBoundingClientRect();
+            createPhosphorDot(rect.width * 0.5, rect.height * 0.17);
+            setTimeout(() => {
+                createPhosphorDot(rect.width * 0.83, rect.height * 0.5);
+            }, 1200);
+        }, 500);
+    </script>
+</body>
+</html>

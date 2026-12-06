@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Synchrony Test: Lycaenid Neural Lace</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+    body {
+      background: #0a0a0f;
+      color: #e0e0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+      overflow-x: hidden;
+    }
+    .container {
+      max-width: 800px;
+      width: 100%;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+      border-bottom: 1px solid #2a2a3a;
+      padding-bottom: 1.5rem;
+    }
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 300;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(90deg, #8a6dff, #ff6d8a);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      font-size: 1rem;
+      color: #a0a0c0;
+      font-weight: 300;
+      line-height: 1.5;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    .simulation-area {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      margin-bottom: 3rem;
+    }
+    @media (max-width: 700px) {
+      .simulation-area { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: #151520;
+      border-radius: 16px;
+      padding: 1.8rem;
+      border: 1px solid #2a2a3a;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    .panel h2 {
+      font-size: 1.3rem;
+      font-weight: 400;
+      margin-bottom: 1.2rem;
+      color: #c0c0ff;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .panel h2 svg {
+      width: 1.2rem;
+      height: 1.2rem;
+      fill: currentColor;
+    }
+    .wearer-display {
+      height: 260px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .wristband {
+      width: 240px;
+      height: 120px;
+      border-radius: 60px;
+      background: linear-gradient(135deg, #1a1a2a, #252535);
+      border: 2px solid #3a3a5a;
+      position: relative;
+      box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 20px;
+    }
+    .led {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #222;
+      box-shadow: inset 0 0 4px #000;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .led.active {
+      background: #8a6dff;
+      box-shadow: 0 0 12px #8a6dff, inset 0 0 4px #fff;
+    }
+    .vib-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff6d8a;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .vib-dot.active {
+      opacity: 1;
+    }
+    .eeg-wave {
+      height: 140px;
+      background: #101015;
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #2a2a3a;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    button {
+      flex: 1;
+      min-width: 140px;
+      padding: 0.9rem 1.5rem;
+      border: none;
+      border-radius: 10px;
+      background: #2a2a4a;
+      color: #d0d0ff;
+      font-size: 1rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+    }
+    button:hover {
+      background: #3a3a6a;
+      transform: translateY(-2px);
+    }
+    button:active {
+      transform: translateY(0);
+    }
+    button.primary {
+      background: linear-gradient(135deg, #6d4cff, #8a6dff);
+      color: white;
+      font-weight: 600;
+    }
+    button.primary:hover {
+      background: linear-gradient(135deg, #5d3cff, #7a5dff);
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .metric {
+      text-align: center;
+      padding: 1rem;
+      background: #1a1a2a;
+      border-radius: 10px;
+    }
+    .metric .value {
+      font-size: 1.8rem;
+      font-weight: 300;
+      color: #8a6dff;
+      line-height: 1;
+    }
+    .metric .label {
+      font-size: 0.85rem;
+      color: #a0a0c0;
+      margin-top: 0.4rem;
+    }
+    .footnote {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #2a2a3a;
+      color: #8888aa;
+      font-size: 0.9rem;
+      line-height: 1.6;
+      text-align: center;
+      max-width: 700px;
+    }
+    .footnote a {
+      color: #a0a0ff;
+      text-decoration: none;
+    }
+    .footnote a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Synchrony Test: Lycaenid Neural Lace</h1>
+      <p class="subtitle">A prototype for a wearable that receives anonymized EEG bursts via Bluetooth mesh, transforming them into synchronized light pulses and micro‑vibrations—exploring whether distributed wearers can sense a shared emotional wave.</p>
+    </header>
+
+    <div class="simulation-area">
+      <div class="panel">
+        <h2>
+          <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          Wearer Display
+        </h2>
+        <div class="wearer-display">
+          <div class="wristband">
+            <div class="led" id="led1"></div>
+            <div class="led" id="led2"></div>
+            <div class="led" id="led3"></div>
+            <div class="led" id="led4"></div>
+            <div class="led" id="led5"></div>
+            <div class="vib-dot" id="vib1" style="top: 30px; left: 50px;"></div>
+            <div class="vib-dot" id="vib2" style="top: 60px; left: 100px;"></div>
+            <div class="vib-dot" id="vib3" style="top: 30px; right: 50px;"></div>
+          </div>
+        </div>
+        <div class="controls">
+          <button class="primary" id="btn-sync">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8c-.45-.83-.7-1.79-.7-2.8 0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>
+            Simulate Sync Pulse
+          </button>
+          <button id="btn-reset">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>
+          <svg viewBox="0 0 24 24"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+          Incoming EEG Stream (Simulated)
+        </h2>
+        <div class="eeg-wave">
+          <canvas id="eegCanvas"></canvas>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="value" id="metric-coherence">0.00</div>
+            <div class="label">Coherence</div>
+          </div>
+          <div class="metric">
+            <div class="value" id="metric-latency">0 ms</div>
+            <div class="label">Mesh Latency</div>
+          </div>
+          <div class="metric">
+            <div class="value" id="metric-wearers">3</div>
+            <div class="label">Active Wearers</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footnote">
+      <p><strong>Prototype note:</strong> This simulation imagines a wristband equipped with micro‑vibrators and LEDs patterned after <em>Anthene lucretilis</em> wing spots. EEG bursts are anonymized, edge‑processed, and transformed into light/vibration patterns across a Bluetooth mesh. The research question: Can distributed individuals sense a shared emotional wave through synchronized haptic/visual feedback? This is a speculative interface for studying inter‑subject neural synchrony.</p>
+      <p style="margin-top: 0.8rem;">Design & code by Bodham · Inspired by haptic biofeedback, butterfly morphology, and neural lace concepts · <a href="https://bodham.space" target="_blank">bodham.space</a></p>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('eegCanvas');
+    const ctx = canvas.getContext('2d');
+    const leds = [
+      document.getElementById('led1'),
+      document.getElementById('led2'),
+      document.getElementById('led3'),
+      document.getElementById('led4'),
+      document.getElementById('led5')
+    ];
+    const vibs = [
+      document.getElementById('vib1'),
+      document.getElementById('vib2'),
+      document.getElementById('vib3')
+    ];
+    const btnSync = document.getElementById('btn-sync');
+    const btnReset = document.getElementById('btn-reset');
+    const metricCoherence = document.getElementById('metric-coherence');
+    const metricLatency = document.getElementById('metric-latency');
+    const metricWearers = document.getElementById('metric-wearers');
+
+    let time = 0;
+    let isSyncing = false;
+    let syncStart = 0;
+    let coherence = 0;
+    let latency = 0;
+    let wearers = 3;
+
+    function resizeCanvas() {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      drawEEG();
+    }
+
+    function drawEEG() {
+      const width = canvas.width;
+      const height = canvas.height;
+      ctx.clearRect(0, 0, width, height);
+      
+      ctx.strokeStyle = isSyncing ? '#8a6dff' : '#3a3a6a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      
+      const baseFreq = isSyncing ? 0.08 : 0.05;
+      const amp = isSyncing ? height * 0.3 : height * 0.2;
+      
+      for (let x = 0; x < width; x++) {
+        const t = (time + x * 0.01) * baseFreq;
+        let y = height/2 + amp * (
+          Math.sin(t) + 
+          0.5 * Math.sin(t * 2.3 + 1) + 
+          0.3 * Math.sin(t * 4.7 + 2)
+        );
+        if (isSyncing && x < width * 0.7) {
+          const syncProgress = (x / (width * 0.7));
+          y += (height * 0.15) * Math.sin(syncProgress * Math.PI * 3) * (1 - syncProgress);
+        }
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      
+      if (isSyncing) {
+        const pulseX = width * 0.7;
+        ctx.fillStyle = '#ff6d8a';
+        ctx.beginPath();
+        ctx.arc(pulseX, height/2, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 109, 138, 0.2)';
+        ctx.beginPath();
+        ctx.arc(pulseX, height/2, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function updateMetrics() {
+      if (isSyncing) {
+        const elapsed = Date.now() - syncStart;
+        const progress = Math.min(elapsed / 2000, 1);
+        coherence = (0.2 + 0.8 * progress).toFixed(2);
+        latency = Math.max(10, 100 - 90 * progress);
+        wearers = 3 + Math.floor(progress * 2);
+      } else {
+        coherence = (0.1 + 0.05 * Math.sin(time * 0.01)).toFixed(2);
+        latency = 100;
+        wearers = 3;
+      }
+      metricCoherence.textContent = coherence;
+      metricLatency.textContent = `${Math.round(latency)} ms`;
+      metricWearers.textContent = wearers;
+    }
+
+    function activateLEDs() {
+      leds.forEach((led, i) => {
+        const delay = i * 100;
+        setTimeout(() => {
+          led.classList.add('active');
+          setTimeout(() => led.classList.remove('active'), 300);
+        }, delay);
+      });
+    }
+
+    function activateVibrations() {
+      vibs.forEach((vib, i) => {
+        const delay = i * 150 + 200;
+        setTimeout(() => {
+          vib.classList.add('active');
+          setTimeout(() => vib.classList.remove('active'), 200);
+        }, delay);
+      });
+    }
+
+    function startSync() {
+      if (isSyncing) return;
+      isSyncing = true;
+      syncStart = Date.now();
+      activateLEDs();
+      activateVibrations();
+      setTimeout(() => {
+        isSyncing = false;
+      }, 3000);
+    }
+
+    function reset() {
+      isSyncing = false;
+      leds.forEach(l => l.classList.remove('active'));
+      vibs.forEach(v => v.classList.remove('active'));
+    }
+
+    function animate() {
+      time += 0.05;
+      drawEEG();
+      updateMetrics();
+      requestAnimationFrame(animate);
+    }
+
+    btnSync.addEventListener('click', startSync);
+    btnReset.addEventListener('click', reset);
+    window.addEventListener('resize', resizeCanvas);
+    
+    resizeCanvas();
+    animate();
+  </script>
+</body>
+</html>
