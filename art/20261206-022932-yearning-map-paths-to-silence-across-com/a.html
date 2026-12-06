@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yearning Map: Paths to silence across compound plains</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Georgia', serif;
+            background-color: #f5f1e8;
+            color: #3a3529;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+            background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM12 86c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm28-65c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm23-11c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-6 60c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm29 22c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zM32 63c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm57-13c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-9-21c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM60 91c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM35 41c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2zM12 60c1.105 0 2-.895 2-2s-.895-2-2-2-2 .895-2 2 .895 2 2 2z' fill='%23d4cdbf' fill-opacity='0.15' fill-rule='evenodd'/%3E%3C/svg%3E");
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            position: relative;
+        }
+
+        .title {
+            text-align: center;
+            margin-bottom: 30px;
+            font-weight: normal;
+            font-size: 1.8rem;
+            letter-spacing: 1px;
+            color: #5d5542;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .subtitle {
+            text-align: center;
+            font-style: italic;
+            margin-bottom: 40px;
+            color: #7a715a;
+            font-size: 1rem;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.5;
+        }
+
+        .map-container {
+            position: relative;
+            width: 100%;
+            height: 500px;
+            background-color: #f9f7f0;
+            border: 1px solid #d8d1bf;
+            box-shadow: 0 8px 32px rgba(93, 85, 66, 0.08);
+            border-radius: 2px;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #mapCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .weights-container {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin-top: 40px;
+            flex-wrap: wrap;
+        }
+
+        .weight {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            user-select: none;
+            transition: transform 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            position: relative;
+            z-index: 10;
+        }
+
+        .weight:active {
+            cursor: grabbing;
+            transform: scale(1.05);
+        }
+
+        .weight-head {
+            background: radial-gradient(circle at 30% 30%, #8b7d6b, #5d5542);
+            border: 2px solid #3a3529;
+        }
+
+        .weight-map {
+            background: radial-gradient(circle at 30% 30%, #b8ab9a, #8b7d6b);
+            border: 2px solid #5d5542;
+        }
+
+        .weight-label {
+            position: absolute;
+            bottom: -25px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #5d5542;
+        }
+
+        .instructions {
+            margin-top: 30px;
+            text-align: center;
+            color: #7a715a;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            padding: 0 20px;
+        }
+
+        .status {
+            text-align: center;
+            margin-top: 20px;
+            min-height: 24px;
+            color: #8b7d6b;
+            font-size: 0.9rem;
+        }
+
+        .silence-indicator {
+            margin-top: 20px;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            color: #5d5542;
+            font-style: italic;
+        }
+
+        .silence-indicator.show {
+            opacity: 1;
+        }
+
+        @media (max-width: 600px) {
+            .map-container {
+                height: 400px;
+            }
+            .title {
+                font-size: 1.4rem;
+            }
+            .weights-container {
+                gap: 20px;
+            }
+            .weight {
+                width: 60px;
+                height: 60px;
+            }
+        }
+
+        .felt-texture {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background-image: url("data:image/svg+xml,%3Csvg width='400' height='400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23noise)' opacity='0.05'/%3E%3C/svg%3E");
+            opacity: 0.3;
+            mix-blend-mode: multiply;
+        }
+
+        .audio-control {
+            margin-top: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #5d5542;
+        }
+
+        .audio-control button {
+            background: #8b7d6b;
+            border: none;
+            color: #f5f1e8;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-family: 'Georgia', serif;
+            transition: background 0.2s;
+        }
+
+        .audio-control button:hover {
+            background: #5d5542;
+        }
+
+        .audio-control button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">Yearning Map</h1>
+        <p class="subtitle">Paths to silence across compound plains</p>
+        
+        <div class="map-container">
+            <canvas id="mapCanvas"></canvas>
+            <div class="felt-texture"></div>
+        </div>
+        
+        <div class="weights-container">
+            <div class="weight weight-head" id="headWeight">
+                <div class="weight-label">Head weight</div>
+            </div>
+            <div class="weight weight-map" id="mapWeight">
+                <div class="weight-label">Map receptor</div>
+            </div>
+        </div>
+        
+        <div class="status" id="status">Place weights on the map to find a path to silence</div>
+        <div class="silence-indicator" id="silenceIndicator">Silence achieved • Wind reward unlocked</div>
+        
+        <div class="audio-control">
+            <button id="playWind">Listen to grassland wind</button>
+            <span id="audioStatus">(Requires 3 seconds of stillness)</span>
+        </div>
+        
+        <div class="instructions">
+            Drag the felt weights onto the map. The difference in "intent mass" between head and receptor weights determines which ghost-path illuminates and how long it lingers after release. Complete stillness for 3 seconds unlocks the silence reward.
+        </div>
+    </div>
+
+    <script>
+        // Canvas setup
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        
+        // State
+        const state = {
+            headWeight: { x: null, y: null, placed: false, mass: 1.0 },
+            mapWeight: { x: null, y: null, placed: false, mass: 0.7 },
+            activePath: null,
+            pathOpacity: 0,
+            fading: false,
+            fadeStartTime: 0,
+            fadeDuration: 0,
+            silenceTimer: null,
+            silenceStart: null,
+            silenceAchieved: false,
+            audioEnabled: false
+        };
+        
+        // Paths data (simulated eye-tracking loops)
+        const paths = [
+            { points: [], color: '#a89c8a', baseWidth: 1.2, active: false, id: 0 },
+            { points: [], color: '#9a8e7c', baseWidth: 1.0, active: false, id: 1 },
+            { points: [], color: '#8c806e', baseWidth: 0.8, active: false, id: 2 },
+            { points: [], color: '#7e7260', baseWidth: 1.1, active: false, id: 3 },
+            { points: [], color: '#706452', baseWidth: 0.9, active: false, id: 4 }
+        ];
+        
+        // Generate wandering paths
+        function generatePaths() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const plainsWidth = canvas.width * 0.7;
+            const plainsHeight = canvas.height * 0.6;
+            
+            paths.forEach((path, idx) => {
+                const points = [];
+                let x = centerX + (Math.random() - 0.5) * plainsWidth * 0.3;
+                let y = centerY + (Math.random() - 0.5) * plainsHeight * 0.3;
+                
+                // Create meandering path
+                for (let i = 0; i < 80; i++) {
+                    points.push({ x, y });
+                    
+                    // Wander with slight bias toward center (returning to stillness)
+                    const angle = Math.random() * Math.PI * 2;
+                    const distance = 2 + Math.random() * 4;
+                    
+                    x += Math.cos(angle) * distance;
+                    y += Math.sin(angle) * distance;
+                    
+                    // Gentle pull toward center over time
+                    const dx = centerX - x;
+                    const dy = centerY - y;
+                    const distToCenter = Math.sqrt(dx*dx + dy*dy);
+                    
+                    if (distToCenter > plainsWidth * 0.4) {
+                        x += dx * 0.02;
+                        y += dy * 0.02;
+                    }
+                    
+                    // Keep within bounds
+                    x = Math.max(plainsWidth * 0.15, Math.min(canvas.width - plainsWidth * 0.15, x));
+                    y = Math.max(plainsHeight * 0.2, Math.min(canvas.height - plainsHeight * 0.2, y));
+                }
+                
+                // End near center (silence)
+                points.push({ 
+                    x: centerX + (Math.random() - 0.5) * 20, 
+                    y: centerY + (Math.random() - 0.5) * 20 
+                });
+                
+                path.points = points;
+            });
+        }
+        
+        // Draw topographic outlines (Beringian steppes)
+        function drawTopography() {
+            ctx.strokeStyle = '#5d5542';
+            ctx.lineWidth = 0.8;
+            ctx.globalAlpha = 0.3;
+            
+            // Draw some contour lines
+            const contours = 12;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            
+            for (let i = 0; i < contours; i++) {
+                ctx.beginPath();
+                const radius = 80 + i * 25;
+                const variance = 15;
+                
+                for (let a = 0; a < Math.PI * 2; a += 0.1) {
+                    const r = radius + Math.sin(a * 3) * variance + Math.cos(a * 5) * variance * 0.5;
+                    const x = centerX + Math.cos(a) * r;
+                    const y = centerY + Math.sin(a) * r;
+                    
+                    if (a === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                }
+                
+                ctx.closePath();
+                ctx.stroke();
+            }
+            
+            // Some additional terrain lines
+            ctx.beginPath();
+            ctx.moveTo(canvas.width * 0.2, canvas.height * 0.3);
+            ctx.bezierCurveTo(
+                canvas.width * 0.3, canvas.height * 0.4,
+                canvas.width * 0.5, canvas.height * 0.25,
+                canvas.width * 0.8, canvas.height * 0.35
+            );
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(canvas.width * 0.1, canvas.height * 0.7);
+            ctx.bezierCurveTo(
+                canvas.width * 0.4, canvas.height * 0.6,
+                canvas.width * 0.6, canvas.height * 0.8,
+                canvas.width * 0.9, canvas.height * 0.65
+            );
+            ctx.stroke();
+            
+            ctx.globalAlpha = 1;
+        }
+        
+        // Draw all paths
+        function drawPaths() {
+            paths.forEach(path => {
+                if (path.points.length < 2) return;
+                
+                ctx.beginPath();
+                ctx.moveTo(path.points[0].x, path.points[0].y);
+                
+                for (let i = 1; i < path.points.length; i++) {
+                    ctx.lineTo(path.points[i].x, path.points[i].y);
+                }
+                
+                let opacity = 0.15;
+                let width = path.baseWidth;
+                
+                if (path.active) {
+                    opacity = state.pathOpacity;
+                    width = path.baseWidth * (1 + opacity * 0.5);
+                }
+                
+                ctx.strokeStyle = path.color;
+                ctx.lineWidth = width;
+                ctx.globalAlpha = opacity;
+                ctx.stroke();
+            });
+            
+            ctx.globalAlpha = 1;
+        }
+        
+        // Draw weights on canvas
+        function drawWeights() {
+            // Draw head weight if placed
+            if (state.headWeight.placed) {
+                ctx.beginPath();
+                ctx.arc(state.headWeight.x, state.headWeight.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = '#5d5542';
+                ctx.fill();
+                ctx.strokeStyle = '#3a3529';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw subtle glow
+                ctx.beginPath();
+                ctx.arc(state.headWeight.x, state.headWeight.y, 12, 0, Math.PI * 2);
+                ctx.fillStyle = '#5d5542';
+                ctx.globalAlpha = 0.2;
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+            
+            // Draw map weight if placed
+            if (state.mapWeight.placed) {
+                ctx.beginPath();
+                ctx.arc(state.mapWeight.x, state.mapWeight.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = '#8b7d6b';
+                ctx.fill();
+                ctx.strokeStyle = '#5d5542';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                // Draw subtle glow
+                ctx.beginPath();
+                ctx.arc(state.mapWeight.x, state.mapWeight.y, 12, 0, Math.PI * 2);
+                ctx.fillStyle = '#8b7d6b';
+                ctx.globalAlpha = 0.2;
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+        
+        // Calculate which path to activate based on weight positions
+        function calculateActivePath() {
+            if (!state.headWeight.placed || !state.mapWeight.placed) {
+                return null;
+            }
+            
+            // Calculate midpoint between weights
+            const midX = (state.headWeight.x + state.mapWeight.x) / 2;
+            const midY = (state.headWeight.y + state.mapWeight.y) / 2;
+            
+            // Find closest path point to midpoint
+            let closestPath = null;
+            let minDist = Infinity;
+            
+            paths.forEach(path => {
+                // Check a sample of points along the path
+                for (let i = 0; i < path.points.length; i += 5) {
+                    const point = path.points[i];
+                    const dx = point.x - midX;
+                    const dy = point.y - midY;
+                    const dist = dx*dx + dy*dy;
+                    
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closestPath = path;
+                    }
+                }
+            });
+            
+            return closestPath;
+        }
+        
+        // Calculate fade duration based on mass difference
+        function calculateFadeDuration() {
+            const massDiff = Math.abs(state.headWeight.mass - state.mapWeight.mass);
+            // Longer fade with greater difference (up to 8 seconds)
+            return 2000 + massDiff * 6000;
+        }
+        
+        // Start fading animation
+        function startFading() {
+            if (state.fading) return;
+            
+            state.fading = true;
+            state.fadeStartTime = Date.now();
+            state.fadeDuration = calculateFadeDuration();
+            
+            document.getElementById('status').textContent = 
+                `Path lingers for ${(state.fadeDuration/1000).toFixed(1)} seconds`;
+        }
+        
+        // Check for stillness (no weights placed)
+        function checkStillness() {
+            if (!state.headWeight.placed && !state.mapWeight.placed) {
+                if (!state.silenceStart) {
+                    state.silenceStart = Date.now();
+                }
+                
+                const elapsed = Date.now() - state.silenceStart;
+                if (elapsed >= 3000 && !state.silenceAchieved) {
+                    achieveSilence();
+                }
+            } else {
+                state.silenceStart = null;
+                
+                if (state.silenceAchieved) {
+                    state.silenceAchieved = false;
+                    document.getElementById('silenceIndicator').classList.remove('show');
+                    document.getElementById('playWind').disabled = true;
+                    document.getElementById('audioStatus').textContent = '(Requires 3 seconds of stillness)';
+                }
+            }
+        }
+        
+        // Silence achieved!
+        function achieveSilence() {
+            state.silenceAchieved = true;
+            state.audioEnabled = true;
+            
+            document.getElementById('silenceIndicator').classList.add('show');
+            document.getElementById('playWind').disabled = false;
+            document.getElementById('audioStatus').textContent = '(Ready to play)';
+            document.getElementById('status').textContent = 'Silence found • Wind reward unlocked';
+            
+            // Play wind sound automatically once
+            setTimeout(() => {
+                if (state.audioEnabled) {
+                    playWindSound();
+                }
+            }, 500);
+        }
+        
+        // Wind sound using Web Audio API (music box-like notes)
+        function playWindSound() {
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // Create overlapping notes
+                const notes = [
+                    { freq: 392.00, time: 0, duration: 1.5 }, // G
+                    { freq: 329.63, time: 0.3, duration: 1.8 }, // E
+                    { freq: 261.63, time: 0.6, duration: 2.1 }, // C
+                    { freq: 196.00, time: 0.9, duration: 2.4 }, // G lower
+                    { freq: 164.81, time: 1.2, duration: 2.7 }, // E lower
+                ];
+                
+                notes.forEach(note => {
+                    setTimeout(() => {
+                        const oscillator = audioContext.createOscillator();
+                        const gainNode = audioContext.createGain();
+                        
+                        oscillator.connect(gainNode);
+                        gainNode.connect(audioContext.destination);
+                        
+                        oscillator.type = 'sine';
+                        oscillator.frequency.setValueAtTime(note.freq, audioContext.currentTime);
+                        
+                        // Gentle fade in/out
+                        gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+                        gainNode.gain.linearRampToValueAtTime(0.1, audioContext.currentTime + 0.3);
+                        gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + note.duration);
+                        
+                        // Slight pitch drift for wind-like effect
+                        oscillator.frequency.exponentialRampToValueAtTime(
+                            note.freq * (0.98 + Math.random() * 0.04), 
+                            audioContext.currentTime + note.duration
+                        );
+                        
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + note.duration);
+                    }, note.time * 1000);
+                });
+            } catch (e) {
+                console.log('Audio not supported or autoplay blocked');
+            }
+        }
+        
+        // Main draw function
+        function draw() {
+            // Clear with parchment-like color
+            ctx.fillStyle = '#f9f7f0';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw topography
+            drawTopography();
+            
+            // Update path opacity if fading
+            if (state.fading) {
+                const elapsed = Date.now() - state.fadeStartTime;
+                const progress = Math.min(elapsed / state.fadeDuration, 1);
+                state.pathOpacity = 1 - progress;
+                
+                if (progress >= 1) {
+                    state.fading = false;
+                    if (state.activePath) {
+                        state.activePath.active = false;
+                        state.activePath = null;
+                    }
+                    document.getElementById('status').textContent = 'Path faded to silence';
+                }
+            }
+            
+            // Draw paths
+            drawPaths();
+            
+            // Draw weights
+            drawWeights();
+            
+            requestAnimationFrame(draw);
+        }
+        
+        // Initialize
+        function init() {
+            generatePaths();
+            draw();
+            
+            // Check stillness every second
+            setInterval(checkStillness, 100);
+            
+            // Make weights draggable
+            const headWeight = document.getElementById('headWeight');
+            const mapWeight = document.getElementById('mapWeight');
+            
+            function makeDraggable(element, weightType) {
+                let isDragging = false;
+                let offsetX, offsetY;
+                
+                element.addEventListener('mousedown', startDrag);
+                element.addEventListener('touchstart', startDragTouch);
+                
+                function startDrag(e) {
+                    isDragging = true;
+                    const rect = canvas.getBoundingClientRect();
+                    offsetX = e.clientX - rect.left;
+                    offsetY = e.clientY - rect.top;
+                    
+                    document.addEventListener('mousemove', drag);
+                    document.addEventListener('mouseup', stopDrag);
+                    e.preventDefault();
+                }
+                
+                function startDragTouch(e) {
+                    isDragging = true;
+                    const touch = e.touches[0];
+                    const rect = canvas.getBoundingClientRect();
+                    offsetX = touch.clientX - rect.left;
+                    offsetY = touch.clientY - rect.top;
+                    
+                    document.addEventListener('touchmove', dragTouch);
+                    document.addEventListener('touchend', stopDrag);
+                    e.preventDefault();
+                }
+                
+                function drag(e) {
+                    if (!isDragging) return;
+                    
+                    const rect = canvas.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    
+                    updateWeightPosition(weightType, x, y);
+                }
+                
+                function dragTouch(e) {
+                    if (!isDragging) return;
+                    
+                    const touch = e.touches[0];
+                    const rect = canvas.getBoundingClientRect();
+                    const x = touch.clientX - rect.left;
+                    const y = touch.clientY - rect.top;
+                    
+                    updateWeightPosition(weightType, x, y);
+                }
+                
+                function stopDrag() {
+                    isDragging = false;
+                    document.removeEventListener('mousemove', drag);
+                    document.removeEventListener('mouseup', stopDrag);
+                    document.removeEventListener('touchmove', dragTouch);
+                    document.removeEventListener('touchend', stopDrag);
+                    
+                    // If weight was placed on canvas, start fading
+                    if (weightType === 'head' ? state.headWeight.placed : state.mapWeight.placed) {
+                        if (state.headWeight.placed && state.mapWeight.placed) {
+                            startFading();
+                        }
+                    }
+                }
+            }
+            
+            makeDraggable(headWeight, 'head');
+            makeDraggable(mapWeight, 'map');
+            
+            // Update weight position
+            function updateWeightPosition(type, x, y) {
+                // Check if within canvas
+                if (x >= 0 && x <= canvas.width && y >= 0 && y <= canvas.height) {
+                    if (type === 'head') {
+                        state.headWeight.x = x;
+                        state.headWeight.y = y;
+                        state.headWeight.placed = true;
+                    } else {
+                        state.mapWeight.x = x;
+                        state.mapWeight.y = y;
+                        state.mapWeight.placed = true;
+                    }
+                    
+                    // Calculate active path
+                    const newActivePath = calculateActivePath();
+                    if (newActivePath && newActivePath !== state.activePath) {
+                        // Deactivate old path
+                        if (state.activePath) {
+                            state.activePath.active = false;
+                        }
+                        
+                        // Activate new path
+                        state.activePath = newActivePath;
+                        state.activePath.active = true;
+                        state.pathOpacity = 1;
+                        state.fading = false;
+                        
+                        document.getElementById('status').textContent = 
+                            `Path found • Mass difference: ${Math.abs(state.headWeight.mass - state.mapWeight.mass).toFixed(2)}`;
+                    }
+                } else {
+                    // Weight outside canvas - remove it
+                    if (type === 'head') {
+                        state.headWeight.placed = false;
+                    } else {
+                        state.mapWeight.placed = false;
+                    }
+                    
+                    // If both removed, reset active path
+                    if (!state.headWeight.placed && !state.mapWeight.placed && state.activePath) {
+                        state.activePath.active = false;
+                        state.activePath = null;
+                        state.pathOpacity = 0;
+                        document.getElementById('status').textContent = 'Place weights on the map to find a path to silence';
+                    }
+                }
+            }
+            
+            // Wind sound button
+            document.getElementById('playWind').addEventListener('click', () => {
+                if (state.audioEnabled) {
+                    playWindSound();
+                }
+            });
+            
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                canvas.width = canvas.offsetWidth;
+                canvas.height = canvas.offsetHeight;
+                generatePaths();
+            });
+        }
+        
+        // Start everything
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Racing Lattice Neurofeedback</title>
+<style>
+body,html{margin:0;padding:0;overflow:hidden;background:#111;}
+canvas{display:block;}
+#toggle{position:absolute;top:10px;left:10px;padding:5px 10px;background:rgba(0,0,0,0.5);color:#fff;border:none;border-radius:4px;font-size:14px;cursor:pointer;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<button id="toggle">Pause</button>
+<script>
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+resize();
+window.addEventListener('resize',resize);
+
+const verts=[
+  {x:0.2, y:0.9},
+  {x:0.5, y:0.1},
+  {x:0.8, y:0.9}
+];
+let pos=[0,0]; // progress 0-1 along perimeter for each ribbon
+let colors=['#00bfa5','#ffb300'];
+let paused=false;
+document.getElementById('toggle').onclick=()=>{paused=!paused; document.getElementById('toggle').textContent=paused?'Resume':'Pause';};
+
+let sync=0.5; // synchrony 0-1
+let arousal=0.5;
+function randomWalk(val,rate){val+=(Math.random()*2-1)*rate; return Math.max(0,Math.min(1,val));}
+function updateStats(){
+  sync=randomWalk(sync,0.005);
+  arousal=randomWalk(arousal,0.003);
+}
+function getPerimeter(){ // compute lengths and total
+  const p=[];
+  for(let i=0;i<3;i++){
+    const a=verts[i];
+    const b=verts[(i+1)%3];
+    const dx=(b.x-a.x)*canvas.width;
+    const dy=(b.y-a.y)*canvas.height;
+    p.push(Math.hypot(dx,dy));
+  }
+  return p;
+}
+const segLengths=getPerimeter();
+const totalLen=segLengths.reduce((a,b)=>a+b,0);
+function progressToPoint(t){
+  let d=t*totalLen;
+  for(let i=0;i<3;i++){
+    if(d>segLengths[i]){
+      d-=segLengths[i];
+    }else{
+      const a=verts[i];
+      const b=verts[(i+1)%3];
+      const ratio=d/segLengths[i];
+      return {
+        x:(a.x+ (b.x-a.x)*ratio)*canvas.width,
+        y:(a.y+ (b.y-a.y)*ratio)*canvas.height
+      };
+    }
+  }
+  return {x:verts[0].x*canvas.width, y:verts[0].y*canvas.height};
+}
+let lastCross=false;
+function draw(){
+  if(paused){requestAnimationFrame(draw);return;}
+  updateStats();
+  // audio init
+  if(!window.humOsc){
+    const ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+    const osc=ctxAudio.createOscillator();
+    const gain=ctxAudio.createGain();
+    osc.type='sine';
+    osc.connect(gain).connect(ctxAudio.destination);
+    osc.start();
+    window.humOsc={ctx:ctxAudio,osc,gain};
+  }
+  const speedBase=0.0005;
+  const speed=speedBase*(0.5+sync);
+  for(let i=0;i<2;i++) pos[i]=(pos[i]+speed)%1;
+  // detect overtaking
+  const crossing= (pos[0]-pos[1]+1)%1 < 0.01 || (pos[1]-pos[0]+1)%1 < 0.01;
+  if(crossing && !lastCross){
+    const ctxAudio=window.humOsc.ctx;
+    const buffer=ctxAudio.createBuffer(1,ctxAudio.sampleRate*0.05,ctxAudio.sampleRate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+    const src=ctxAudio.createBufferSource();
+    src.buffer=buffer;
+    src.connect(ctxAudio.destination);
+    src.start();
+  }
+  lastCross=crossing;
+  // hum pitch & volume
+  window.humOsc.osc.frequency.setValueAtTime(80+speed*2000,window.humOsc.ctx.currentTime);
+  window.humOsc.gain.gain.setTargetAtTime(0.02+sync*0.03,window.humOsc.ctx.currentTime,0.01);
+  // background gradient based on arousal
+  const grad=ctx.createLinearGradient(0,0,0,canvas.height);
+  const bright=0.3+arousal*0.5;
+  grad.addColorStop(0,`hsl(210,30%,${bright*100}%)`);
+  grad.addColorStop(1,`hsl(210,30%,${(bright-0.2)*100}%)`);
+  ctx.fillStyle=grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  // track
+  ctx.strokeStyle='#555';
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  for(let i=0;i<3;i++){
+    const v=verts[i];
+    ctx.lineTo(v.x*canvas.width, v.y*canvas.height);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  // ribbons
+  for(let i=0;i<2;i++) {
+    const pt=progressToPoint(pos[i]);
+    ctx.strokeStyle=colors[i];
+    ctx.lineWidth=8;
+    ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.arc(pt.x,pt.y,12,0,Math.PI*2);
+    ctx.stroke();
+  }
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>

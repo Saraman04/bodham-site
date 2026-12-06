@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Racing Lattice Neurofeedback</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: linear-gradient(to bottom, #0a0f1c, #1a2b3a);
+  font-family: 'Segoe UI', sans-serif;
+  color: #e0f7fa;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px;
+}
+
+#container {
+  position: relative;
+  width: 95vmin;
+  height: 95vmin;
+  max-width: 700px;
+  max-height: 700px;
+}
+
+#canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  box-shadow: 0 0 40px rgba(0, 200, 255, 0.15);
+}
+
+#controls {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 15px;
+  background: rgba(20, 30, 48, 0.8);
+  padding: 15px 25px;
+  border-radius: 50px;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(100, 200, 255, 0.2);
+}
+
+button {
+  background: rgba(0, 150, 200, 0.3);
+  border: 1px solid rgba(0, 200, 255, 0.5);
+  color: #b3e5fc;
+  padding: 10px 20px;
+  border-radius: 30px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: all 0.3s;
+}
+
+button:hover {
+  background: rgba(0, 180, 255, 0.5);
+  transform: scale(1.05);
+}
+
+#info {
+  position: absolute;
+  top: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  background: rgba(10, 20, 35, 0.7);
+  padding: 12px 25px;
+  border-radius: 30px;
+  font-size: 0.95rem;
+  max-width: 80%;
+  line-height: 1.4;
+  border: 1px solid rgba(100, 220, 255, 0.2);
+}
+
+#info span {
+  color: #80deea;
+  font-weight: bold;
+}
+
+#dataDisplay {
+  position: absolute;
+  top: 80px;
+  right: 25px;
+  background: rgba(15, 25, 40, 0.8);
+  padding: 15px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  width: 180px;
+  border: 1px solid rgba(0, 200, 255, 0.2);
+}
+
+.data-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.label { color: #b2ebf2; }
+.value { color: #ffcc80; font-family: monospace; }
+
+.ribbon-label {
+  position: absolute;
+  bottom: 120px;
+  left: 25px;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ribbon-label div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.swatch {
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+#tealSwatch { background: #00e5ff; }
+#amberSwatch { background: #ffb300; }
+</style>
+</head>
+<body>
+  <div id="container">
+    <canvas id="canvas"></canvas>
+    <div id="info">Two minds, one flow: <span>teal</span> (human) & <span>amber</span> (AI) ribbons glide around a triangular neuro‑circuit. Speed and curvature reflect real‑time synchrony.</div>
+    <div id="dataDisplay">
+      <div class="data-row"><div class="label">Sync (θ)</div><div id="syncValue" class="value">0.72</div></div>
+      <div class="data-row"><div class="label">Flow (Φ)</div><div id="flowValue" class="value">0.65</div></div>
+      <div class="data-row"><div class="label">Arousal</div><div id="arousalValue" class="value">0.48</div></div>
+      <div class="data-row"><div class="label">Overtakes</div><div id="overtakeValue" class="value">3</div></div>
+    </div>
+    <div class="ribbon-label">
+      <div><div class="swatch" id="tealSwatch"></div> Human (teal)</div>
+      <div><div class="swatch" id="amberSwatch"></div> AI (amber)</div>
+    </div>
+    <div id="controls">
+      <button id="tapBtn">Tap Together</button>
+      <button id="breatheBtn">Breathe Together</button>
+      <button id="resetBtn">Reset Circuit</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const tapBtn = document.getElementById('tapBtn');
+    const breatheBtn = document.getElementById('breatheBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const syncValue = document.getElementById('syncValue');
+    const flowValue = document.getElementById('flowValue');
+    const arousalValue = document.getElementById('arousalValue');
+    const overtakeValue = document.getElementById('overtakeValue');
+
+    let width, height, centerX, centerY, radius;
+    let tealRibbon = { points: [], phase: 0, speed: 0.005, color: '#00e5ff' };
+    let amberRibbon = { points: [], phase: Math.PI * 0.3, speed: 0.0045, color: '#ffb300' };
+    let sync = 0.72, flow = 0.65, arousal = 0.48;
+    let overtakes = 3;
+    let audioContext, gainNode, oscillator, overtakeSound;
+    let lastOvertakeCheck = 0;
+    let taskActive = false;
+
+    function resize() {
+      width = canvas.width = canvas.clientWidth;
+      height = canvas.height = canvas.clientHeight;
+      centerX = width / 2;
+      centerY = height / 2;
+      radius = Math.min(width, height) * 0.35;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function triPoint(t, offset = 0) {
+      const angle = t * Math.PI * 2 + offset;
+      const stretch = 0.85 + 0.15 * Math.sin(t * Math.PI * 6);
+      const x = centerX + Math.cos(angle) * radius * stretch;
+      const y = centerY + Math.sin(angle) * radius * stretch;
+      return { x, y };
+    }
+
+    function updateMetrics() {
+      const drift = 0.002;
+      const noise = () => (Math.random() - 0.5) * 0.03;
+      if (taskActive) {
+        sync = Math.min(0.95, sync + 0.008 + noise());
+        flow = Math.min(0.9, flow + 0.006 + noise());
+        arousal = Math.max(0.3, arousal - 0.005 + noise());
+      } else {
+        sync = Math.max(0.4, sync - drift + noise());
+        flow = Math.max(0.4, flow - drift + noise());
+        arousal = Math.min(0.7, arousal + drift + noise());
+      }
+      syncValue.textContent = sync.toFixed(2);
+      flowValue.textContent = flow.toFixed(2);
+      arousalValue.textContent = arousal.toFixed(2);
+      overtakeValue.textContent = overtakes;
+    }
+
+    function updateRibbons() {
+      tealRibbon.speed = 0.004 + sync * 0.008;
+      amberRibbon.speed = 0.0035 + flow * 0.007;
+      tealRibbon.phase += tealRibbon.speed;
+      amberRibbon.phase += amberRibbon.speed;
+      const smooth = 0.3 + flow * 0.5;
+      tealRibbon.points = [];
+      amberRibbon.points = [];
+      for (let i = 0; i < 50; i++) {
+        const t = i / 49;
+        const offset = smooth * Math.sin(t * Math.PI * 4 + tealRibbon.phase) * 0.1;
+        tealRibbon.points.push(triPoint(t, offset));
+        const offset2 = smooth * Math.sin(t * Math.PI * 4 + amberRibbon.phase + 1) * 0.1;
+        amberRibbon.points.push(triPoint(t, offset2));
+      }
+      if (Date.now() - lastOvertakeCheck > 2000) {
+        if (Math.abs(tealRibbon.phase - amberRibbon.phase) > Math.PI * 1.5) {
+          overtakes++;
+          playOvertakeSound();
+          lastOvertakeCheck = Date.now();
+        }
+      }
+    }
+
+    function drawCircuit() {
+      ctx.strokeStyle = 'rgba(100, 200, 255, 0.15)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      for (let i = 0; i <= 3; i++) {
+        const p = triPoint(i / 3);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const innerRadius = radius * 0.7;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, innerRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function drawRibbon(ribbon) {
+      if (ribbon.points.length < 2) return;
+      const gradient = ctx.createLinearGradient(0, centerY - radius, 0, centerY + radius);
+      gradient.addColorStop(0, ribbon.color);
+      gradient.addColorStop(1, ribbon.color + '88');
+      ctx.strokeStyle = gradient;
+      ctx.lineWidth = 3 + flow * 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ribbon.points[0].x, ribbon.points[0].y);
+      for (let i = 1; i < ribbon.points.length; i++) {
+        const p = ribbon.points[i];
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      const head = ribbon.points[ribbon.points.length - 1];
+      ctx.fillStyle = ribbon.color;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 5 + sync * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawBackground() {
+      const bgLight = 0.1 + arousal * 0.2;
+      ctx.fillStyle = `rgba(10, 20, 35, ${bgLight})`;
+      ctx.fillRect(0, 0, width, height);
+      const skyGradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius * 2);
+      skyGradient.addColorStop(0, `rgba(100, 180, 255, ${0.05 + sync * 0.1})`);
+      skyGradient.addColorStop(1, `rgba(20, 40, 70, ${0.8})`);
+      ctx.fillStyle = skyGradient;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    function initAudio() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        gainNode = audioContext.createGain();
+        gainNode.connect(audioContext.destination);
+        gainNode.gain.value = 0.1;
+        oscillator = audioContext.createOscillator();
+        oscillator.connect(gainNode);
+        oscillator.start();
+        oscillator.frequency.value = 180;
+        overtakeSound = audioContext.createOscillator();
+        const overtakeGain = audioContext.createGain();
+        overtakeSound.connect(overtakeGain);
+        overtakeGain.connect(audioContext.destination);
+        overtakeSound.frequency.value = 600;
+        overtakeGain.gain.value = 0;
+        overtakeSound.start();
+      }
+    }
+
+    function updateAudio() {
+      if (!audioContext) return;
+      const baseFreq = 160 + sync * 60;
+      oscillator.frequency.setTargetAtTime(baseFreq, audioContext.currentTime, 0.1);
+      gainNode.gain.setTargetAtTime(0.08 + flow * 0.07, audioContext.currentTime, 0.1);
+    }
+
+    function playOvertakeSound() {
+      if (!audioContext) return;
+      const gain = audioContext.createGain();
+      const osc = audioContext.createOscillator();
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.frequency.value = 800;
+      gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.3);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.3);
+    }
+
+    function animate() {
+      drawBackground();
+      drawCircuit();
+      updateMetrics();
+      updateRibbons();
+      drawRibbon(tealRibbon);
+      drawRibbon(amberRibbon);
+      updateAudio();
+      requestAnimationFrame(animate);
+    }
+
+    tapBtn.addEventListener('click', () => {
+      taskActive = true;
+      setTimeout(() => taskActive = false, 8000);
+    });
+    breatheBtn.addEventListener('click', () => {
+      taskActive = true;
+      setTimeout(() => taskActive = false, 12000);
+    });
+    resetBtn.addEventListener('click', () => {
+      tealRibbon.phase = 0;
+      amberRibbon.phase = Math.PI * 0.3;
+      overtakes = 0;
+      sync = 0.5;
+      flow = 0.5;
+      arousal = 0.5;
+    });
+
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const dist = Math.hypot(x - centerX, y - centerY);
+      if (dist < radius * 1.2) {
+        taskActive = true;
+        setTimeout(() => taskActive = false, 5000);
+      }
+    });
+
+    window.addEventListener('load', () => {
+      initAudio();
+      animate();
+    });
+  </script>
+</body>
+</html>
