@@ -3,712 +3,416 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prototype: Lycaenid Neural Lace</title>
+    <title>Prototype of Lycaenid Neural Lace</title>
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Segoe UI', system-ui, sans-serif;
         }
-
         body {
-            background: #0a0a12;
-            color: #e0e0ff;
-            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
+            background: #111;
+            color: #eee;
+            line-height: 1.6;
             padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+            max-width: 1000px;
+            margin: 0 auto;
             overflow-x: hidden;
         }
-
-        .container {
-            max-width: 1000px;
-            width: 100%;
-        }
-
         header {
             text-align: center;
             margin-bottom: 30px;
-            padding: 20px;
-            border-bottom: 1px solid #2a2a4a;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #333;
         }
-
         h1 {
             font-size: 2.2rem;
-            margin-bottom: 8px;
-            color: #b3b8ff;
-            font-weight: 300;
-            letter-spacing: 1px;
+            margin-bottom: 10px;
+            color: #9cf;
         }
-
         .subtitle {
-            font-size: 1rem;
-            opacity: 0.7;
-            max-width: 600px;
-            margin: 0 auto;
-            line-height: 1.5;
-        }
-
-        .simulation-area {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 30px;
-            margin-bottom: 40px;
-        }
-
-        .controls {
-            flex: 1;
-            min-width: 300px;
-            background: #151522;
-            border-radius: 16px;
-            padding: 25px;
-            border: 1px solid #2a2a4a;
-            box-shadow: 0 8px 24px rgba(0, 0, 20, 0.3);
-        }
-
-        .control-group {
-            margin-bottom: 25px;
-        }
-
-        .control-group h3 {
+            color: #aaa;
             font-size: 1.1rem;
-            margin-bottom: 12px;
-            color: #9da5ff;
-            font-weight: 500;
+            max-width: 700px;
+            margin: 0 auto 20px;
         }
-
-        .slider-container {
-            margin-bottom: 18px;
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
         }
-
-        .slider-label {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 6px;
-            font-size: 0.9rem;
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
         }
-
-        .slider-value {
-            color: #b3b8ff;
-            font-variant-numeric: tabular-nums;
+        .panel {
+            background: #1a1a1a;
+            border-radius: 12px;
+            padding: 25px;
+            border: 1px solid #333;
         }
-
+        .panel h2 {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            color: #9cf;
+        }
+        .control-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #ccc;
+        }
         input[type="range"] {
             width: 100%;
-            height: 6px;
+            margin-bottom: 10px;
             -webkit-appearance: none;
-            background: linear-gradient(to right, #2a2a4a, #4a4a8a);
-            border-radius: 3px;
+            height: 8px;
+            background: #333;
+            border-radius: 4px;
             outline: none;
         }
-
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
             width: 18px;
             height: 18px;
             border-radius: 50%;
-            background: #7a7aff;
+            background: #9cf;
             cursor: pointer;
-            border: 2px solid #b3b8ff;
-            box-shadow: 0 0 8px rgba(122, 122, 255, 0.5);
         }
-
-        .visualization {
-            flex: 2;
-            min-width: 300px;
-            background: #0f0f1a;
-            border-radius: 16px;
-            padding: 25px;
-            border: 1px solid #2a2a4a;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+        .value-display {
+            display: inline-block;
+            margin-left: 10px;
+            font-weight: bold;
+            color: #9cf;
+        }
+        .viz-container {
             position: relative;
+            height: 350px;
+            background: #000;
+            border-radius: 12px;
             overflow: hidden;
-            min-height: 500px;
+            border: 1px solid #444;
         }
-
-        .lace-container {
-            position: relative;
-            width: 300px;
-            height: 300px;
-            margin: 20px auto;
-        }
-
-        .lace-background {
-            position: absolute;
+        canvas {
+            display: block;
             width: 100%;
             height: 100%;
-            border-radius: 50%;
-            background: radial-gradient(circle at center, #1a1a2a 0%, #0a0a12 70%);
-            border: 1px solid #2a2a4a;
         }
-
-        .lace-fiber {
-            position: absolute;
-            width: 2px;
-            background: linear-gradient(to right, transparent, #7a7aff, transparent);
-            transform-origin: center center;
-            opacity: 0.4;
-            border-radius: 1px;
-        }
-
-        .neuron {
-            position: absolute;
-            width: 24px;
-            height: 24px;
-            background: radial-gradient(circle at 30% 30%, #ff5555, #aa0000);
-            border-radius: 50%;
-            box-shadow: 0 0 12px rgba(255, 85, 85, 0.6);
-            z-index: 10;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 0.7rem;
-            font-weight: bold;
-        }
-
-        .signal-pulse {
-            position: absolute;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(122, 122, 255, 0.8) 0%, rgba(122, 122, 255, 0) 70%);
-            pointer-events: none;
-            z-index: 5;
-        }
-
-        .electrode {
-            position: absolute;
-            width: 16px;
-            height: 16px;
-            background: radial-gradient(circle at 30% 30%, #55ff55, #00aa00);
-            border-radius: 50%;
-            box-shadow: 0 0 8px rgba(85, 255, 85, 0.6);
-            z-index: 15;
-        }
-
-        .info-panel {
-            margin-top: 25px;
-            padding: 20px;
-            background: #151522;
-            border-radius: 12px;
-            border: 1px solid #2a2a4a;
-            width: 100%;
-        }
-
-        .info-panel h3 {
-            margin-bottom: 12px;
-            color: #9da5ff;
-        }
-
-        .metrics {
+        .outputs {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            grid-template-columns: 1fr 1fr;
             gap: 15px;
-            margin-top: 15px;
+            margin-top: 20px;
         }
-
-        .metric {
-            background: #1a1a2a;
-            padding: 12px;
+        .output-box {
+            background: #222;
+            padding: 15px;
             border-radius: 8px;
-            border-left: 3px solid #7a7aff;
-        }
-
-        .metric-label {
-            font-size: 0.85rem;
-            opacity: 0.7;
-            margin-bottom: 4px;
-        }
-
-        .metric-value {
-            font-size: 1.2rem;
-            font-variant-numeric: tabular-nums;
-            color: #b3b8ff;
-        }
-
-        .instructions {
-            max-width: 800px;
-            margin: 30px auto;
-            padding: 20px;
-            background: #151522;
-            border-radius: 12px;
-            border: 1px solid #2a2a4a;
-            line-height: 1.6;
-        }
-
-        .instructions h3 {
-            margin-bottom: 15px;
-            color: #9da5ff;
-        }
-
-        .instructions ul {
-            padding-left: 20px;
-            margin-bottom: 15px;
-        }
-
-        .instructions li {
-            margin-bottom: 8px;
-        }
-
-        footer {
             text-align: center;
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px solid #2a2a4a;
+        }
+        .output-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #9cf;
+        }
+        .output-label {
             font-size: 0.9rem;
-            opacity: 0.6;
+            color: #aaa;
+        }
+        button {
+            background: #9cf;
+            color: #111;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
             width: 100%;
         }
-
-        @media (max-width: 768px) {
-            .simulation-area {
-                flex-direction: column;
-            }
-            
-            .lace-container {
-                width: 250px;
-                height: 250px;
-            }
+        button:hover {
+            background: #7ad;
         }
-
-        .pulse-animation {
-            animation: pulse 1.5s ease-out infinite;
+        .tooltip {
+            position: relative;
+            display: inline-block;
+            margin-left: 5px;
+            color: #9cf;
+            cursor: help;
+            border-bottom: 1px dotted #9cf;
         }
-
-        @keyframes pulse {
-            0% { transform: scale(0.8); opacity: 0.8; }
-            100% { transform: scale(1.5); opacity: 0; }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 250px;
+            background: #222;
+            color: #eee;
+            text-align: left;
+            padding: 10px;
+            border-radius: 6px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            border: 1px solid #444;
+        }
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+        footer {
+            margin-top: 30px;
+            text-align: center;
+            color: #666;
+            font-size: 0.9rem;
         }
     </style>
 </head>
 <body>
+    <header>
+        <h1>Prototype of Lycaenid Neural Lace</h1>
+        <p class="subtitle">An interactive simulation of the nanostructured interface between a butterfly‑scale‑inspired photonic lattice and neural tissue. Adjust parameters to explore photon‑to‑neuron transduction.</p>
+    </header>
     <div class="container">
-        <header>
-            <h1>Prototype of Lycaenid Neural Lace</h1>
-            <p class="subtitle">An interactive simulation of neural interface coupling. Adjust parameters to see how the lace integrates with simulated neurons.</p>
-        </header>
-
-        <div class="simulation-area">
-            <div class="controls">
-                <div class="control-group">
-                    <h3>Lace Configuration</h3>
-                    <div class="slider-container">
-                        <div class="slider-label">
-                            <span>Fiber Density</span>
-                            <span class="slider-value" id="densityValue">65%</span>
-                        </div>
-                        <input type="range" id="densitySlider" min="10" max="100" value="65">
-                    </div>
-                    
-                    <div class="slider-container">
-                        <div class="slider-label">
-                            <span>Electrode Placement</span>
-                            <span class="slider-value" id="electrodeValue">0.7</span>
-                        </div>
-                        <input type="range" id="electrodeSlider" min="0.1" max="1.5" step="0.1" value="0.7">
-                    </div>
-                </div>
-
-                <div class="control-group">
-                    <h3>Signal Properties</h3>
-                    <div class="slider-container">
-                        <div class="slider-label">
-                            <span>Signal Amplitude</span>
-                            <span class="slider-value" id="amplitudeValue">0.8</span>
-                        </div>
-                        <input type="range" id="amplitudeSlider" min="0.1" max="2.0" step="0.1" value="0.8">
-                    </div>
-                    
-                    <div class="slider-container">
-                        <div class="slider-label">
-                            <span>Signal Timing (ms)</span>
-                            <span class="slider-value" id="timingValue">120</span>
-                        </div>
-                        <input type="range" id="timingSlider" min="50" max="500" step="10" value="120">
-                    </div>
-                </div>
-
-                <div class="control-group">
-                    <h3>Coupling</h3>
-                    <div class="slider-container">
-                        <div class="slider-label">
-                            <span>Neural Coupling</span>
-                            <span class="slider-value" id="couplingValue">0.75</span>
-                        </div>
-                        <input type="range" id="couplingSlider" min="0.1" max="1.0" step="0.05" value="0.75">
-                    </div>
-                    
-                    <button id="pulseButton" style="width: 100%; padding: 12px; background: linear-gradient(to right, #4a4a8a, #7a7aff); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1rem; margin-top: 10px;">Trigger Signal Pulse</button>
-                </div>
+        <div class="panel">
+            <h2>Design Parameters</h2>
+            <div class="control-group">
+                <label>Lattice Spacing (nm) <span class="tooltip">?
+                    <span class="tooltiptext">Distance between periodic nanostructures. Determines which wavelengths are resonantly enhanced.</span>
+                </span></label>
+                <input type="range" id="spacing" min="300" max="700" value="450" step="10">
+                <span class="value-display" id="spacingValue">450 nm</span>
             </div>
-
-            <div class="visualization">
-                <div class="lace-container" id="laceContainer">
-                    <div class="lace-background"></div>
-                    <!-- Fibers and elements will be generated by JavaScript -->
+            <div class="control-group">
+                <label>Incident Light Wavelength (nm) <span class="tooltip">?
+                    <span class="tooltiptext">Wavelength of incoming light. Maximum transduction occurs when it matches the lattice resonance.</span>
+                </span></label>
+                <input type="range" id="wavelength" min="400" max="800" value="550" step="10">
+                <span class="value-display" id="wavelengthValue">550 nm</span>
+            </div>
+            <div class="control-group">
+                <label>Electrical Bias (mV) <span class="tooltip">?
+                    <span class="tooltiptext">Voltage applied across the interface to modulate charge-carrier mobility.</span>
+                </span></label>
+                <input type="range" id="bias" min="0" max="200" value="100" step="5">
+                <span class="value-display" id="biasValue">100 mV</span>
+            </div>
+            <div class="control-group">
+                <label>Tissue Conductivity (S/m) <span class="tooltip">?
+                    <span class="tooltiptext">Modeled conductivity of the neural tissue layer. Affects signal coupling efficiency.</span>
+                </span></label>
+                <input type="range" id="conductivity" min="0.1" max="2.0" value="0.8" step="0.1">
+                <span class="value-display" id="conductivityValue">0.8 S/m</span>
+            </div>
+            <button id="resetBtn">Reset to Default</button>
+            <button id="exportBtn">Export Data (JSON)</button>
+        </div>
+        <div class="panel">
+            <h2>Transduction Visualization</h2>
+            <div class="viz-container">
+                <canvas id="simCanvas"></canvas>
+            </div>
+            <div class="outputs">
+                <div class="output-box">
+                    <div class="output-value" id="signalValue">0.72</div>
+                    <div class="output-label">Signal Amplitude (a.u.)</div>
                 </div>
-                
-                <div class="info-panel">
-                    <h3>Real-time Metrics</h3>
-                    <div class="metrics">
-                        <div class="metric">
-                            <div class="metric-label">Signal Propagation</div>
-                            <div class="metric-value" id="propagationValue">68%</div>
-                        </div>
-                        <div class="metric">
-                            <div class="metric-label">Network Entropy</div>
-                            <div class="metric-value" id="entropyValue">0.42</div>
-                        </div>
-                        <div class="metric">
-                            <div class="metric-label">Coupling Efficiency</div>
-                            <div class="metric-value" id="efficiencyValue">0.71</div>
-                        </div>
-                        <div class="metric">
-                            <div class="metric-label">Active Neurons</div>
-                            <div class="metric-value" id="activeNeuronsValue">3/8</div>
-                        </div>
-                    </div>
+                <div class="output-box">
+                    <div class="output-value" id="latencyValue">4.8</div>
+                    <div class="output-label">Latency (ms)</div>
                 </div>
             </div>
         </div>
-
-        <div class="instructions">
-            <h3>How to Experiment</h3>
-            <ul>
-                <li><strong>Fiber Density</strong>: Controls how many conductive fibers are in the lace mesh. Higher density increases signal capture but may cause interference.</li>
-                <li><strong>Electrode Placement</strong>: Adjusts how closely electrodes couple to neurons. Lower values simulate poor contact, higher values show optimal coupling.</li>
-                <li><strong>Signal Amplitude</strong>: Changes the strength of neural signals. Watch how different amplitudes propagate through the network.</li>
-                <li><strong>Signal Timing</strong>: Modifies the interval between signal pulses. Faster timing shows rapid-fire patterns; slower timing shows isolated propagation.</li>
-                <li><strong>Neural Coupling</strong>: Determines how effectively the lace interfaces with neurons. Higher coupling yields stronger signal transfer.</li>
-                <li><strong>Trigger Signal Pulse</strong>: Manually fire a signal to see how it spreads through the current configuration.</li>
-            </ul>
-            <p>The simulation visualizes how a Lycaenid Neural Lace might interface with neural tissue. This is a simplified model for intuitive understanding—real biological systems are far more complex.</p>
-        </div>
-
-        <footer>
-            Prototype simulation • Lycaenid Neural Lace concept • Interactive visualization for intuitive understanding
-        </footer>
     </div>
-
+    <div class="panel" style="margin-top: 30px;">
+        <h2>How It Works</h2>
+        <p style="margin-bottom: 15px;">The Lycaenid Neural Lace uses a photonic crystal lattice inspired by butterfly wing scales. Light at a specific wavelength is resonantly trapped, generating localized electric fields that modulate charge carriers in an adjacent semiconductor layer. These carriers induce a transmembrane potential change in nearby neurons, transducing light into a neural signal.</p>
+        <p><strong>Step‑by‑step:</strong></p>
+        <ol style="padding-left: 20px; margin-bottom: 15px;">
+            <li>Incident light enters the lattice; if its wavelength matches the lattice spacing, it is resonantly enhanced.</li>
+            <li>Enhanced light creates strong local electric fields in the active layer.</li>
+            <li>Electrical bias accelerates charge‑carrier separation.</li>
+            <li>Carriers couple into neural tissue; higher tissue conductivity improves coupling.</li>
+            <li>Resulting signal amplitude and latency are displayed.</li>
+        </ol>
+        <p>Adjust the sliders to see how design choices affect performance.</p>
+    </div>
+    <footer>
+        <p>Prototype simulation for exploration and design validation. Not a physical device.</p>
+    </footer>
     <script>
-        // Configuration
-        const config = {
-            neurons: 8,
-            fibers: 50,
-            electrodes: 3
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const spacingSlider = document.getElementById('spacing');
+        const wavelengthSlider = document.getElementById('wavelength');
+        const biasSlider = document.getElementById('bias');
+        const conductivitySlider = document.getElementById('conductivity');
+        const spacingValue = document.getElementById('spacingValue');
+        const wavelengthValue = document.getElementById('wavelengthValue');
+        const biasValue = document.getElementById('biasValue');
+        const conductivityValue = document.getElementById('conductivityValue');
+        const signalValue = document.getElementById('signalValue');
+        const latencyValue = document.getElementById('latencyValue');
+        const resetBtn = document.getElementById('resetBtn');
+        const exportBtn = document.getElementById('exportBtn');
+
+        let params = {
+            spacing: 450,
+            wavelength: 550,
+            bias: 100,
+            conductivity: 0.8
         };
 
-        // State
-        let activePulses = [];
-        let neuronStates = Array(config.neurons).fill(0);
-        let lastPulseTime = 0;
-        let animationId = null;
-
-        // DOM Elements
-        const laceContainer = document.getElementById('laceContainer');
-        const densitySlider = document.getElementById('densitySlider');
-        const electrodeSlider = document.getElementById('electrodeSlider');
-        const amplitudeSlider = document.getElementById('amplitudeSlider');
-        const timingSlider = document.getElementById('timingSlider');
-        const couplingSlider = document.getElementById('couplingSlider');
-        const pulseButton = document.getElementById('pulseButton');
-
-        // Value displays
-        const densityValue = document.getElementById('densityValue');
-        const electrodeValue = document.getElementById('electrodeValue');
-        const amplitudeValue = document.getElementById('amplitudeValue');
-        const timingValue = document.getElementById('timingValue');
-        const couplingValue = document.getElementById('couplingValue');
-        const propagationValue = document.getElementById('propagationValue');
-        const entropyValue = document.getElementById('entropyValue');
-        const efficiencyValue = document.getElementById('efficiencyValue');
-        const activeNeuronsValue = document.getElementById('activeNeuronsValue');
-
-        // Initialize
-        function init() {
-            createNeurons();
-            createFibers();
-            createElectrodes();
-            setupEventListeners();
-            updateMetrics();
-            startAnimation();
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            draw();
         }
 
-        // Create neurons in a circular pattern
-        function createNeurons() {
-            const centerX = laceContainer.offsetWidth / 2;
-            const centerY = laceContainer.offsetHeight / 2;
-            const radius = Math.min(centerX, centerY) * 0.7;
-
-            for (let i = 0; i < config.neurons; i++) {
-                const angle = (i / config.neurons) * Math.PI * 2;
-                const x = centerX + Math.cos(angle) * radius;
-                const y = centerY + Math.sin(angle) * radius;
-
-                const neuron = document.createElement('div');
-                neuron.className = 'neuron';
-                neuron.style.left = `${x - 12}px`;
-                neuron.style.top = `${y - 12}px`;
-                neuron.textContent = i + 1;
-                neuron.dataset.index = i;
-                laceContainer.appendChild(neuron);
-            }
+        function updateDisplays() {
+            spacingValue.textContent = params.spacing + ' nm';
+            wavelengthValue.textContent = params.wavelength + ' nm';
+            biasValue.textContent = params.bias + ' mV';
+            conductivityValue.textContent = params.conductivity.toFixed(1) + ' S/m';
         }
 
-        // Create lace fibers
-        function createFibers() {
-            const fibers = parseInt(densitySlider.value) / 100 * config.fibers;
-            
-            // Clear existing fibers
-            document.querySelectorAll('.lace-fiber').forEach(f => f.remove());
-            
-            const centerX = laceContainer.offsetWidth / 2;
-            const centerY = laceContainer.offsetHeight / 2;
-            
-            for (let i = 0; i < fibers; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const length = 50 + Math.random() * 150;
-                const width = 0.5 + Math.random() * 1.5;
-                
-                const fiber = document.createElement('div');
-                fiber.className = 'lace-fiber';
-                fiber.style.width = `${width}px`;
-                fiber.style.height = `${length}px`;
-                fiber.style.left = `${centerX - width/2}px`;
-                fiber.style.top = `${centerY - length/2}px`;
-                fiber.style.transform = `rotate(${angle}rad)`;
-                fiber.style.opacity = 0.3 + Math.random() * 0.3;
-                laceContainer.appendChild(fiber);
-            }
-        }
-
-        // Create electrodes
-        function createElectrodes() {
-            // Clear existing electrodes
-            document.querySelectorAll('.electrode').forEach(e => e.remove());
-            
-            const centerX = laceContainer.offsetWidth / 2;
-            const centerY = laceContainer.offsetHeight / 2;
-            const radius = Math.min(centerX, centerY) * 0.4;
-            
-            for (let i = 0; i < config.electrodes; i++) {
-                const angle = (i / config.electrodes) * Math.PI * 2 + Math.PI/6;
-                const x = centerX + Math.cos(angle) * radius;
-                const y = centerY + Math.sin(angle) * radius;
-
-                const electrode = document.createElement('div');
-                electrode.className = 'electrode';
-                electrode.style.left = `${x - 8}px`;
-                electrode.style.top = `${y - 8}px`;
-                laceContainer.appendChild(electrode);
-            }
-        }
-
-        // Create a signal pulse
-        function createPulse(x, y, amplitude, coupling) {
-            const pulse = document.createElement('div');
-            pulse.className = 'signal-pulse pulse-animation';
-            pulse.style.left = `${x}px`;
-            pulse.style.top = `${y}px`;
-            pulse.style.width = '0px';
-            pulse.style.height = '0px';
-            pulse.style.backgroundColor = `rgba(122, 122, 255, ${0.3 + amplitude * 0.5})`;
-            
-            laceContainer.appendChild(pulse);
-            
-            const pulseData = {
-                element: pulse,
-                x,
-                y,
-                amplitude,
-                coupling,
-                startTime: Date.now(),
-                radius: 0
+        function computeMetrics() {
+            // Simplified model: signal peaks when wavelength matches spacing
+            const resonanceMatch = Math.exp(-Math.pow((params.wavelength - params.spacing) / 100, 2));
+            const signal = resonanceMatch * (params.bias / 100) * params.conductivity;
+            // Latency decreases with better match and higher bias
+            const latency = 10 - 5 * resonanceMatch - 0.02 * params.bias;
+            return {
+                signal: Math.min(1.0, signal).toFixed(2),
+                latency: Math.max(1.0, latency).toFixed(1)
             };
-            
-            activePulses.push(pulseData);
-            lastPulseTime = Date.now();
-            
-            // Update neuron states
-            updateNeuronActivation(x, y, amplitude, coupling);
-            
-            return pulseData;
         }
 
-        // Update neuron activation based on pulse
-        function updateNeuronActivation(pulseX, pulseY, amplitude, coupling) {
-            const neurons = document.querySelectorAll('.neuron');
-            const electrodeFactor = parseFloat(electrodeSlider.value);
-            
-            neurons.forEach((neuron, index) => {
-                const neuronX = parseFloat(neuron.style.left) + 12;
-                const neuronY = parseFloat(neuron.style.top) + 12;
-                
-                const dx = neuronX - pulseX;
-                const dy = neuronY - pulseY;
-                const distance = Math.sqrt(dx * dx + dy * dy);
-                
-                // Calculate activation
-                const maxDistance = 150;
-                const distanceFactor = Math.max(0, 1 - distance / maxDistance);
-                const activation = amplitude * coupling * electrodeFactor * distanceFactor * (0.5 + Math.random() * 0.5);
-                
-                if (activation > 0.3) {
-                    neuronStates[index] = Math.min(1, neuronStates[index] + activation);
-                    
-                    // Visual feedback
-                    neuron.style.boxShadow = `0 0 20px rgba(255, 85, 85, ${0.5 + activation * 0.5})`;
-                    neuron.style.transform = `scale(${1 + activation * 0.2})`;
-                    
-                    // Reset after delay
-                    setTimeout(() => {
-                        neuron.style.boxShadow = '0 0 12px rgba(255, 85, 85, 0.6)';
-                        neuron.style.transform = 'scale(1)';
-                    }, 500);
-                }
-            });
-        }
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
 
-        // Update metrics display
-        function updateMetrics() {
-            const density = parseInt(densitySlider.value);
-            const electrode = parseFloat(electrodeSlider.value);
-            const amplitude = parseFloat(amplitudeSlider.value);
-            const coupling = parseFloat(couplingSlider.value);
-            
-            // Calculate metrics based on current state
-            const propagation = Math.min(100, Math.round((density / 100) * electrode * 100));
-            const entropy = (0.3 + Math.random() * 0.3 * coupling).toFixed(2);
-            const efficiency = (amplitude * coupling * electrode * 0.9).toFixed(2);
-            const activeNeurons = neuronStates.filter(state => state > 0.1).length;
-            
-            // Update displays
-            propagationValue.textContent = `${propagation}%`;
-            entropyValue.textContent = entropy;
-            efficiencyValue.textContent = efficiency;
-            activeNeuronsValue.textContent = `${activeNeurons}/${config.neurons}`;
-            
-            // Update slider value displays
-            densityValue.textContent = `${density}%`;
-            electrodeValue.textContent = electrode.toFixed(1);
-            amplitudeValue.textContent = amplitude.toFixed(1);
-            timingValue.textContent = timingSlider.value;
-            couplingValue.textContent = coupling.toFixed(2);
-        }
-
-        // Animation loop
-        function animate() {
-            const now = Date.now();
-            
-            // Update pulses
-            activePulses.forEach((pulse, index) => {
-                const elapsed = now - pulse.startTime;
-                const speed = 300 - parseFloat(timingSlider.value);
-                const maxRadius = 100 + pulse.amplitude * 100;
-                
-                pulse.radius = Math.min(maxRadius, elapsed / speed * maxRadius);
-                
-                if (pulse.radius >= maxRadius) {
-                    pulse.element.remove();
-                    activePulses.splice(index, 1);
-                } else {
-                    pulse.element.style.width = `${pulse.radius * 2}px`;
-                    pulse.element.style.height = `${pulse.radius * 2}px`;
-                    pulse.element.style.left = `${pulse.x - pulse.radius}px`;
-                    pulse.element.style.top = `${pulse.y - pulse.radius}px`;
-                }
-            });
-            
-            // Auto-pulse based on timing
-            if (now - lastPulseTime > parseFloat(timingSlider.value) * 10) {
-                const centerX = laceContainer.offsetWidth / 2;
-                const centerY = laceContainer.offsetHeight / 2;
-                const angle = Math.random() * Math.PI * 2;
-                const radius = Math.random() * 80;
-                
-                const x = centerX + Math.cos(angle) * radius;
-                const y = centerY + Math.sin(angle) * radius;
-                
-                createPulse(x, y, parseFloat(amplitudeSlider.value), parseFloat(couplingSlider.value));
+            // Draw lattice
+            const latticeCount = 20;
+            const latticeSpacing = params.spacing / 1000 * 15;
+            const latticeY = h * 0.3;
+            ctx.fillStyle = '#9cf';
+            for (let i = 0; i < latticeCount; i++) {
+                const x = 50 + i * latticeSpacing;
+                ctx.beginPath();
+                ctx.arc(x, latticeY, 6, 0, Math.PI * 2);
+                ctx.fill();
             }
-            
-            // Decay neuron states
-            neuronStates = neuronStates.map(state => Math.max(0, state * 0.95));
-            
-            updateMetrics();
-            animationId = requestAnimationFrame(animate);
+
+            // Draw incident light
+            const lightWavelength = params.wavelength;
+            const lightColor = `hsl(${lightWavelength / 4}, 80%, 60%)`;
+            ctx.strokeStyle = lightColor;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(w - 50, h * 0.1);
+            ctx.lineTo(50, latticeY);
+            ctx.stroke();
+
+            // Draw active layer
+            ctx.fillStyle = 'rgba(100, 200, 255, 0.3)';
+            ctx.fillRect(40, latticeY + 10, w - 80, 40);
+
+            // Draw neural tissue
+            ctx.fillStyle = 'rgba(150, 255, 150, 0.4)';
+            ctx.fillRect(40, latticeY + 60, w - 80, 80);
+
+            // Draw signal propagation
+            const metrics = computeMetrics();
+            const signalStrength = parseFloat(metrics.signal);
+            const pulseRadius = 10 + signalStrength * 30;
+            const pulseX = w / 2;
+            const pulseY = latticeY + 100;
+            ctx.fillStyle = '#ff9';
+            ctx.beginPath();
+            ctx.arc(pulseX, pulseY, pulseRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw labels
+            ctx.fillStyle = '#ccc';
+            ctx.font = '14px sans-serif';
+            ctx.fillText('Photonic Lattice', 50, latticeY - 10);
+            ctx.fillText('Active Layer', 50, latticeY + 35);
+            ctx.fillText('Neural Tissue', 50, latticeY + 110);
+            ctx.fillText(`Signal Pulse (${metrics.signal} a.u.)`, pulseX - 40, pulseY - pulseRadius - 5);
+
+            // Update metric displays
+            signalValue.textContent = metrics.signal;
+            latencyValue.textContent = metrics.latency;
         }
 
-        function startAnimation() {
-            if (!animationId) {
-                animationId = requestAnimationFrame(animate);
-            }
+        function updateParams() {
+            params.spacing = parseInt(spacingSlider.value);
+            params.wavelength = parseInt(wavelengthSlider.value);
+            params.bias = parseInt(biasSlider.value);
+            params.conductivity = parseFloat(conductivitySlider.value);
+            updateDisplays();
+            draw();
+        }
+
+        function resetToDefault() {
+            spacingSlider.value = 450;
+            wavelengthSlider.value = 550;
+            biasSlider.value = 100;
+            conductivitySlider.value = 0.8;
+            updateParams();
+        }
+
+        function exportData() {
+            const metrics = computeMetrics();
+            const data = {
+                timestamp: new Date().toISOString(),
+                parameters: params,
+                outputs: metrics
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'lycaenid_neural_lace_data.json';
+            a.click();
+            URL.revokeObjectURL(url);
         }
 
         // Event listeners
-        function setupEventListeners() {
-            densitySlider.addEventListener('input', () => {
-                createFibers();
-            });
-            
-            electrodeSlider.addEventListener('input', () => {
-                createElectrodes();
-            });
-            
-            amplitudeSlider.addEventListener('input', () => {
-                // Update is handled in animation loop
-            });
-            
-            timingSlider.addEventListener('input', () => {
-                // Update is handled in animation loop
-            });
-            
-            couplingSlider.addEventListener('input', () => {
-                // Update is handled in animation loop
-            });
-            
-            pulseButton.addEventListener('click', () => {
-                const centerX = laceContainer.offsetWidth / 2;
-                const centerY = laceContainer.offsetHeight / 2;
-                
-                createPulse(
-                    centerX,
-                    centerY,
-                    parseFloat(amplitudeSlider.value),
-                    parseFloat(couplingSlider.value)
-                );
-            });
-            
-            // Touch/click on visualization to create pulse
-            laceContainer.addEventListener('click', (e) => {
-                const rect = laceContainer.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                
-                createPulse(
-                    x,
-                    y,
-                    parseFloat(amplitudeSlider.value),
-                    parseFloat(couplingSlider.value)
-                );
-            });
-            
-            // Handle window resize
-            window.addEventListener('resize', () => {
-                // Clear and recreate
-                document.querySelectorAll('.neuron, .lace-fiber, .electrode').forEach(el => el.remove());
-                createNeurons();
-                createFibers();
-                createElectrodes();
-            });
-        }
+        spacingSlider.addEventListener('input', updateParams);
+        wavelengthSlider.addEventListener('input', updateParams);
+        biasSlider.addEventListener('input', updateParams);
+        conductivitySlider.addEventListener('input', updateParams);
+        resetBtn.addEventListener('click', resetToDefault);
+        exportBtn.addEventListener('click', exportData);
+        window.addEventListener('resize', resizeCanvas);
 
-        // Initialize when DOM is loaded
-        document.addEventListener('DOMContentLoaded', init);
+        // Touch/pointer interaction for mobile
+        canvas.addEventListener('pointermove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            // Visual feedback: highlight lattice near pointer
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(x, y, 40, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+            draw(); // redraw to clear transient effect
+        });
+
+        // Initialize
+        resizeCanvas();
+        updateParams();
     </script>
 </body>
 </html>
