@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Landscape of Language</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f5f3f0;
+            font-family: 'Georgia', serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+        #map {
+            flex: 3;
+            background-color: #e8e4df;
+            position: relative;
+            overflow: hidden;
+        }
+        #timeline {
+            flex: 1;
+            background-color: #dcd8d3;
+            position: relative;
+            border-left: 1px solid #b0aca1;
+        }
+        #emotions {
+            flex: 1;
+            background-color: #dcd8d3;
+            position: relative;
+            border-left: 1px solid #b0aca1;
+        }
+        .hexagon {
+            fill: #d0ccc6;
+            stroke: #b0aca1;
+            stroke-width: 1;
+            transition: fill 0.4s ease, transform 0.3s ease;
+            cursor: pointer;
+        }
+        .hexagon:hover {
+            transform: scale(1.05);
+        }
+        .hexagon.revealed {
+            fill: #f5f3f0;
+        }
+        .icon {
+            fill: none;
+            stroke: #5d4037;
+            stroke-width: 1.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        .hexagon.revealed .icon {
+            opacity: 1;
+        }
+        .timeline-dot {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: #5d4037;
+            border-radius: 50%;
+            transform: translateY(-50%);
+        }
+        .emotion-label {
+            position: absolute;
+            color: #5d4037;
+            font-size: 12px;
+            text-anchor: middle;
+            transform: translateY(-50%);
+        }
+        #river {
+            position: absolute;
+            width: 2px;
+            background: linear-gradient(to bottom, #8d6e63, #5d4037);
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        h1 {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            color: #5d4037;
+            font-size: 18px;
+            margin: 0;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <h1>Landscape of Language</h1>
+    <div id="container">
+        <div id="map"></div>
+        <div id="timeline">
+            <div id="river" style="height: 100%; top: 0;"></div>
+        </div>
+        <div id="emotions"></div>
+    </div>
+    
+    <script>
+        const container = document.getElementById('container');
+        const map = document.getElementById('map');
+        const timeline = document.getElementById('timeline');
+        const emotions = document.getElementById('emotions');
+        
+        const width = map.clientWidth;
+        const height = map.clientHeight;
+        const hexSize = 20;
+        const hexHeight = hexSize * Math.sqrt(3);
+        const hexWidth = hexSize * 2;
+        
+        const timelineHeight = timeline.clientHeight;
+        const emotionsWidth = emotions.clientWidth;
+        
+        const fragments = [];
+        const emotionsList = ['affection', 'delight', 'anxiety', 'comfort', 'grief', 'laughter', 'silence', 'pride', 'nostalgia', 'hope'];
+        
+        const icons = {
+            'affection': '<path class="icon" d="M10,5 C15,0 20,0 25,5 C30,10 25,20 20,25 C15,30 10,30 5,25 C0,20 5,10 10,5 Z"/>',
+            'delight': '<path class="icon" d="M15,10 Q18,5 25,10 Q18,15 15,10 M15,10 Q12,5 5,10 Q12,15 15,10"/>',
+            'anxiety': '<path class="icon" d="M10,15 Q15,5 20,15 Q15,25 10,15 M10,15 Q5,5 10,5 M20,15 Q25,5 20,5"/>',
+            'comfort': '<path class="icon" d="M5,20 Q10,10 15,20 Q20,10 25,20 L25,25 L5,25 Z"/>',
+            'grief': '<path class="icon" d="M10,5 L12,15 L20,15 L22,5 L16,10 Z M14,10 L16,5"/>',
+            'laughter': '<path class="icon" d="M10,15 Q15,5 20,15 Q15,25 10,15 M10,15 Q5,5 10,5 M20,15 Q25,5 20,5 M13,18 Q15,22 17,18"/>',
+            'silence': '<path class="icon" d="M8,10 L22,10 M10,15 Q15,20 20,15"/>',
+            'pride': '<path class="icon" d="M15,5 L15,25 M10,10 L20,10 M5,15 L25,15"/>',
+            'nostalgia': '<path class="icon" d="M10,15 Q15,5 20,15 Q15,25 10,15 M10,15 Q5,5 10,5 M20,15 Q25,5 20,5 M12,18 L18,18"/>',
+            'hope': '<path class="icon" d="M15,5 L15,20 M10,15 L20,15 M8,12 L15,5 L22,12"/>'
+        };
+        
+        function generateHexGrid() {
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("width", width);
+            svg.setAttribute("height", height);
+            svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+            
+            let fragmentId = 0;
+            for (let y = 0; y < height + hexHeight; y += hexHeight * 0.75) {
+                for (let x = 0; x < width + hexWidth; x += hexWidth * 1.5) {
+                    const offset = (y / (hexHeight * 0.75)) % 2 === 0 ? hexWidth / 2 : 0;
+                    const hexX = x + offset;
+                    const hexY = y;
+                    
+                    if (hexX > width + hexWidth || hexY > height + hexHeight) continue;
+                    
+                    const points = [
+                        {x: hexX, y: hexY - hexSize},
+                        {x: hexX + hexSize, y: hexY - hexSize/2},
+                        {x: hexX + hexSize, y: hexY + hexSize/2},
+                        {x: hexX, y: hexY + hexSize},
+                        {x: hexX - hexSize, y: hexY + hexSize/2},
+                        {x: hexX - hexSize, y: hexY - hexSize/2}
+                    ];
+                    
+                    const hex = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+                    hex.setAttribute("class", "hexagon");
+                    hex.setAttribute("points", points.map(p => `${p.x},${p.y}`).join(" "));
+                    hex.setAttribute("data-id", fragmentId);
+                    
+                    const emotion = emotionsList[Math.floor(Math.random() * emotionsList.length)];
+                    const time = Math.random();
+                    const timestamp = Math.floor(time * timelineHeight);
+                    
+                    fragments.push({
+                        id: fragmentId,
+                        emotion: emotion,
+                        timestamp: timestamp,
+                        points: points
+                    });
+                    
+                    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                    group.appendChild(hex);
+                    group.innerHTML += icons[emotion];
+                    
+                    svg.appendChild(group);
+                    fragmentId++;
+                }
+            }
+            
+            return svg;
+        }
+        
+        function revealHexagon(id) {
+            const hex = map.querySelector(`[data-id="${id}"]`);
+            const fragment = fragments.find(f => f.id === id);
+            
+            if (hex && !hex.classList.contains("revealed")) {
+                hex.classList.add("revealed");
+                
+                const dot = document.createElement("div");
+                dot.className = "timeline-dot";
+                dot.style.top = `${fragment.timestamp}px`;
+                timeline.appendChild(dot);
+                
+                const label = document.createElement("div");
+                label.className = "emotion-label";
+                label.textContent = fragment.emotion;
+                label.style.top = `${Math.random() * emotions.clientHeight}px`;
+                label.style.left = "50%";
+                emotions.appendChild(label);
+            }
+        }
+        
+        const hexGrid = generateHexGrid();
+        map.appendChild(hexGrid);
+        
+        map.addEventListener("click", (e) => {
+            const hex = e.target.closest(".hexagon");
+            if (hex) {
+                const id = parseInt(hex.getAttribute("data-id"));
+                revealHexagon(id);
+            }
+        });
+        
+        map.addEventListener("mousemove", (e) => {
+            const hex = e.target.closest(".hexagon");
+            if (hex) {
+                hex.style.transform = "scale(1.05)";
+            }
+            const allHexes = document.querySelectorAll(".hexagon");
+            allHexes.forEach(h => {
+                if (h !== hex) {
+                    h.style.transform = "";
+                }
+            });
+        });
+        
+        // Mobile touch support
+        map.addEventListener("touchstart", (e) => {
+            const touch = e.touches[0];
+            const element = document.elementFromPoint(touch.clientX, touch.clientY);
+            const hex = element.closest(".hexagon");
+            if (hex) {
+                const id = parseInt(hex.getAttribute("data-id"));
+                revealHexagon(id);
+            }
+        });
+    </script>
+</body>
+</html>

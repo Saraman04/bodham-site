@@ -3,83 +3,90 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lycaenid Neural Lace Prototype</title>
+    <title>Prototype of Lycaenid Neural Lace</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #0a0e17 0%, #1a1f2e 100%);
-            color: #e0e7ff;
-            min-height: 100vh;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+        :root {
+            --primary: #2c3e50;
+            --secondary: #3498db;
+            --accent: #9b59b6;
+            --background: #1a1a2e;
+            --surface: #16213e;
+            --text: #ecf0f1;
+            --text-dim: #bdc3c7;
+            --success: #27ae60;
+            --warning: #f39c12;
+            --danger: #e74c3c;
         }
-        header { text-align: center; margin-bottom: 30px; max-width: 800px; }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--background);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
         h1 {
+            color: var(--accent);
             font-size: 2.5rem;
             margin-bottom: 10px;
-            background: linear-gradient(90deg, #8a2be2, #00bfff);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
         }
         .subtitle {
+            color: var(--text-dim);
             font-size: 1.1rem;
-            opacity: 0.8;
-            margin-bottom: 20px;
+            max-width: 800px;
+            margin: 0 auto;
         }
         .container {
-            display: flex;
-            flex-wrap: wrap;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
             gap: 30px;
-            justify-content: center;
-            max-width: 1400px;
+            margin-bottom: 30px;
         }
-        .visualization {
-            flex: 1;
-            min-width: 300px;
-            background: rgba(20, 25, 40, 0.7);
-            border-radius: 20px;
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        .panel {
+            background: var(--surface);
+            border-radius: 12px;
             padding: 25px;
-            border: 1px solid rgba(138, 43, 226, 0.3);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
         }
-        .controls {
-            flex: 1;
-            min-width: 300px;
-            background: rgba(20, 25, 40, 0.7);
-            border-radius: 20px;
-            padding: 25px;
-            border: 1px solid rgba(0, 191, 255, 0.3);
+        h2 {
+            color: var(--secondary);
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+            border-left: 4px solid var(--secondary);
+            padding-left: 15px;
         }
-        canvas {
-            width: 100%;
-            height: 400px;
-            background: #0d111f;
-            border-radius: 10px;
-            cursor: crosshair;
-        }
-        .param-group {
+        .control-group {
             margin-bottom: 25px;
         }
-        .param-title {
-            font-size: 1.2rem;
-            margin-bottom: 10px;
-            color: #8a2be2;
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: var(--text);
         }
-        .slider-container {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 10px;
-        }
-        label { min-width: 180px; }
         input[type="range"] {
-            flex: 1;
-            height: 8px;
+            width: 100%;
+            margin: 10px 0;
             -webkit-appearance: none;
-            background: linear-gradient(90deg, #8a2be2, #00bfff);
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
             border-radius: 4px;
             outline: none;
         }
@@ -87,611 +94,629 @@
             -webkit-appearance: none;
             width: 20px;
             height: 20px;
-            background: #fff;
+            background: var(--accent);
             border-radius: 50%;
             cursor: pointer;
-            border: 2px solid #00bfff;
         }
         .value-display {
-            min-width: 60px;
-            text-align: right;
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+            color: var(--text-dim);
+            font-size: 0.9rem;
+        }
+        .visualization {
+            position: relative;
+            height: 400px;
+            background: #0f1525;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        #neuralCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .sandbox {
+            margin-top: 30px;
+        }
+        textarea {
+            width: 100%;
+            height: 120px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            padding: 15px;
+            color: var(--text);
             font-family: monospace;
-            color: #00ffaa;
+            font-size: 1rem;
+            resize: vertical;
+            margin-bottom: 15px;
         }
         button {
-            background: linear-gradient(90deg, #8a2be2, #00bfff);
+            background: var(--secondary);
             color: white;
             border: none;
             padding: 12px 24px;
-            border-radius: 8px;
-            font-size: 1rem;
+            border-radius: 6px;
+            font-weight: 600;
             cursor: pointer;
-            transition: transform 0.2s;
-            margin: 5px;
+            transition: all 0.3s ease;
         }
-        button:hover { transform: translateY(-2px); }
-        button:active { transform: translateY(0); }
+        button:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+        button:active {
+            transform: translateY(0);
+        }
         .metrics {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
             margin-top: 20px;
         }
-        .metric-box {
-            flex: 1;
-            min-width: 150px;
-            background: rgba(10, 15, 30, 0.8);
+        .metric {
+            background: rgba(255, 255, 255, 0.05);
             padding: 15px;
-            border-radius: 10px;
-            border-left: 4px solid #00ffaa;
-        }
-        .metric-label { font-size: 0.9rem; opacity: 0.7; }
-        .metric-value {
-            font-size: 1.8rem;
-            font-weight: bold;
-            color: #00ffaa;
-        }
-        .metric-unit { font-size: 0.9rem; opacity: 0.7; }
-        .instructions {
-            max-width: 800px;
-            margin-top: 30px;
-            background: rgba(20, 25, 40, 0.5);
-            padding: 20px;
-            border-radius: 15px;
-            line-height: 1.6;
-        }
-        .instructions h3 { color: #00bfff; margin-bottom: 10px; }
-        .instructions li { margin-bottom: 8px; }
-        footer {
-            margin-top: 30px;
+            border-radius: 8px;
             text-align: center;
-            opacity: 0.6;
-            font-size: 0.9rem;
         }
-        @media (max-width: 768px) {
-            .container { flex-direction: column; }
-            h1 { font-size: 2rem; }
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin: 10px 0;
+        }
+        .metric-label {
+            font-size: 0.9rem;
+            color: var(--text-dim);
+        }
+        .instructions {
+            background: rgba(155, 89, 182, 0.1);
+            border-left: 4px solid var(--accent);
+            padding: 20px;
+            margin-top: 30px;
+            border-radius: 0 8px 8px 0;
+        }
+        .instructions h3 {
+            color: var(--accent);
+            margin-bottom: 10px;
+        }
+        .instructions ul {
+            padding-left: 20px;
+            color: var(--text-dim);
+        }
+        .instructions li {
+            margin-bottom: 8px;
+        }
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-dim);
+            font-size: 0.9rem;
         }
     </style>
 </head>
 <body>
     <header>
         <h1>Prototype of Lycaenid Neural Lace</h1>
-        <p class="subtitle">An interactive simulation of conductive filaments on a butterfly-wing network</p>
+        <p class="subtitle">An interactive simulation of nanowire-coupled neural interface. Adjust parameters to explore coupling, signal propagation, and firing pattern modulation.</p>
     </header>
 
     <div class="container">
-        <div class="visualization">
-            <h2>Neural Lace Visualization</h2>
-            <canvas id="laceCanvas"></canvas>
+        <div class="panel">
+            <h2>Interface Parameters</h2>
+            
+            <div class="control-group">
+                <label for="density">Nanowire Density (wires/mm²)</label>
+                <input type="range" id="density" min="50" max="500" value="200" step="10">
+                <div class="value-display">
+                    <span>Sparse</span>
+                    <span id="densityValue">200</span>
+                    <span>Dense</span>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label for="voltage">Coupling Voltage (mV)</label>
+                <input type="range" id="voltage" min="0.1" max="5" value="1.2" step="0.1">
+                <div class="value-display">
+                    <span>Weak</span>
+                    <span id="voltageValue">1.2</span>
+                    <span>Strong</span>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label for="bandwidth">Signal Bandwidth (Hz)</label>
+                <input type="range" id="bandwidth" min="10" max="500" value="150" step="10">
+                <div class="value-display">
+                    <span>Narrow</span>
+                    <span id="bandwidthValue">150</span>
+                    <span>Wide</span>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label for="noise">Neural Noise Level (%)</label>
+                <input type="range" id="noise" min="0" max="30" value="12" step="1">
+                <div class="value-display">
+                    <span>Clean</span>
+                    <span id="noiseValue">12</span>
+                    <span>Noisy</span>
+                </div>
+            </div>
+
             <div class="metrics">
-                <div class="metric-box">
+                <div class="metric">
+                    <div class="metric-label">Coupling Efficiency</div>
+                    <div class="metric-value" id="efficiency">76%</div>
+                </div>
+                <div class="metric">
                     <div class="metric-label">Signal Fidelity</div>
-                    <div class="metric-value" id="fidelityScore">92.7</div>
-                    <div class="metric-unit">%</div>
+                    <div class="metric-value" id="fidelity">0.82</div>
                 </div>
-                <div class="metric-box">
-                    <div class="metric-label">Propagation Latency</div>
-                    <div class="metric-value" id="latencyValue">1.42</div>
-                    <div class="metric-unit">ms</div>
-                </div>
-                <div class="metric-box">
-                    <div class="metric-label">Power Consumption</div>
-                    <div class="metric-value" id="powerValue">8.3</div>
-                    <div class="metric-unit">mW</div>
+                <div class="metric">
+                    <div class="metric-label">Power Load</div>
+                    <div class="metric-value" id="power">18 mW</div>
                 </div>
             </div>
         </div>
 
-        <div class="controls">
-            <h2>Design Parameters</h2>
-            
-            <div class="param-group">
-                <div class="param-title">Filament Conductivity</div>
-                <div class="slider-container">
-                    <label>Material Type:</label>
-                    <select id="materialSelect" style="flex:1; padding:8px; background:#0d111f; color:#e0e7ff; border:1px solid #444; border-radius:5px;">
-                        <option value="0.8">Silver Nanowire (High)</option>
-                        <option value="0.6" selected>Graphene Oxide (Medium)</option>
-                        <option value="0.4">Conductive Polymer (Low)</option>
-                    </select>
-                </div>
-                <div class="slider-container">
-                    <label>Conductivity (σ):</label>
-                    <input type="range" id="conductivitySlider" min="0.1" max="1.0" step="0.01" value="0.6">
-                    <div class="value-display" id="conductivityValue">0.60</div>
-                </div>
+        <div class="panel">
+            <h2>Neural Coupling Visualization</h2>
+            <div class="visualization">
+                <canvas id="neuralCanvas"></canvas>
             </div>
-
-            <div class="param-group">
-                <div class="param-title">Network Geometry</div>
-                <div class="slider-container">
-                    <label>Filament Spacing:</label>
-                    <input type="range" id="spacingSlider" min="10" max="100" step="1" value="40">
-                    <div class="value-display" id="spacingValue">40 µm</div>
-                </div>
-                <div class="slider-container">
-                    <label>Network Density:</label>
-                    <input type="range" id="densitySlider" min="0.3" max="0.9" step="0.01" value="0.65">
-                    <div class="value-display" id="densityValue">0.65</div>
-                </div>
-            </div>
-
-            <div class="param-group">
-                <div class="param-title">Signal Properties</div>
-                <div class="slider-container">
-                    <label>Frequency:</label>
-                    <input type="range" id="frequencySlider" min="1" max="100" step="1" value="40">
-                    <div class="value-display" id="frequencyValue">40 Hz</div>
-                </div>
-                <div class="slider-container">
-                    <label>Amplitude:</label>
-                    <input type="range" id="amplitudeSlider" min="0.1" max="2.0" step="0.1" value="1.0">
-                    <div class="value-display" id="amplitudeValue">1.0 V</div>
-                </div>
-            </div>
-
-            <div style="margin-top: 30px;">
-                <button id="runSimulation">▶ Run Simulation</button>
-                <button id="resetParams">↺ Reset to Default</button>
-                <button id="randomize">🎲 Randomize</button>
+            <div class="sandbox">
+                <h3>Spike Train Sandbox</h3>
+                <p>Enter a spike train pattern (e.g., "100101001011" or use random):</p>
+                <textarea id="spikeInput" placeholder="Enter binary spike pattern or leave empty for random...">100101001011001010010100</textarea>
+                <button id="simulateBtn">Simulate Modulation</button>
+                <button id="randomBtn">Generate Random Pattern</button>
+                <div id="result" style="margin-top: 15px; font-family: monospace; color: var(--accent);"></div>
             </div>
         </div>
     </div>
 
     <div class="instructions">
-        <h3>How to Explore</h3>
+        <h3>How to Use This Simulation</h3>
         <ul>
-            <li><strong>Adjust sliders</strong> to change filament conductivity, spacing, and signal frequency</li>
-            <li><strong>Click/tap on the canvas</strong> to inject a signal at that point and watch it propagate</li>
-            <li><strong>Press "Run Simulation"</strong> to see how your design choices affect signal fidelity and latency</li>
-            <li><strong>Try different materials</strong> (silver nanowire vs conductive polymer) to see trade-offs between conductivity and flexibility</li>
-            <li><strong>Observe the metrics</strong> – higher fidelity (green) means cleaner signal transfer; lower latency means faster neural communication</li>
+            <li><strong>Adjust sliders</strong> to change nanowire density, coupling voltage, and bandwidth</li>
+            <li><strong>Watch visualization</strong> for real-time changes in neural coupling and signal propagation</li>
+            <li><strong>Enter spike patterns</strong> in the sandbox to see how the lace modulates neural activity</li>
+            <li><strong>Critical thresholds</strong> appear in red when parameters approach design limits</li>
+            <li><strong>Touch/click</strong> the visualization to inject a simulated neural spike</li>
         </ul>
-        <p style="margin-top:15px; font-style:italic; opacity:0.8;">Note: This is a computational prototype showing electrical propagation principles. Actual bio‑interface validation requires wet‑lab testing.</p>
+        <p style="margin-top: 10px;">This is a feasibility exploration tool only—not a real physical implementation.</p>
     </div>
 
     <footer>
-        <p>Prototype simulation of the Lycaenid Neural Lace • Interactive bio‑interface exploration</p>
+        <p>Lycaenid Neural Lace Prototype • Interactive Simulation • bodham.space</p>
     </footer>
 
     <script>
-        const canvas = document.getElementById('laceCanvas');
+        const canvas = document.getElementById('neuralCanvas');
         const ctx = canvas.getContext('2d');
-        canvas.width = canvas.offsetWidth;
-        canvas.height = canvas.offsetHeight;
+        
+        // Set canvas dimensions
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
 
-        // Slider elements
-        const conductivitySlider = document.getElementById('conductivitySlider');
-        const spacingSlider = document.getElementById('spacingSlider');
-        const densitySlider = document.getElementById('densitySlider');
-        const frequencySlider = document.getElementById('frequencySlider');
-        const amplitudeSlider = document.getElementById('amplitudeSlider');
-        const materialSelect = document.getElementById('materialSelect');
+        // Get DOM elements
+        const densitySlider = document.getElementById('density');
+        const voltageSlider = document.getElementById('voltage');
+        const bandwidthSlider = document.getElementById('bandwidth');
+        const noiseSlider = document.getElementById('noise');
+        const spikeInput = document.getElementById('spikeInput');
+        const simulateBtn = document.getElementById('simulateBtn');
+        const randomBtn = document.getElementById('randomBtn');
+        const resultDiv = document.getElementById('result');
         
-        // Value displays
-        const conductivityValue = document.getElementById('conductivityValue');
-        const spacingValue = document.getElementById('spacingValue');
         const densityValue = document.getElementById('densityValue');
-        const frequencyValue = document.getElementById('frequencyValue');
-        const amplitudeValue = document.getElementById('amplitudeValue');
-        
-        // Metric displays
-        const fidelityScore = document.getElementById('fidelityScore');
-        const latencyValue = document.getElementById('latencyValue');
-        const powerValue = document.getElementById('powerValue');
-        
-        // Buttons
-        const runSimulation = document.getElementById('runSimulation');
-        const resetParams = document.getElementById('resetParams');
-        const randomize = document.getElementById('randomize');
-        
-        // State
+        const voltageValue = document.getElementById('voltageValue');
+        const bandwidthValue = document.getElementById('bandwidthValue');
+        const noiseValue = document.getElementById('noiseValue');
+        const efficiencyValue = document.getElementById('efficiency');
+        const fidelityValue = document.getElementById('fidelity');
+        const powerValue = document.getElementById('power');
+
+        // Simulation state
         let params = {
-            conductivity: 0.6,
-            spacing: 40,
-            density: 0.65,
-            frequency: 40,
-            amplitude: 1.0
+            density: 200,
+            voltage: 1.2,
+            bandwidth: 150,
+            noise: 12
         };
         
-        let nodes = [];
-        let edges = [];
-        let simulationActive = false;
-        let signalStartTime = 0;
-        let signalNodes = [];
-        let heatmap = {};
+        let neurons = [];
+        let nanowires = [];
+        let signals = [];
+        let lastTime = 0;
         
-        // Initialize
-        function init() {
-            updateSliders();
-            generateNetwork();
-            draw();
-            updateMetrics();
+        // Initialize neurons and nanowires
+        function initializeSimulation() {
+            neurons = [];
+            nanowires = [];
+            signals = [];
             
-            // Event listeners
-            conductivitySlider.addEventListener('input', () => {
-                params.conductivity = parseFloat(conductivitySlider.value);
-                conductivityValue.textContent = params.conductivity.toFixed(2);
-                updateMetrics();
-                draw();
+            const neuronCount = 80;
+            const wireCount = Math.floor(params.density / 2);
+            
+            // Create neurons
+            for (let i = 0; i < neuronCount; i++) {
+                neurons.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height * 0.6 + 20,
+                    radius: 2 + Math.random() * 3,
+                    firing: false,
+                    fireTime: 0,
+                    connections: [],
+                    activity: 0
+                });
+            }
+            
+            // Create nanowires
+            for (let i = 0; i < wireCount; i++) {
+                nanowires.push({
+                    x1: Math.random() * canvas.width,
+                    y1: Math.random() * canvas.height,
+                    x2: Math.random() * canvas.width,
+                    y2: Math.random() * canvas.height,
+                    active: false,
+                    pulseProgress: 0,
+                    connectedTo: []
+                });
+            }
+            
+            // Connect some nanowires to neurons
+            nanowires.forEach(wire => {
+                const nearbyNeurons = neurons.filter(n => {
+                    const dx = n.x - wire.x1;
+                    const dy = n.y - wire.y1;
+                    return Math.sqrt(dx*dx + dy*dy) < 50;
+                }).slice(0, 3);
+                wire.connectedTo = nearbyNeurons;
+            });
+        }
+
+        // Update metrics based on parameters
+        function updateMetrics() {
+            // Calculate coupling efficiency
+            const efficiency = Math.min(100, Math.floor(
+                40 + 
+                (params.density / 500) * 30 + 
+                (params.voltage / 5) * 30 -
+                (params.noise / 30) * 40
+            ));
+            efficiencyValue.textContent = efficiency + '%';
+            efficiencyValue.style.color = efficiency < 60 ? 'var(--danger)' : 
+                                         efficiency < 80 ? 'var(--warning)' : 
+                                         'var(--success)';
+            
+            // Calculate signal fidelity
+            const fidelity = Math.min(1, Math.max(0,
+                0.5 + 
+                (params.bandwidth / 500) * 0.3 + 
+                (params.voltage / 5) * 0.2 -
+                (params.noise / 30) * 0.4
+            )).toFixed(2);
+            fidelityValue.textContent = fidelity;
+            fidelityValue.style.color = fidelity < 0.6 ? 'var(--danger)' : 
+                                       fidelity < 0.8 ? 'var(--warning)' : 
+                                       'var(--success)';
+            
+            // Calculate power load
+            const power = Math.floor(
+                5 + 
+                (params.density / 500) * 15 + 
+                (params.voltage / 5) * 10 +
+                (params.bandwidth / 500) * 8
+            );
+            powerValue.textContent = power + ' mW';
+            powerValue.style.color = power > 25 ? 'var(--danger)' : 
+                                    power > 20 ? 'var(--warning)' : 
+                                    'var(--success)';
+        }
+
+        // Simulate spike train modulation
+        function simulateModulation(spikePattern) {
+            if (!spikePattern) {
+                spikePattern = '';
+                for (let i = 0; i < 24; i++) {
+                    spikePattern += Math.random() > 0.6 ? '1' : '0';
+                }
+                spikeInput.value = spikePattern;
+            }
+            
+            // Apply lace modulation based on parameters
+            let modulated = '';
+            let fidelity = parseFloat(fidelityValue.textContent);
+            
+            for (let i = 0; i < spikePattern.length; i++) {
+                if (spikePattern[i] === '1') {
+                    // Spike preservation probability based on fidelity
+                    modulated += Math.random() < fidelity ? '1' : '0';
+                    
+                    // Voltage-dependent extra spikes
+                    if (params.voltage > 3 && Math.random() < 0.3) {
+                        modulated += '1';
+                    }
+                } else {
+                    // Noise-induced spikes
+                    const noiseProb = params.noise / 1000;
+                    modulated += Math.random() < noiseProb ? '1' : '0';
+                }
+            }
+            
+            // Bandwidth limit (max spike rate)
+            const maxSpikes = Math.floor(params.bandwidth / 10);
+            let spikeCount = (modulated.match(/1/g) || []).length;
+            if (spikeCount > maxSpikes) {
+                // Randomly remove spikes to fit bandwidth
+                let arr = modulated.split('');
+                let toRemove = spikeCount - maxSpikes;
+                while (toRemove > 0) {
+                    const idx = arr.findIndex((ch, i) => ch === '1' && Math.random() > 0.5);
+                    if (idx !== -1) {
+                        arr[idx] = '0';
+                        toRemove--;
+                    }
+                }
+                modulated = arr.join('');
+            }
+            
+            resultDiv.innerHTML = `<strong>Original:</strong> ${spikePattern}<br>` +
+                                 `<strong>Modulated:</strong> <span style="color:var(--accent)">${modulated}</span><br>` +
+                                 `<strong>Spike preservation:</strong> ${(fidelity*100).toFixed(1)}%`;
+            
+            // Visual feedback
+            triggerSignalAt(canvas.width / 2, canvas.height / 2);
+        }
+
+        // Trigger a signal at position
+        function triggerSignalAt(x, y) {
+            signals.push({
+                x, y,
+                radius: 5,
+                alpha: 1,
+                speed: 2 + params.voltage
             });
             
-            spacingSlider.addEventListener('input', () => {
-                params.spacing = parseInt(spacingSlider.value);
-                spacingValue.textContent = params.spacing + ' µm';
-                generateNetwork();
-                updateMetrics();
-                draw();
+            // Activate nearby nanowires
+            nanowires.forEach(wire => {
+                const dx = wire.x1 - x;
+                const dy = wire.y1 - y;
+                if (Math.sqrt(dx*dx + dy*dy) < 100) {
+                    wire.active = true;
+                    wire.pulseProgress = 0;
+                }
             });
             
-            densitySlider.addEventListener('input', () => {
-                params.density = parseFloat(densitySlider.value);
-                densityValue.textContent = params.density.toFixed(2);
-                generateNetwork();
-                updateMetrics();
-                draw();
+            // Activate nearby neurons
+            neurons.forEach(neuron => {
+                const dx = neuron.x - x;
+                const dy = neuron.y - y;
+                if (Math.sqrt(dx*dx + dy*dy) < 80) {
+                    neuron.firing = true;
+                    neuron.fireTime = 10;
+                }
             });
+        }
+
+        // Draw simulation
+        function draw(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const deltaTime = (timestamp - lastTime) / 16; // Normalize
+            lastTime = timestamp;
             
-            frequencySlider.addEventListener('input', () => {
-                params.frequency = parseInt(frequencySlider.value);
-                frequencyValue.textContent = params.frequency + ' Hz';
-                updateMetrics();
-                draw();
-            });
+            // Clear canvas with gradient
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#0a0e1a');
+            gradient.addColorStop(1, '#0f1525');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
             
-            amplitudeSlider.addEventListener('input', () => {
-                params.amplitude = parseFloat(amplitudeSlider.value);
-                amplitudeValue.textContent = params.amplitude.toFixed(1) + ' V';
-                updateMetrics();
-                draw();
-            });
-            
-            materialSelect.addEventListener('change', () => {
-                params.conductivity = parseFloat(materialSelect.value);
-                conductivitySlider.value = params.conductivity;
-                conductivityValue.textContent = params.conductivity.toFixed(2);
-                updateMetrics();
-                draw();
-            });
-            
-            runSimulation.addEventListener('click', () => {
-                simulationActive = true;
-                signalStartTime = Date.now();
-                signalNodes = [Math.floor(Math.random() * nodes.length)];
-                heatmap = {};
-                simulatePropagation();
-            });
-            
-            resetParams.addEventListener('click', () => {
-                params = {
-                    conductivity: 0.6,
-                    spacing: 40,
-                    density: 0.65,
-                    frequency: 40,
-                    amplitude: 1.0
-                };
-                materialSelect.value = '0.6';
-                simulationActive = false;
-                updateSliders();
-                generateNetwork();
-                updateMetrics();
-                draw();
-            });
-            
-            randomize.addEventListener('click', () => {
-                params.conductivity = (Math.random() * 0.9 + 0.1).toFixed(2);
-                params.spacing = Math.floor(Math.random() * 90 + 10);
-                params.density = (Math.random() * 0.6 + 0.3).toFixed(2);
-                params.frequency = Math.floor(Math.random() * 99 + 1);
-                params.amplitude = (Math.random() * 1.9 + 0.1).toFixed(1);
-                
-                const materials = ['0.8', '0.6', '0.4'];
-                materialSelect.value = materials[Math.floor(Math.random() * 3)];
-                
-                updateSliders();
-                generateNetwork();
-                updateMetrics();
-                draw();
-            });
-            
-            canvas.addEventListener('click', (e) => {
-                const rect = canvas.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                
-                // Find closest node
-                let minDist = Infinity;
-                let closestNode = -1;
-                for (let i = 0; i < nodes.length; i++) {
-                    const dist = Math.sqrt((nodes[i].x - x) ** 2 + (nodes[i].y - y) ** 2);
-                    if (dist < minDist && dist < 20) {
-                        minDist = dist;
-                        closestNode = i;
+            // Update and draw nanowires
+            nanowires.forEach(wire => {
+                if (wire.active) {
+                    wire.pulseProgress += 0.02 * params.voltage * deltaTime;
+                    if (wire.pulseProgress >= 1) {
+                        wire.active = false;
+                        wire.pulseProgress = 0;
                     }
                 }
                 
-                if (closestNode !== -1) {
-                    simulationActive = true;
-                    signalStartTime = Date.now();
-                    signalNodes = [closestNode];
-                    heatmap = {};
-                    simulatePropagation();
-                }
-            });
-            
-            // Handle resize
-            window.addEventListener('resize', () => {
-                canvas.width = canvas.offsetWidth;
-                canvas.height = canvas.offsetHeight;
-                generateNetwork();
-                draw();
-            });
-        }
-        
-        function updateSliders() {
-            conductivitySlider.value = params.conductivity;
-            spacingSlider.value = params.spacing;
-            densitySlider.value = params.density;
-            frequencySlider.value = params.frequency;
-            amplitudeSlider.value = params.amplitude;
-            
-            conductivityValue.textContent = params.conductivity.toFixed(2);
-            spacingValue.textContent = params.spacing + ' µm';
-            densityValue.textContent = params.density.toFixed(2);
-            frequencyValue.textContent = params.frequency + ' Hz';
-            amplitudeValue.textContent = params.amplitude.toFixed(1) + ' V';
-        }
-        
-        function generateNetwork() {
-            nodes = [];
-            edges = [];
-            
-            const width = canvas.width;
-            const height = canvas.height;
-            
-            // Create nodes in a butterfly wing pattern
-            const centerX = width / 2;
-            const centerY = height / 2;
-            
-            // Radial pattern with density variation
-            const rings = 8;
-            for (let r = 0; r < rings; r++) {
-                const radius = 50 + r * (height / 2 - 80) / rings;
-                const points = Math.floor(12 + r * 8 * params.density);
-                
-                for (let i = 0; i < points; i++) {
-                    const angle = (i / points) * Math.PI + Math.PI / 4;
-                    const x = centerX + Math.cos(angle) * radius * (0.8 + Math.random() * 0.4);
-                    const y = centerY + Math.sin(angle) * radius * (0.8 + Math.random() * 0.4);
-                    
-                    // Add some random offset based on spacing
-                    const jitter = params.spacing / 3;
-                    nodes.push({
-                        x: x + (Math.random() - 0.5) * jitter,
-                        y: y + (Math.random() - 0.5) * jitter,
-                        radius: 3 + params.density * 2
-                    });
-                }
-            }
-            
-            // Create edges (filaments) based on proximity
-            const maxDist = params.spacing * 2;
-            for (let i = 0; i < nodes.length; i++) {
-                for (let j = i + 1; j < nodes.length; j++) {
-                    const dist = Math.sqrt(
-                        (nodes[i].x - nodes[j].x) ** 2 + 
-                        (nodes[i].y - nodes[j].y) ** 2
-                    );
-                    
-                    if (dist < maxDist && Math.random() < params.density) {
-                        edges.push({ from: i, to: j, weight: dist / maxDist });
-                    }
-                }
-            }
-        }
-        
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            
-            // Draw butterfly wing outline
-            ctx.strokeStyle = 'rgba(138, 43, 226, 0.2)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            const centerX = canvas.width / 2;
-            const centerY = canvas.height / 2;
-            
-            for (let angle = Math.PI/4; angle < Math.PI*3/4; angle += 0.05) {
-                const radius = 50 + (canvas.height/2 - 80) * Math.sin(angle - Math.PI/4);
-                const x = centerX + Math.cos(angle) * radius;
-                const y = centerY + Math.sin(angle) * radius;
-                
-                if (angle === Math.PI/4) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            ctx.stroke();
-            
-            // Draw edges (filaments)
-            ctx.strokeStyle = simulationActive ? 'rgba(0, 191, 255, 0.3)' : 'rgba(138, 43, 226, 0.15)';
-            ctx.lineWidth = 1 + params.conductivity * 2;
-            
-            for (const edge of edges) {
-                const from = nodes[edge.from];
-                const to = nodes[edge.to];
-                
-                // If simulation active, show signal propagation
-                if (simulationActive && (heatmap[edge.from] || heatmap[edge.to])) {
-                    const intensity = Math.max(heatmap[edge.from] || 0, heatmap[edge.to] || 0);
-                    ctx.strokeStyle = `rgba(0, 255, 170, ${intensity})`;
-                    ctx.lineWidth = 1 + intensity * 3;
-                }
-                
+                // Draw wire
                 ctx.beginPath();
-                ctx.moveTo(from.x, from.y);
-                ctx.lineTo(to.x, to.y);
+                ctx.moveTo(wire.x1, wire.y1);
+                ctx.lineTo(wire.x2, wire.y2);
+                ctx.strokeStyle = wire.active ? 
+                    `rgba(155, 89, 182, ${0.3 + wire.pulseProgress * 0.7})` : 
+                    `rgba(100, 100, 150, ${0.1 + params.density / 1000})`;
+                ctx.lineWidth = wire.active ? 2 : 1;
                 ctx.stroke();
                 
-                // Reset style
-                ctx.strokeStyle = simulationActive ? 'rgba(0, 191, 255, 0.3)' : 'rgba(138, 43, 226, 0.15)';
-                ctx.lineWidth = 1 + params.conductivity * 2;
-            }
-            
-            // Draw nodes
-            for (let i = 0; i < nodes.length; i++) {
-                const node = nodes[i];
-                
-                // Draw node with heatmap color if active
-                if (simulationActive && heatmap[i]) {
-                    const intensity = heatmap[i];
-                    const gradient = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, node.radius * 2);
-                    gradient.addColorStop(0, `rgba(0, 255, 170, ${intensity})`);
-                    gradient.addColorStop(1, 'rgba(0, 255, 170, 0)');
+                // Draw pulse if active
+                if (wire.active) {
+                    const pulseX = wire.x1 + (wire.x2 - wire.x1) * wire.pulseProgress;
+                    const pulseY = wire.y1 + (wire.y2 - wire.y1) * wire.pulseProgress;
                     
-                    ctx.fillStyle = gradient;
                     ctx.beginPath();
-                    ctx.arc(node.x, node.y, node.radius * 2, 0, Math.PI * 2);
+                    ctx.arc(pulseX, pulseY, 4, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(155, 89, 182, ${1 - wire.pulseProgress * 0.8})`;
                     ctx.fill();
                 }
+            });
+            
+            // Update and draw neurons
+            neurons.forEach(neuron => {
+                // Update neuron state
+                if (neuron.firing) {
+                    neuron.fireTime -= deltaTime;
+                    if (neuron.fireTime <= 0) {
+                        neuron.firing = false;
+                    }
+                    neuron.activity = 1;
+                } else {
+                    neuron.activity *= 0.95;
+                }
                 
-                // Node core
-                ctx.fillStyle = simulationActive && heatmap[i] ? '#00ffaa' : '#8a2be2';
+                // Random firing based on noise
+                if (Math.random() < params.noise / 5000) {
+                    neuron.firing = true;
+                    neuron.fireTime = 8;
+                }
+                
+                // Draw neuron
                 ctx.beginPath();
-                ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+                ctx.arc(neuron.x, neuron.y, neuron.radius, 0, Math.PI * 2);
+                
+                if (neuron.firing) {
+                    const gradient = ctx.createRadialGradient(
+                        neuron.x, neuron.y, 0,
+                        neuron.x, neuron.y, neuron.radius * 3
+                    );
+                    gradient.addColorStop(0, 'rgba(231, 76, 60, 0.8)');
+                    gradient.addColorStop(1, 'rgba(231, 76, 60, 0)');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(neuron.x - neuron.radius * 3, neuron.y - neuron.radius * 3, 
+                                neuron.radius * 6, neuron.radius * 6);
+                    
+                    ctx.fillStyle = '#e74c3c';
+                } else {
+                    const intensity = neuron.activity;
+                    ctx.fillStyle = `rgba(52, 152, 219, ${0.3 + intensity * 0.7})`;
+                }
+                
                 ctx.fill();
                 
-                // Node halo for signal source
-                if (signalNodes.includes(i) && simulationActive) {
-                    const pulse = (Date.now() - signalStartTime) % 1000 / 1000;
-                    ctx.strokeStyle = `rgba(0, 191, 255, ${0.7 * (1 - pulse)})`;
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.arc(node.x, node.y, node.radius + 10 + pulse * 20, 0, Math.PI * 2);
-                    ctx.stroke();
-                }
-            }
-            
-            // Draw signal waveform if active
-            if (simulationActive) {
-                drawWaveform();
-            }
-        }
-        
-        function drawWaveform() {
-            const time = (Date.now() - signalStartTime) / 1000;
-            const freq = params.frequency;
-            const amp = params.amplitude;
-            
-            ctx.strokeStyle = '#00bfff';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            
-            const startX = 50;
-            const startY = canvas.height - 100;
-            const width = canvas.width - 100;
-            const height = 60;
-            
-            for (let i = 0; i < width; i++) {
-                const x = startX + i;
-                const t = time + i / width * 0.01;
-                const y = startY + Math.sin(t * freq * Math.PI * 2) * height * amp * 0.5;
-                
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-            
-            ctx.stroke();
-            
-            // Waveform label
-            ctx.fillStyle = 'rgba(0, 191, 255, 0.8)';
-            ctx.font = '12px monospace';
-            ctx.fillText(`Signal: ${freq}Hz, ${amp.toFixed(1)}V`, startX, startY - 10);
-        }
-        
-        function simulatePropagation() {
-            if (!simulationActive) return;
-            
-            const elapsed = Date.now() - signalStartTime;
-            const maxTime = 3000; // 3 second simulation
-            
-            if (elapsed > maxTime) {
-                simulationActive = false;
-                draw();
-                return;
-            }
-            
-            // Update heatmap based on conductivity and distance
-            const propagationSpeed = params.conductivity * 0.5;
-            const maxDist = Math.min(elapsed / 100 * propagationSpeed, 5);
-            
-            // Reset heatmap slightly for decay effect
-            for (const key in heatmap) {
-                heatmap[key] *= 0.95;
-                if (heatmap[key] < 0.05) delete heatmap[key];
-            }
-            
-            // Propagate from signal nodes
-            const newSignalNodes = [];
-            for (const nodeId of signalNodes) {
-                heatmap[nodeId] = Math.max(heatmap[nodeId] || 0, 0.8);
-                
-                // Find connected nodes within range
-                for (const edge of edges) {
-                    let neighbor = null;
-                    if (edge.from === nodeId) neighbor = edge.to;
-                    if (edge.to === nodeId) neighbor = edge.from;
-                    
-                    if (neighbor !== null && !signalNodes.includes(neighbor)) {
-                        const dist = edge.weight;
-                        if (dist <= maxDist) {
-                            heatmap[neighbor] = Math.max(heatmap[neighbor] || 0, 0.8 - dist * 0.3);
-                            newSignalNodes.push(neighbor);
-                        }
+                // Draw connections to nearby nanowires
+                nanowires.forEach(wire => {
+                    if (wire.connectedTo.includes(neuron)) {
+                        ctx.beginPath();
+                        ctx.moveTo(neuron.x, neuron.y);
+                        ctx.lineTo(wire.x1, wire.y1);
+                        ctx.strokeStyle = `rgba(155, 89, 182, ${0.2 + neuron.activity * 0.3})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.stroke();
                     }
+                });
+            });
+            
+            // Update and draw signals
+            for (let i = signals.length - 1; i >= 0; i--) {
+                const signal = signals[i];
+                signal.radius += signal.speed * deltaTime;
+                signal.alpha -= 0.02 * deltaTime;
+                
+                if (signal.alpha <= 0) {
+                    signals.splice(i, 1);
+                    continue;
+                }
+                
+                ctx.beginPath();
+                ctx.arc(signal.x, signal.y, signal.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(46, 204, 113, ${signal.alpha})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            
+            // Draw critical thresholds if needed
+            if (params.voltage > 4 || params.density > 450 || params.noise > 25) {
+                ctx.fillStyle = 'rgba(231, 76, 60, 0.1)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                ctx.font = 'bold 24px monospace';
+                ctx.fillStyle = '#e74c3c';
+                ctx.textAlign = 'center';
+                ctx.fillText('CRITICAL THRESHOLD APPROACHING', canvas.width/2, 30);
+                
+                if (params.voltage > 4) {
+                    ctx.font = '16px monospace';
+                    ctx.fillText(`Voltage (${params.voltage.toFixed(1)}mV) may cause tissue damage`, canvas.width/2, 60);
+                }
+                if (params.density > 450) {
+                    ctx.font = '16px monospace';
+                    ctx.fillText(`Density (${params.density}/mm²) may trigger immune response`, canvas.width/2, 90);
                 }
             }
             
-            signalNodes = [...new Set([...signalNodes, ...newSignalNodes])];
-            
-            draw();
+            requestAnimationFrame(draw);
+        }
+
+        // Event listeners
+        densitySlider.addEventListener('input', function() {
+            params.density = parseInt(this.value);
+            densityValue.textContent = params.density;
+            initializeSimulation();
             updateMetrics();
-            requestAnimationFrame(() => simulatePropagation());
-        }
+        });
         
-        function updateMetrics() {
-            // Calculate metrics based on parameters
-            const baseFidelity = 95;
-            const conductivityEffect = params.conductivity * 10;
-            const spacingEffect = (100 - params.spacing) * 0.2;
-            const densityEffect = params.density * 5;
-            const freqEffect = Math.max(0, 10 - Math.abs(params.frequency - 40) * 0.2);
-            
-            const fidelity = Math.min(99.9, 
-                baseFidelity + 
-                conductivityEffect + 
-                spacingEffect + 
-                densityEffect + 
-                freqEffect
-            );
-            
-            const latency = Math.max(0.5, 
-                2.0 - params.conductivity * 1.5 - params.density * 0.3
-            );
-            
-            const power = Math.max(2.0, 
-                15 - params.conductivity * 8 + params.amplitude * 3
-            );
-            
-            fidelityScore.textContent = fidelity.toFixed(1);
-            latencyValue.textContent = latency.toFixed(2);
-            powerValue.textContent = power.toFixed(1);
-            
-            // Color code based on value
-            const fidelityColor = fidelity > 90 ? '#00ffaa' : fidelity > 80 ? '#ffaa00' : '#ff5555';
-            fidelityScore.style.color = fidelityColor;
-        }
+        voltageSlider.addEventListener('input', function() {
+            params.voltage = parseFloat(this.value);
+            voltageValue.textContent = params.voltage.toFixed(1);
+            updateMetrics();
+        });
         
-        // Start everything
-        init();
+        bandwidthSlider.addEventListener('input', function() {
+            params.bandwidth = parseInt(this.value);
+            bandwidthValue.textContent = params.bandwidth;
+            updateMetrics();
+        });
+        
+        noiseSlider.addEventListener('input', function() {
+            params.noise = parseInt(this.value);
+            noiseValue.textContent = params.noise;
+            updateMetrics();
+        });
+        
+        simulateBtn.addEventListener('click', function() {
+            simulateModulation(spikeInput.value.trim());
+        });
+        
+        randomBtn.addEventListener('click', function() {
+            let pattern = '';
+            for (let i = 0; i < 24; i++) {
+                pattern += Math.random() > 0.6 ? '1' : '0';
+            }
+            spikeInput.value = pattern;
+            simulateModulation(pattern);
+        });
+        
+        canvas.addEventListener('click', function(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            triggerSignalAt(x, y);
+        });
+        
+        canvas.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const x = touch.clientX - rect.left;
+            const y = touch.clientY - rect.top;
+            triggerSignalAt(x, y);
+        }, { passive: false });
+        
+        // Initialize
+        initializeSimulation();
+        updateMetrics();
+        requestAnimationFrame(draw);
+        
+        // Generate initial random pattern
+        setTimeout(() => {
+            randomBtn.click();
+        }, 500);
     </script>
 </body>
 </html>

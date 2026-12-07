@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Landscape of Language</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Georgia', serif;
+            background: #0d1b2a;
+            color: #e0e1dd;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            gap: 12px;
+        }
+
+        header {
+            text-align: center;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #415a77;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: normal;
+            letter-spacing: 0.05em;
+            color: #f8f9fa;
+        }
+
+        .subtitle {
+            font-size: 0.9rem;
+            color: #778da9;
+            margin-top: 4px;
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            gap: 12px;
+            min-height: 0;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+        }
+
+        .timeline {
+            width: 120px;
+            background: #1b263b;
+            border-radius: 8px;
+            padding: 16px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .timeline-river {
+            position: absolute;
+            top: 16px;
+            bottom: 16px;
+            width: 3px;
+            background: linear-gradient(to bottom, #415a77, #778da9, #415a77);
+            border-radius: 2px;
+        }
+
+        .timeline-dots {
+            position: absolute;
+            top: 16px;
+            bottom: 16px;
+            left: 0;
+            right: 0;
+        }
+
+        .timeline-dot {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ffb4a2;
+            border: 2px solid #1b263b;
+            z-index: 2;
+            transition: all 0.3s ease;
+            opacity: 0;
+        }
+
+        .timeline-dot.active {
+            opacity: 1;
+            background: #ffcdb2;
+            box-shadow: 0 0 8px #ffb4a2;
+        }
+
+        .timeline-label {
+            font-size: 0.75rem;
+            color: #778da9;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            margin-top: 20px;
+            letter-spacing: 1px;
+        }
+
+        .map-container {
+            flex: 1;
+            background: #1b263b;
+            border-radius: 12px;
+            padding: 20px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .hex-grid {
+            display: grid;
+            grid-template-columns: repeat(30, 1fr);
+            grid-auto-rows: minmax(0, 1fr);
+            gap: 2px;
+            width: 100%;
+            height: 100%;
+            transform: rotate(45deg) scale(1.1);
+            transform-origin: center;
+            padding: 10px;
+        }
+
+        .hex {
+            background: #415a77;
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+            cursor: pointer;
+            transition: background-color 0.4s ease, transform 0.3s ease;
+            position: relative;
+            opacity: 0.3;
+        }
+
+        .hex:hover {
+            opacity: 0.6;
+            transform: scale(1.05);
+        }
+
+        .hex.revealed {
+            opacity: 1;
+            background: #778da9;
+            transform: scale(1);
+        }
+
+        .hex-icon {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-45deg);
+            width: 70%;
+            height: 70%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .hex.revealed .hex-icon {
+            opacity: 1;
+        }
+
+        .log {
+            width: 180px;
+            background: #1b263b;
+            border-radius: 8px;
+            padding: 16px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            flex-shrink: 0;
+            overflow-y: auto;
+            max-height: 100%;
+        }
+
+        .log-title {
+            font-size: 0.9rem;
+            color: #ffcdb2;
+            border-bottom: 1px solid #415a77;
+            padding-bottom: 6px;
+            margin-bottom: 4px;
+        }
+
+        .log-entry {
+            background: #0d1b2a;
+            border-radius: 6px;
+            padding: 10px;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            border-left: 3px solid #415a77;
+            opacity: 0;
+            transform: translateY(10px);
+            animation: fadeInUp 0.5s ease forwards;
+        }
+
+        @keyframes fadeInUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .emotion-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            margin-top: 4px;
+            background: #415a77;
+            color: #e0e1dd;
+        }
+
+        .emotion-affection { background: #ffafcc; color: #590d22; }
+        .emotion-delight { background: #ffd166; color: #6d5d24; }
+        .emotion-anxiety { background: #cdb4db; color: #3d2c5a; }
+        .emotion-silence { background: #a2d2ff; color: #1d3557; }
+        .emotion-nostalgia { background: #bde0fe; color: #1d3557; }
+        .emotion-playful { background: #ffc8dd; color: #590d22; }
+
+        .date {
+            font-size: 0.7rem;
+            color: #778da9;
+            margin-bottom: 4px;
+        }
+
+        .instructions {
+            font-size: 0.8rem;
+            color: #778da9;
+            text-align: center;
+            padding-top: 8px;
+            border-top: 1px solid #415a77;
+        }
+
+        .counter {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            font-size: 0.8rem;
+            color: #ffb4a2;
+            background: rgba(27, 38, 59, 0.8);
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Landscape of Language</h1>
+        <div class="subtitle">A year of shared words · Tap to reveal the dialect</div>
+    </header>
+
+    <div class="container">
+        <div class="timeline">
+            <div class="timeline-river"></div>
+            <div class="timeline-dots" id="timelineDots"></div>
+            <div class="timeline-label">Months</div>
+        </div>
+
+        <div class="map-container">
+            <div class="hex-grid" id="hexGrid"></div>
+            <div class="counter">Revealed: <span id="counter">0</span> / 600</div>
+        </div>
+
+        <div class="log">
+            <div class="log-title">Emotional Log</div>
+            <div id="logEntries">
+                <div class="instructions">Tap hexagons to reveal fragments of dialogue</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fragments = [
+            { icon: '🐱', text: 'That cat meme you sent at 2am', emotion: 'playful', date: 'Jan 12' },
+            { icon: '❤️', text: 'First "love you" in text', emotion: 'affection', date: 'Feb 3' },
+            { icon: '☕', text: 'Our morning coffee ritual check-in', emotion: 'nostalgia', date: 'Feb 18' },
+            { icon: '🌧️', text: 'Admitted I was scared of thunderstorms', emotion: 'anxiety', date: 'Mar 8' },
+            { icon: '🎵', text: 'The song that became "ours"', emotion: 'delight', date: 'Apr 22' },
+            { icon: '📚', text: 'Book recommendation that changed me', emotion: 'affection', date: 'May 5' },
+            { icon: '🕒', text: 'Three-hour voice memo about childhood', emotion: 'nostalgia', date: 'May 30' },
+            { icon: '🤫', text: 'The silence after the fight', emotion: 'silence', date: 'Jun 14' },
+            { icon: '🍕', text: 'Inside joke about pineapple on pizza', emotion: 'playful', date: 'Jul 7' },
+            { icon: '🏔️', text: 'Dreaming of mountains together', emotion: 'delight', date: 'Aug 1' },
+            { icon: '💔', text: 'Crying together over a film', emotion: 'affection', date: 'Sep 9' },
+            { icon: '🔒', text: 'Sharing a password for the first time', emotion: 'anxiety', date: 'Oct 21' },
+            { icon: '🌙', text: 'Goodnight ritual with moon emoji', emotion: 'affection', date: 'Nov 5' },
+            { icon: '🎁', text: 'Surprise gift planning', emotion: 'delight', date: 'Dec 18' },
+            { icon: '✈️', text: 'Talking about future travels', emotion: 'nostalgia', date: 'Dec 31' }
+        ];
+
+        const emotionColors = {
+            'affection': '#ffafcc',
+            'delight': '#ffd166',
+            'anxiety': '#cdb4db',
+            'silence': '#a2d2ff',
+            'nostalgia': '#bde0fe',
+            'playful': '#ffc8dd'
+        };
+
+        const hexGrid = document.getElementById('hexGrid');
+        const logEntries = document.getElementById('logEntries');
+        const timelineDots = document.getElementById('timelineDots');
+        const counterEl = document.getElementById('counter');
+        
+        let revealedCount = 0;
+        const totalHexes = 600;
+        const placedFragments = [];
+        
+        // Create hex grid
+        for (let i = 0; i < totalHexes; i++) {
+            const hex = document.createElement('div');
+            hex.className = 'hex';
+            hex.dataset.index = i;
+            
+            // Randomly assign some hexes to have fragments
+            if (Math.random() < 0.02 && placedFragments.length < fragments.length) {
+                const fragIndex = placedFragments.length;
+                placedFragments.push({
+                    hexIndex: i,
+                    fragment: fragments[fragIndex],
+                    monthPos: Math.random() // 0-1 for timeline position
+                });
+                
+                // Create icon div
+                const icon = document.createElement('div');
+                icon.className = 'hex-icon';
+                icon.textContent = fragments[fragIndex].icon;
+                icon.style.color = emotionColors[fragments[fragIndex].emotion];
+                icon.style.fontSize = '18px';
+                hex.appendChild(icon);
+            }
+            
+            hex.addEventListener('click', () => revealHex(i));
+            hex.addEventListener('mouseenter', () => {
+                if (!hex.classList.contains('revealed')) {
+                    hex.style.opacity = '0.6';
+                }
+            });
+            hex.addEventListener('mouseleave', () => {
+                if (!hex.classList.contains('revealed')) {
+                    hex.style.opacity = '0.3';
+                }
+            });
+            
+            hexGrid.appendChild(hex);
+        }
+        
+        // Create timeline dots for placed fragments
+        placedFragments.forEach((pf, idx) => {
+            const dot = document.createElement('div');
+            dot.className = 'timeline-dot';
+            dot.dataset.fragmentIndex = idx;
+            dot.style.top = `${16 + pf.monthPos * 85}%`;
+            timelineDots.appendChild(dot);
+        });
+        
+        function revealHex(index) {
+            const hex = document.querySelector(`.hex[data-index="${index}"]`);
+            if (!hex || hex.classList.contains('revealed')) return;
+            
+            hex.classList.add('revealed');
+            revealedCount++;
+            counterEl.textContent = revealedCount;
+            
+            // Find if this hex has a fragment
+            const placed = placedFragments.find(pf => pf.hexIndex === index);
+            if (placed) {
+                const { fragment, monthPos } = placed;
+                
+                // Highlight timeline dot
+                const dot = document.querySelector(`.timeline-dot[data-fragment-index="${placedFragments.indexOf(placed)}"]`);
+                if (dot) dot.classList.add('active');
+                
+                // Add log entry
+                const logEntry = document.createElement('div');
+                logEntry.className = 'log-entry';
+                logEntry.innerHTML = `
+                    <div class="date">${fragment.date}</div>
+                    <div>${fragment.text}</div>
+                    <div class="emotion-tag emotion-${fragment.emotion}">${fragment.emotion}</div>
+                `;
+                logEntries.insertBefore(logEntry, logEntries.firstChild);
+                
+                // Limit log entries
+                if (logEntries.children.length > 8) {
+                    logEntries.removeChild(logEntries.lastChild);
+                }
+                
+                // Pulse animation for hex
+                hex.style.backgroundColor = emotionColors[fragment.emotion];
+                setTimeout(() => {
+                    hex.style.backgroundColor = '';
+                }, 600);
+            } else {
+                // Empty hex - still reveal
+                hex.style.backgroundColor = '#5a7a9a';
+                setTimeout(() => {
+                    hex.style.backgroundColor = '';
+                }, 300);
+            }
+        }
+        
+        // Add some random initial reveals
+        setTimeout(() => {
+            for (let i = 0; i < 3; i++) {
+                const randomHex = Math.floor(Math.random() * totalHexes);
+                revealHex(randomHex);
+            }
+        }, 800);
+    </script>
+</body>
+</html>
