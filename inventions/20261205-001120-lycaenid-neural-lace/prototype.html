@@ -5,778 +5,702 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prototype of Lycaenid Neural Lace</title>
     <style>
-        :root {
-            --primary: #2a4365;
-            --secondary: #4c51bf;
-            --accent: #9f7aea;
-            --background: #0f172a;
-            --surface: #1e293b;
-            --text: #e2e8f0;
-            --text-muted: #94a3b8;
-            --success: #48bb78;
-            --warning: #ed8936;
-            --danger: #f56565;
-        }
-        
         * {
-            box-sizing: border-box;
             margin: 0;
             padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, sans-serif;
         }
         
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: var(--background);
-            color: var(--text);
-            line-height: 1.6;
-            padding: 1rem;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 100%);
+            color: #e0e0ff;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        
+        .container {
             max-width: 1200px;
             margin: 0 auto;
         }
         
         header {
             text-align: center;
-            margin-bottom: 2rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid var(--surface);
+            margin-bottom: 40px;
+            padding: 20px;
+            border-bottom: 1px solid rgba(100, 150, 255, 0.2);
         }
         
         h1 {
-            color: var(--accent);
             font-size: 2.5rem;
-            margin-bottom: 0.5rem;
-            background: linear-gradient(90deg, var(--accent), var(--secondary));
+            background: linear-gradient(90deg, #6a11cb 0%, #2575fc 100%);
             -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 10px;
         }
         
         .subtitle {
-            color: var(--text-muted);
             font-size: 1.1rem;
+            opacity: 0.8;
             max-width: 800px;
             margin: 0 auto;
+            line-height: 1.6;
         }
         
-        .container {
+        .main-content {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 2rem;
+            gap: 30px;
+            margin-bottom: 40px;
         }
         
-        @media (max-width: 768px) {
-            .container {
+        @media (max-width: 900px) {
+            .main-content {
                 grid-template-columns: 1fr;
             }
         }
         
-        .panel {
-            background: var(--surface);
-            border-radius: 12px;
-            padding: 1.5rem;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-        }
-        
-        .panel h2 {
-            color: var(--secondary);
-            margin-bottom: 1rem;
-            font-size: 1.4rem;
-            border-bottom: 2px solid var(--primary);
-            padding-bottom: 0.5rem;
+        .controls {
+            background: rgba(20, 25, 50, 0.7);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(100, 150, 255, 0.3);
         }
         
         .control-group {
-            margin-bottom: 1.5rem;
+            margin-bottom: 25px;
         }
         
-        label {
-            display: block;
-            margin-bottom: 0.5rem;
-            color: var(--text-muted);
-            font-weight: 500;
+        .control-group h3 {
+            color: #6a8cff;
+            margin-bottom: 15px;
+            font-size: 1.2rem;
         }
         
         .slider-container {
+            margin-bottom: 20px;
+        }
+        
+        .slider-label {
             display: flex;
-            align-items: center;
-            gap: 1rem;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        
+        .slider-label span:last-child {
+            font-family: monospace;
+            color: #90ff90;
         }
         
         input[type="range"] {
-            flex: 1;
+            width: 100%;
             height: 8px;
             -webkit-appearance: none;
-            background: linear-gradient(to right, var(--primary), var(--accent));
+            appearance: none;
+            background: rgba(100, 150, 255, 0.2);
             border-radius: 4px;
             outline: none;
         }
         
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
+            appearance: none;
             width: 20px;
             height: 20px;
-            background: var(--text);
             border-radius: 50%;
+            background: #2575fc;
             cursor: pointer;
-            border: 2px solid var(--accent);
-        }
-        
-        .value-display {
-            min-width: 60px;
-            text-align: center;
-            background: var(--primary);
-            padding: 0.3rem 0.6rem;
-            border-radius: 6px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
+            box-shadow: 0 0 10px rgba(37, 117, 252, 0.5);
         }
         
         .button-group {
             display: flex;
-            gap: 1rem;
-            margin-top: 1.5rem;
+            gap: 15px;
+            flex-wrap: wrap;
         }
         
         button {
-            padding: 0.8rem 1.5rem;
+            padding: 12px 20px;
+            background: linear-gradient(90deg, #2575fc 0%, #6a11cb 100%);
+            color: white;
             border: none;
             border-radius: 8px;
-            font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s ease;
+            font-weight: 600;
+            transition: all 0.3s;
             flex: 1;
+            min-width: 120px;
         }
         
-        .primary-btn {
-            background: var(--secondary);
-            color: white;
-        }
-        
-        .primary-btn:hover {
-            background: var(--accent);
+        button:hover {
             transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(37, 117, 252, 0.4);
         }
         
-        .secondary-btn {
-            background: var(--primary);
-            color: var(--text);
-        }
-        
-        .secondary-btn:hover {
-            background: #2d3748;
+        button:active {
+            transform: translateY(0);
         }
         
         .visualization {
-            position: relative;
-            height: 300px;
-            background: linear-gradient(135deg, #0f172a, #1e293b);
-            border-radius: 12px;
-            overflow: hidden;
-            margin-bottom: 1rem;
+            background: rgba(10, 15, 30, 0.8);
+            border-radius: 15px;
+            padding: 25px;
+            border: 1px solid rgba(100, 150, 255, 0.3);
+            display: flex;
+            flex-direction: column;
         }
         
-        .neural-network {
-            position: absolute;
-            top: 0;
-            left: 0;
+        .lace-container {
+            flex: 1;
+            position: relative;
+            min-height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .lace-svg {
             width: 100%;
             height: 100%;
+            filter: drop-shadow(0 0 10px rgba(100, 200, 255, 0.3));
         }
         
         .neuron {
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            background: var(--secondary);
-            box-shadow: 0 0 15px currentColor;
-            transition: all 0.3s ease;
+            fill: #2575fc;
+            stroke: #6a11cb;
+            stroke-width: 2;
+            transition: all 0.3s;
         }
         
-        .connection {
-            position: absolute;
-            height: 2px;
-            background: linear-gradient(to right, transparent, var(--accent), transparent);
-            transform-origin: 0 50%;
-            z-index: 1;
+        .active-neuron {
+            fill: #ff4757;
+            filter: drop-shadow(0 0 8px rgba(255, 71, 87, 0.7));
         }
         
-        .metrics {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1rem;
-            margin-top: 1rem;
+        .synapse {
+            stroke: rgba(100, 200, 255, 0.6);
+            stroke-width: 1;
+            transition: all 0.3s;
         }
         
-        .metric-box {
-            background: rgba(42, 67, 101, 0.3);
-            padding: 1rem;
-            border-radius: 8px;
+        .active-synapse {
+            stroke: #ff4757;
+            stroke-width: 3;
+            filter: drop-shadow(0 0 5px rgba(255, 71, 87, 0.7));
+        }
+        
+        .output-display {
+            background: rgba(20, 25, 50, 0.7);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            border: 1px solid rgba(100, 150, 255, 0.2);
+        }
+        
+        .output-label {
+            color: #6a8cff;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        
+        .output-value {
+            font-family: monospace;
+            font-size: 1.5rem;
+            color: #90ff90;
             text-align: center;
+            padding: 10px;
+            background: rgba(0, 30, 0, 0.3);
+            border-radius: 5px;
         }
         
-        .metric-value {
-            font-size: 2rem;
-            font-weight: bold;
-            color: var(--accent);
+        .instructions {
+            background: rgba(20, 25, 50, 0.7);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+            border: 1px solid rgba(100, 150, 255, 0.3);
         }
         
-        .metric-label {
-            font-size: 0.9rem;
-            color: var(--text-muted);
-            margin-top: 0.3rem;
+        .instructions h2 {
+            color: #6a8cff;
+            margin-bottom: 15px;
         }
         
-        .heatmap-container {
-            height: 200px;
-            margin: 1rem 0;
-            border-radius: 8px;
-            overflow: hidden;
-            position: relative;
+        .instructions p {
+            line-height: 1.6;
+            margin-bottom: 15px;
         }
         
-        .heatmap {
-            width: 100%;
-            height: 100%;
-            display: grid;
-            grid-template-columns: repeat(10, 1fr);
-            grid-template-rows: repeat(5, 1fr);
-            gap: 2px;
+        .instructions ul {
+            padding-left: 20px;
+            margin-bottom: 15px;
         }
         
-        .heatmap-cell {
-            border-radius: 2px;
-            transition: background-color 0.3s ease;
-        }
-        
-        .graph-container {
-            height: 150px;
-            margin: 1rem 0;
-            position: relative;
-        }
-        
-        .graph-canvas {
-            width: 100%;
-            height: 100%;
+        .instructions li {
+            margin-bottom: 8px;
+            line-height: 1.5;
         }
         
         footer {
-            margin-top: 2rem;
             text-align: center;
-            color: var(--text-muted);
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(100, 150, 255, 0.2);
             font-size: 0.9rem;
-            padding-top: 1rem;
-            border-top: 1px solid var(--surface);
+            opacity: 0.7;
         }
         
-        .experiment-status {
-            background: var(--primary);
-            padding: 1rem;
-            border-radius: 8px;
-            margin: 1rem 0;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        
-        .status-indicator {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: var(--success);
-            animation: pulse 2s infinite;
+        .pulse {
+            animation: pulse 0.5s ease-in-out;
         }
         
         @keyframes pulse {
-            0% { opacity: 1; }
-            50% { opacity: 0.5; }
-            100% { opacity: 1; }
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
         }
     </style>
 </head>
 <body>
-    <header>
-        <h1>Prototype of Lycaenid Neural Lace</h1>
-        <p class="subtitle">Interactive simulation of bio‑compatible neural interface: micro‑antennal filaments coupled via conductive gels.</p>
-    </header>
-
     <div class="container">
-        <div class="panel">
-            <h2>📊 Neural Network Parameters</h2>
-            
-            <div class="control-group">
-                <label for="filament-density">Filament Density (filaments/mm²)</label>
-                <div class="slider-container">
-                    <input type="range" id="filament-density" min="10" max="100" value="50">
-                    <span id="density-value" class="value-display">50</span>
-                </div>
-            </div>
-            
-            <div class="control-group">
-                <label for="conductivity">Gel Conductivity (S/m)</label>
-                <div class="slider-container">
-                    <input type="range" id="conductivity" min="0.1" max="5" step="0.1" value="2.5">
-                    <span id="conductivity-value" class="value-display">2.5</span>
-                </div>
-            </div>
-            
-            <div class="control-group">
-                <label for="stimulation-freq">Stimulation Frequency (Hz)</label>
-                <div class="slider-container">
-                    <input type="range" id="stimulation-freq" min="1" max="100" value="40">
-                    <span id="freq-value" class="value-display">40</span>
-                </div>
-            </div>
-            
-            <div class="control-group">
-                <label for="membrane-thickness">Neuronal Membrane Thickness (nm)</label>
-                <div class="slider-container">
-                    <input type="range" id="membrane-thickness" min="5" max="15" step="0.5" value="7.5">
-                    <span id="thickness-value" class="value-display">7.5</span>
-                </div>
-            </div>
-            
-            <div class="button-group">
-                <button class="secondary-btn" id="reset-btn">Reset to Default</button>
-                <button class="primary-btn" id="optimize-btn">Auto‑Optimize</button>
-            </div>
-        </div>
+        <header>
+            <h1>Prototype of Lycaenid Neural Lace</h1>
+            <p class="subtitle">An interactive simulation of a wrist-worn EEG-BLE mesh device that enables private, synchronized group affect sharing through butterfly-inspired haptic patterns</p>
+        </header>
         
-        <div class="panel">
-            <h2>🧠 Neural Activation Simulation</h2>
+        <div class="main-content">
+            <div class="controls">
+                <div class="control-group">
+                    <h3>Neural Network Parameters</h3>
+                    
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Lace Conductivity</span>
+                            <span id="conductivity-value">0.75</span>
+                        </div>
+                        <input type="range" id="conductivity" min="0.1" max="1.0" step="0.05" value="0.75">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Synaptic Coupling Strength</span>
+                            <span id="coupling-value">0.65</span>
+                        </div>
+                        <input type="range" id="coupling" min="0.1" max="1.0" step="0.05" value="0.65">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="slider-label">
+                            <span>Input Stimulus Intensity</span>
+                            <span id="stimulus-value">0.5</span>
+                        </div>
+                        <input type="range" id="stimulus" min="0.1" max="1.0" step="0.05" value="0.5">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Trigger Sensory Inputs</h3>
+                    <div class="button-group">
+                        <button id="flash-light">Flash Light</button>
+                        <button id="sound-pulse">Sound Pulse</button>
+                        <button id="random-noise">Random Noise</button>
+                        <button id="reset-network">Reset Network</button>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Network Status</h3>
+                    <div class="output-display">
+                        <div class="output-label">Affect Index (0-255)</div>
+                        <div class="output-value" id="affect-index">128</div>
+                    </div>
+                </div>
+            </div>
             
             <div class="visualization">
-                <canvas class="neural-network" id="neuralCanvas"></canvas>
-            </div>
-            
-            <div class="heatmap-container">
-                <div class="heatmap" id="heatmap"></div>
-            </div>
-            
-            <div class="graph-container">
-                <canvas class="graph-canvas" id="latencyGraph"></canvas>
+                <h3>Lycaenid Neural Network Visualization</h3>
+                <div class="lace-container">
+                    <svg class="lace-svg" viewBox="0 0 500 400" id="neural-svg">
+                        <!-- Neural connections will be drawn here -->
+                    </svg>
+                </div>
+                
+                <div class="output-display">
+                    <div class="output-label">Signal Propagation Path</div>
+                    <div class="output-value" id="propagation-path">Input → L1 → L2 → L3 → Output</div>
+                </div>
             </div>
         </div>
         
-        <div class="panel">
-            <h2>🔬 Experiment Mode</h2>
+        <div class="instructions">
+            <h2>How This Prototype Works</h2>
+            <p>This simulation models the Lycaenid Neural Lace — a wearable device that enables private, synchronized emotional states within small groups.</p>
             
-            <div class="experiment-status">
-                <div>
-                    <strong>Virtual Task:</strong> Binary Decision Task
-                </div>
-                <div class="status-indicator"></div>
-            </div>
+            <ul>
+                <li><strong>Adjust parameters</strong> to see how conductivity, synaptic strength, and stimulus intensity affect signal propagation</li>
+                <li><strong>Trigger sensory inputs</strong> (light flashes, sound pulses, random noise) to initiate neural activity</li>
+                <li><strong>Watch signals propagate</strong> through the simulated butterfly-wing inspired neural network</li>
+                <li><strong>Observe the affect index</strong> (0-255) calculated from the network's activity — this single byte is what gets encrypted and shared</li>
+                <li><strong>See the propagation path</strong> showing how inputs travel through layered processing</li>
+            </ul>
             
-            <div class="control-group">
-                <label for="task-duration">Task Duration (seconds)</label>
-                <div class="slider-container">
-                    <input type="range" id="task-duration" min="10" max="60" value="30">
-                    <span id="duration-value" class="value-display">30</span>
-                </div>
-            </div>
-            
-            <div class="button-group">
-                <button class="primary-btn" id="run-experiment">Run Experiment</button>
-                <button class="secondary-btn" id="stop-experiment">Stop</button>
-            </div>
-            
-            <div class="metrics">
-                <div class="metric-box">
-                    <div class="metric-value" id="accuracy">85.2%</div>
-                    <div class="metric-label">Task Accuracy</div>
-                </div>
-                <div class="metric-box">
-                    <div class="metric-value" id="response-time">420ms</div>
-                    <div class="metric-label">Avg Response Time</div>
-                </div>
-                <div class="metric-box">
-                    <div class="metric-value" id="snr">12.8</div>
-                    <div class="metric-label">Signal‑to‑Noise Ratio</div>
-                </div>
-                <div class="metric-box">
-                    <div class="metric-value" id="efficiency">74.3%</div>
-                    <div class="metric-label">Coupling Efficiency</div>
-                </div>
-            </div>
+            <p>The actual device uses dry EEG, TinyML inference, BLE mesh with frequency hopping, and synchronized haptic/light patterns based on Lycaenid butterfly wing spots.</p>
         </div>
+        
+        <footer>
+            <p>Interactive simulation of the Lycaenid Neural Lace concept • Data remains private, synchronized through encrypted single-byte affect indices</p>
+        </footer>
     </div>
     
-    <footer>
-        <p>Interactive simulation of Lycaenid Neural Lace prototype • Micro‑antennal filaments + bio‑compatible conductive gels • Adjust parameters to see real‑time effects</p>
-    </footer>
-
     <script>
-        // DOM Elements
-        const densitySlider = document.getElementById('filament-density');
-        const conductivitySlider = document.getElementById('conductivity');
-        const freqSlider = document.getElementById('stimulation-freq');
-        const thicknessSlider = document.getElementById('membrane-thickness');
-        const durationSlider = document.getElementById('task-duration');
-        
-        const densityValue = document.getElementById('density-value');
-        const conductivityValue = document.getElementById('conductivity-value');
-        const freqValue = document.getElementById('freq-value');
-        const thicknessValue = document.getElementById('thickness-value');
-        const durationValue = document.getElementById('duration-value');
-        
-        const accuracyDisplay = document.getElementById('accuracy');
-        const responseTimeDisplay = document.getElementById('response-time');
-        const snrDisplay = document.getElementById('snr');
-        const efficiencyDisplay = document.getElementById('efficiency');
-        
-        const resetBtn = document.getElementById('reset-btn');
-        const optimizeBtn = document.getElementById('optimize-btn');
-        const runExperimentBtn = document.getElementById('run-experiment');
-        const stopExperimentBtn = document.getElementById('stop-experiment');
-        
-        const neuralCanvas = document.getElementById('neuralCanvas');
-        const latencyCanvas = document.getElementById('latencyGraph');
-        const heatmap = document.getElementById('heatmap');
-        
-        // State
-        let simulationRunning = false;
-        let experimentRunning = false;
-        let experimentInterval;
-        
-        // Initialize heatmap
-        function initHeatmap() {
-            heatmap.innerHTML = '';
-            for (let i = 0; i < 50; i++) {
-                const cell = document.createElement('div');
-                cell.className = 'heatmap-cell';
-                heatmap.appendChild(cell);
+        // Neural network simulation
+        class NeuralLaceSimulation {
+            constructor() {
+                this.neurons = [];
+                this.synapses = [];
+                this.affectIndex = 128;
+                this.propagationPath = "Input → L1 → L2 → L3 → Output";
+                this.isActive = false;
+                this.activationTimer = null;
+                
+                this.initNetwork();
+                this.setupEventListeners();
+                this.drawNetwork();
             }
-            updateHeatmap();
-        }
-        
-        // Update heatmap based on parameters
-        function updateHeatmap() {
-            const density = densitySlider.value / 100;
-            const conductivity = conductivitySlider.value / 5;
-            const freq = freqSlider.value / 100;
             
-            const cells = heatmap.querySelectorAll('.heatmap-cell');
-            cells.forEach((cell, index) => {
-                const x = index % 10;
-                const y = Math.floor(index / 10);
+            initNetwork() {
+                // Create 16 neurons in a butterfly wing pattern
+                const positions = [
+                    // Left wing (input layer)
+                    {x: 100, y: 150, layer: 0, id: 'L1-1'},
+                    {x: 120, y: 100, layer: 0, id: 'L1-2'},
+                    {x: 100, y: 50, layer: 0, id: 'L1-3'},
+                    {x: 80, y: 100, layer: 0, id: 'L1-4'},
+                    
+                    // Middle layers (processing)
+                    {x: 200, y: 180, layer: 1, id: 'L2-1'},
+                    {x: 220, y: 130, layer: 1, id: 'L2-2'},
+                    {x: 200, y: 80, layer: 1, id: 'L2-3'},
+                    {x: 180, y: 130, layer: 1, id: 'L2-4'},
+                    
+                    // Right wing (output layer)
+                    {x: 300, y: 150, layer: 2, id: 'L3-1'},
+                    {x: 320, y: 100, layer: 2, id: 'L3-2'},
+                    {x: 300, y: 50, layer: 2, id: 'L3-3'},
+                    {x: 280, y: 100, layer: 2, id: 'L3-4'},
+                    
+                    // Special neurons
+                    {x: 50, y: 100, layer: -1, id: 'INPUT'},
+                    {x: 350, y: 100, layer: 3, id: 'OUTPUT'},
+                    {x: 250, y: 250, layer: 1, id: 'MOD-1'},
+                    {x: 250, y: 300, layer: 2, id: 'MOD-2'}
+                ];
                 
-                // Simulate activation pattern
-                const activation = 
-                    0.3 * Math.sin(x * 0.8 * density) + 
-                    0.4 * Math.cos(y * 0.6 * conductivity) + 
-                    0.3 * Math.sin((x + y) * 0.5 * freq);
+                this.neurons = positions.map(pos => ({
+                    ...pos,
+                    activation: 0,
+                    active: false
+                }));
                 
-                const normalized = (activation + 1) / 2; // Convert to 0-1
+                // Create synapses between layers
+                this.synapses = [
+                    // Input to L1
+                    {from: 'INPUT', to: 'L1-1', strength: 0.8},
+                    {from: 'INPUT', to: 'L1-2', strength: 0.9},
+                    {from: 'INPUT', to: 'L1-3', strength: 0.7},
+                    {from: 'INPUT', to: 'L1-4', strength: 0.8},
+                    
+                    // L1 to L2
+                    {from: 'L1-1', to: 'L2-1', strength: 0.6},
+                    {from: 'L1-2', to: 'L2-2', strength: 0.7},
+                    {from: 'L1-3', to: 'L2-3', strength: 0.5},
+                    {from: 'L1-4', to: 'L2-4', strength: 0.6},
+                    {from: 'L1-1', to: 'L2-4', strength: 0.4},
+                    {from: 'L1-4', to: 'L2-1', strength: 0.4},
+                    
+                    // L2 to L3
+                    {from: 'L2-1', to: 'L3-1', strength: 0.7},
+                    {from: 'L2-2', to: 'L3-2', strength: 0.8},
+                    {from: 'L2-3', to: 'L3-3', strength: 0.6},
+                    {from: 'L2-4', to: 'L3-4', strength: 0.7},
+                    {from: 'L2-1', to: 'L3-4', strength: 0.3},
+                    {from: 'L2-4', to: 'L3-1', strength: 0.3},
+                    
+                    // L3 to OUTPUT
+                    {from: 'L3-1', to: 'OUTPUT', strength: 0.9},
+                    {from: 'L3-2', to: 'OUTPUT', strength: 1.0},
+                    {from: 'L3-3', to: 'OUTPUT', strength: 0.8},
+                    {from: 'L3-4', to: 'OUTPUT', strength: 0.9},
+                    
+                    // Modulation connections
+                    {from: 'MOD-1', to: 'L2-2', strength: 0.5},
+                    {from: 'MOD-1', to: 'L2-3', strength: 0.5},
+                    {from: 'MOD-2', to: 'L3-2', strength: 0.5},
+                    {from: 'MOD-2', to: 'L3-3', strength: 0.5}
+                ];
+            }
+            
+            drawNetwork() {
+                const svg = document.getElementById('neural-svg');
+                svg.innerHTML = '';
                 
-                // Color gradient from blue (low) to red (high)
-                const hue = 240 - normalized * 240;
-                const saturation = 70 + normalized * 30;
-                const lightness = 30 + normalized * 20;
+                // Draw synapses first (so they appear behind neurons)
+                this.synapses.forEach(synapse => {
+                    const fromNeuron = this.neurons.find(n => n.id === synapse.from);
+                    const toNeuron = this.neurons.find(n => n.id === synapse.to);
+                    
+                    if (fromNeuron && toNeuron) {
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', fromNeuron.x);
+                        line.setAttribute('y1', fromNeuron.y);
+                        line.setAttribute('x2', toNeuron.x);
+                        line.setAttribute('y2', toNeuron.y);
+                        line.setAttribute('class', 'synapse');
+                        line.setAttribute('id', `synapse-${synapse.from}-${synapse.to}`);
+                        
+                        // Adjust opacity based on strength
+                        line.style.opacity = 0.3 + (synapse.strength * 0.7);
+                        
+                        svg.appendChild(line);
+                    }
+                });
                 
-                cell.style.backgroundColor = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
-                cell.style.boxShadow = `0 0 5px hsl(${hue}, ${saturation}%, ${lightness}%)`;
-            });
-        }
-        
-        // Draw neural network visualization
-        function drawNeuralNetwork() {
-            const ctx = neuralCanvas.getContext('2d');
-            const width = neuralCanvas.width = neuralCanvas.offsetWidth;
-            const height = neuralCanvas.height = neuralCanvas.offsetHeight;
-            
-            ctx.clearRect(0, 0, width, height);
-            
-            const density = densitySlider.value / 50;
-            const conductivity = conductivitySlider.value / 2.5;
-            const freq = freqSlider.value / 40;
-            
-            // Draw connections
-            const neuronCount = 15 + Math.floor(density * 10);
-            const neurons = [];
-            
-            for (let i = 0; i < neuronCount; i++) {
-                neurons.push({
-                    x: Math.random() * width,
-                    y: Math.random() * height,
-                    radius: 5 + conductivity * 3,
-                    activation: Math.random() * 0.5 + 0.5
+                // Draw neurons
+                this.neurons.forEach(neuron => {
+                    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    circle.setAttribute('cx', neuron.x);
+                    circle.setAttribute('cy', neuron.y);
+                    circle.setAttribute('r', neuron.layer === -1 ? 10 : neuron.layer === 3 ? 12 : 8);
+                    circle.setAttribute('class', 'neuron');
+                    circle.setAttribute('id', `neuron-${neuron.id}`);
+                    
+                    // Color based on layer
+                    if (neuron.layer === -1) {
+                        circle.style.fill = '#ff6b6b'; // Input
+                    } else if (neuron.layer === 3) {
+                        circle.style.fill = '#1dd1a1'; // Output
+                    } else if (neuron.id.includes('MOD')) {
+                        circle.style.fill = '#feca57'; // Modulation
+                    }
+                    
+                    svg.appendChild(circle);
+                    
+                    // Add neuron label
+                    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                    text.setAttribute('x', neuron.x);
+                    text.setAttribute('y', neuron.y + 20);
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('fill', '#a0a0ff');
+                    text.setAttribute('font-size', '10');
+                    text.textContent = neuron.id;
+                    svg.appendChild(text);
                 });
             }
             
-            // Draw connections
-            ctx.strokeStyle = `rgba(159, 122, 234, ${0.2 + conductivity * 0.3})`;
-            ctx.lineWidth = 1 + conductivity * 2;
-            
-            for (let i = 0; i < neurons.length; i++) {
-                for (let j = i + 1; j < neurons.length; j++) {
-                    const dist = Math.sqrt(
-                        Math.pow(neurons[i].x - neurons[j].x, 2) + 
-                        Math.pow(neurons[i].y - neurons[j].y, 2)
-                    );
+            activateNeuron(neuronId, intensity = 1.0) {
+                const neuron = this.neurons.find(n => n.id === neuronId);
+                if (!neuron) return;
+                
+                neuron.active = true;
+                neuron.activation = intensity;
+                
+                const neuronElement = document.getElementById(`neuron-${neuronId}`);
+                if (neuronElement) {
+                    neuronElement.classList.add('active-neuron');
+                    neuronElement.classList.add('pulse');
                     
-                    if (dist < 150) {
-                        const alpha = (150 - dist) / 150 * (0.3 + conductivity * 0.2);
-                        ctx.strokeStyle = `rgba(159, 122, 234, ${alpha})`;
+                    // Scale based on intensity
+                    const scale = 1 + (intensity * 0.3);
+                    neuronElement.style.transform = `scale(${scale})`;
+                    
+                    // Remove pulse animation after it completes
+                    setTimeout(() => {
+                        neuronElement.classList.remove('pulse');
+                    }, 500);
+                }
+                
+                // Activate outgoing synapses
+                this.synapses
+                    .filter(s => s.from === neuronId)
+                    .forEach(synapse => {
+                        const synapseElement = document.getElementById(`synapse-${synapse.from}-${synapse.to}`);
+                        if (synapseElement) {
+                            synapseElement.classList.add('active-synapse');
+                            
+                            // Deactivate after delay
+                            setTimeout(() => {
+                                synapseElement.classList.remove('active-synapse');
+                            }, 800);
+                        }
                         
-                        ctx.beginPath();
-                        ctx.moveTo(neurons[i].x, neurons[i].y);
-                        ctx.lineTo(neurons[j].x, neurons[j].y);
-                        ctx.stroke();
+                        // Propagate to next neuron after delay
+                        setTimeout(() => {
+                            const conductivity = parseFloat(document.getElementById('conductivity').value);
+                            const coupling = parseFloat(document.getElementById('coupling').value);
+                            const nextIntensity = intensity * synapse.strength * conductivity * coupling;
+                            
+                            if (nextIntensity > 0.2) {
+                                this.activateNeuron(synapse.to, nextIntensity);
+                            }
+                        }, 100);
+                    });
+                
+                // Deactivate neuron after delay
+                setTimeout(() => {
+                    neuron.active = false;
+                    neuron.activation = 0;
+                    const neuronElement = document.getElementById(`neuron-${neuronId}`);
+                    if (neuronElement) {
+                        neuronElement.classList.remove('active-neuron');
+                        neuronElement.style.transform = 'scale(1)';
                     }
+                }, 1000);
+            }
+            
+            triggerStimulus(stimulusType) {
+                if (this.isActive) return;
+                this.isActive = true;
+                
+                const stimulus = parseFloat(document.getElementById('stimulus').value);
+                let inputNeurons = [];
+                
+                switch(stimulusType) {
+                    case 'flash':
+                        inputNeurons = ['L1-1', 'L1-2', 'L1-3', 'L1-4'];
+                        this.propagationPath = "Light → L1 → L2 → L3 → Output";
+                        break;
+                    case 'sound':
+                        inputNeurons = ['L1-2', 'L1-3', 'MOD-1'];
+                        this.propagationPath = "Sound → L1+MOD → L2 → L3 → Output";
+                        break;
+                    case 'noise':
+                        inputNeurons = ['L1-1', 'L1-4', 'MOD-1', 'MOD-2'];
+                        this.propagationPath = "Noise → L1+MOD → L2+MOD → L3 → Output";
+                        break;
                 }
+                
+                // Update propagation path display
+                document.getElementById('propagation-path').textContent = this.propagationPath;
+                
+                // Activate input neurons
+                inputNeurons.forEach(neuronId => {
+                    setTimeout(() => {
+                        this.activateNeuron(neuronId, stimulus);
+                    }, Math.random() * 200);
+                });
+                
+                // Calculate affect index after delay
+                setTimeout(() => {
+                    const conductivity = parseFloat(document.getElementById('conductivity').value);
+                    const coupling = parseFloat(document.getElementById('coupling').value);
+                    
+                    // Simulate affect calculation based on network parameters
+                    let baseAffect = 128;
+                    baseAffect += (stimulus - 0.5) * 100;
+                    baseAffect += (conductivity - 0.5) * 50;
+                    baseAffect += (coupling - 0.5) * 30;
+                    
+                    // Add some randomness
+                    baseAffect += (Math.random() - 0.5) * 20;
+                    
+                    // Clamp to 0-255
+                    this.affectIndex = Math.max(0, Math.min(255, Math.round(baseAffect)));
+                    
+                    // Update display with animation
+                    const affectElement = document.getElementById('affect-index');
+                    affectElement.classList.add('pulse');
+                    setTimeout(() => {
+                        affectElement.textContent = this.affectIndex;
+                        affectElement.classList.remove('pulse');
+                    }, 250);
+                    
+                    this.isActive = false;
+                }, 1500);
             }
             
-            // Draw neurons
-            neurons.forEach(neuron => {
-                const pulse = Math.sin(Date.now() * 0.001 * freq) * 0.3 + 0.7;
-                const activation = neuron.activation * pulse;
+            resetNetwork() {
+                this.neurons.forEach(neuron => {
+                    neuron.active = false;
+                    neuron.activation = 0;
+                    const neuronElement = document.getElementById(`neuron-${neuron.id}`);
+                    if (neuronElement) {
+                        neuronElement.classList.remove('active-neuron');
+                        neuronElement.style.transform = 'scale(1)';
+                    }
+                });
                 
-                const gradient = ctx.createRadialGradient(
-                    neuron.x, neuron.y, 0,
-                    neuron.x, neuron.y, neuron.radius * activation
-                );
-                gradient.addColorStop(0, `rgba(76, 81, 191, ${activation})`);
-                gradient.addColorStop(1, `rgba(159, 122, 234, ${activation * 0.3})`);
+                this.synapses.forEach(synapse => {
+                    const synapseElement = document.getElementById(`synapse-${synapse.from}-${synapse.to}`);
+                    if (synapseElement) {
+                        synapseElement.classList.remove('active-synapse');
+                    }
+                });
                 
-                ctx.fillStyle = gradient;
-                ctx.beginPath();
-                ctx.arc(neuron.x, neuron.y, neuron.radius * activation, 0, Math.PI * 2);
-                ctx.fill();
+                this.affectIndex = 128;
+                this.propagationPath = "Input → L1 → L2 → L3 → Output";
                 
-                ctx.strokeStyle = `rgba(255, 255, 255, ${activation * 0.5})`;
-                ctx.lineWidth = 1;
-                ctx.stroke();
-            });
-        }
-        
-        // Draw latency graph
-        function drawLatencyGraph() {
-            const ctx = latencyCanvas.getContext('2d');
-            const width = latencyCanvas.width = latencyCanvas.offsetWidth;
-            const height = latencyCanvas.height = latencyCanvas.offsetHeight;
-            
-            ctx.clearRect(0, 0, width, height);
-            
-            const density = densitySlider.value;
-            const conductivity = conductivitySlider.value;
-            const freq = freqSlider.value;
-            
-            // Simulated latency data
-            const dataPoints = 50;
-            const data = [];
-            
-            for (let i = 0; i < dataPoints; i++) {
-                const baseLatency = 100 - density * 0.5;
-                const noise = Math.sin(i * 0.3) * (10 - conductivity * 2);
-                const trend = Math.sin(i * 0.1 + freq * 0.01) * 20;
-                data.push(baseLatency + noise + trend);
+                document.getElementById('affect-index').textContent = '128';
+                document.getElementById('propagation-path').textContent = "Input → L1 → L2 → L3 → Output";
+                
+                // Reset sliders to defaults
+                document.getElementById('conductivity').value = 0.75;
+                document.getElementById('coupling').value = 0.65;
+                document.getElementById('stimulus').value = 0.5;
+                
+                document.getElementById('conductivity-value').textContent = '0.75';
+                document.getElementById('coupling-value').textContent = '0.65';
+                document.getElementById('stimulus-value').textContent = '0.5';
             }
             
-            // Draw grid
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-            ctx.lineWidth = 1;
-            
-            // Horizontal lines
-            for (let i = 0; i <= 5; i++) {
-                const y = height * i / 5;
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(width, y);
-                ctx.stroke();
+            setupEventListeners() {
+                // Slider updates
+                document.getElementById('conductivity').addEventListener('input', (e) => {
+                    document.getElementById('conductivity-value').textContent = e.target.value;
+                });
+                
+                document.getElementById('coupling').addEventListener('input', (e) => {
+                    document.getElementById('coupling-value').textContent = e.target.value;
+                });
+                
+                document.getElementById('stimulus').addEventListener('input', (e) => {
+                    document.getElementById('stimulus-value').textContent = e.target.value;
+                });
+                
+                // Button events
+                document.getElementById('flash-light').addEventListener('click', () => {
+                    this.triggerStimulus('flash');
+                });
+                
+                document.getElementById('sound-pulse').addEventListener('click', () => {
+                    this.triggerStimulus('sound');
+                });
+                
+                document.getElementById('random-noise').addEventListener('click', () => {
+                    this.triggerStimulus('noise');
+                });
+                
+                document.getElementById('reset-network').addEventListener('click', () => {
+                    this.resetNetwork();
+                });
+                
+                // Touch/click on neurons for mobile
+                document.getElementById('neural-svg').addEventListener('click', (e) => {
+                    if (e.target.classList.contains('neuron')) {
+                        const neuronId = e.target.id.replace('neuron-', '');
+                        if (!this.isActive) {
+                            this.activateNeuron(neuronId, 0.7);
+                        }
+                    }
+                });
             }
-            
-            // Draw line
-            ctx.beginPath();
-            ctx.strokeStyle = 'rgb(159, 122, 234)';
-            ctx.lineWidth = 2;
-            
-            data.forEach((value, i) => {
-                const x = (i / (dataPoints - 1)) * width;
-                const y = height - ((value - 50) / 100) * height;
-                
-                if (i === 0) {
-                    ctx.moveTo(x, y);
-                } else {
-                    ctx.lineTo(x, y);
-                }
-            });
-            
-            ctx.stroke();
-            
-            // Labels
-            ctx.fillStyle = 'rgb(148, 163, 184)';
-            ctx.font = '12px sans-serif';
-            ctx.fillText('Time (ms)', width - 60, height - 5);
-            ctx.fillText('High', 5, 15);
-            ctx.fillText('Low', 5, height - 5);
         }
         
-        // Update metrics based on parameters
-        function updateMetrics() {
-            const density = parseInt(densitySlider.value);
-            const conductivity = parseFloat(conductivitySlider.value);
-            const freq = parseInt(freqSlider.value);
-            const thickness = parseFloat(thicknessSlider.value);
-            
-            // Calculate simulated metrics
-            const baseAccuracy = 70 + density * 0.2 + conductivity * 2;
-            const accuracy = Math.min(98, baseAccuracy + Math.sin(Date.now() * 0.001) * 2);
-            
-            const baseResponseTime = 500 - density * 0.8 - conductivity * 20;
-            const responseTime = Math.max(200, baseResponseTime + Math.cos(Date.now() * 0.002) * 50);
-            
-            const baseSNR = 8 + density * 0.1 + conductivity * 2;
-            const snr = Math.min(20, baseSNR + Math.sin(Date.now() * 0.0015) * 1);
-            
-            const efficiency = 60 + density * 0.3 + conductivity * 5 - (thickness - 7.5) * 3;
-            
-            // Update displays
-            accuracyDisplay.textContent = `${accuracy.toFixed(1)}%`;
-            responseTimeDisplay.textContent = `${Math.round(responseTime)}ms`;
-            snrDisplay.textContent = snr.toFixed(1);
-            efficiencyDisplay.textContent = `${Math.min(100, efficiency).toFixed(1)}%`;
-        }
-        
-        // Run experiment
-        function runExperiment() {
-            if (experimentRunning) return;
-            
-            experimentRunning = true;
-            runExperimentBtn.disabled = true;
-            stopExperimentBtn.disabled = false;
-            
-            const duration = parseInt(durationSlider.value);
-            let elapsed = 0;
-            
-            experimentInterval = setInterval(() => {
-                elapsed += 1;
-                
-                // Simulate task performance
-                const density = parseInt(densitySlider.value);
-                const conductivity = parseFloat(conductivitySlider.value);
-                
-                const progress = elapsed / duration;
-                const performance = 0.7 + 0.3 * Math.sin(progress * Math.PI);
-                
-                const accuracy = 75 + density * 0.15 + conductivity * 1.5 + performance * 10;
-                const responseTime = 450 - density * 0.6 - conductivity * 15 - performance * 50;
-                
-                accuracyDisplay.textContent = `${Math.min(99, accuracy).toFixed(1)}%`;
-                responseTimeDisplay.textContent = `${Math.max(200, Math.round(responseTime))}ms`;
-                
-                if (elapsed >= duration) {
-                    stopExperiment();
-                }
-            }, 1000);
-        }
-        
-        // Stop experiment
-        function stopExperiment() {
-            clearInterval(experimentInterval);
-            experimentRunning = false;
-            runExperimentBtn.disabled = false;
-            stopExperimentBtn.disabled = true;
-            updateMetrics(); // Reset to simulated real-time values
-        }
-        
-        // Reset to defaults
-        function resetToDefaults() {
-            densitySlider.value = 50;
-            conductivitySlider.value = 2.5;
-            freqSlider.value = 40;
-            thicknessSlider.value = 7.5;
-            durationSlider.value = 30;
-            
-            updateDisplays();
-            updateAll();
-        }
-        
-        // Auto-optimize parameters
-        function autoOptimize() {
-            // Simulate optimization algorithm
-            densitySlider.value = 85;
-            conductivitySlider.value = 4.2;
-            freqSlider.value = 32;
-            thicknessSlider.value = 6.8;
-            
-            updateDisplays();
-            updateAll();
-            
-            // Show optimization effect
-            setTimeout(() => {
-                alert('Parameters optimized for maximum coupling efficiency and SNR!');
-            }, 300);
-        }
-        
-        // Update slider value displays
-        function updateDisplays() {
-            densityValue.textContent = densitySlider.value;
-            conductivityValue.textContent = conductivitySlider.value;
-            freqValue.textContent = freqSlider.value;
-            thicknessValue.textContent = thicknessSlider.value;
-            durationValue.textContent = durationSlider.value;
-        }
-        
-        // Update all visualizations
-        function updateAll() {
-            updateHeatmap();
-            drawNeuralNetwork();
-            drawLatencyGraph();
-            updateMetrics();
-        }
-        
-        // Animation loop
-        function animate() {
-            if (simulationRunning) {
-                drawNeuralNetwork();
-                drawLatencyGraph();
-                updateMetrics();
-            }
-            requestAnimationFrame(animate);
-        }
-        
-        // Event Listeners
-        [densitySlider, conductivitySlider, freqSlider, thicknessSlider, durationSlider].forEach(slider => {
-            slider.addEventListener('input', () => {
-                updateDisplays();
-                updateAll();
-            });
+        // Initialize simulation when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new NeuralLaceSimulation();
         });
-        
-        resetBtn.addEventListener('click', resetToDefaults);
-        optimizeBtn.addEventListener('click', autoOptimize);
-        runExperimentBtn.addEventListener('click', runExperiment);
-        stopExperimentBtn.addEventListener('click', stopExperiment);
-        
-        // Initialize
-        function init() {
-            updateDisplays();
-            initHeatmap();
-            
-            // Set canvas sizes
-            neuralCanvas.width = neuralCanvas.offsetWidth;
-            neuralCanvas.height = neuralCanvas.offsetHeight;
-            latencyCanvas.width = latencyCanvas.offsetWidth;
-            latencyCanvas.height = latencyCanvas.offsetHeight;
-            
-            simulationRunning = true;
-            stopExperimentBtn.disabled = true;
-            
-            animate();
-            updateAll();
-        }
-        
-        // Handle resize
-        window.addEventListener('resize', () => {
-            neuralCanvas.width = neuralCanvas.offsetWidth;
-            neuralCanvas.height = neuralCanvas.offsetHeight;
-            latencyCanvas.width = latencyCanvas.offsetWidth;
-            latencyCanvas.height = latencyCanvas.offsetHeight;
-            updateAll();
-        });
-        
-        // Start simulation
-        init();
     </script>
 </body>
 </html>
