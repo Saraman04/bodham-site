@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coherence Through Ghost Flows</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f8f4f0;
+            font-family: 'Georgia', serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+        }
+        #title {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #3a3a3a;
+            font-size: 18px;
+            font-weight: normal;
+            text-align: center;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+        @media (max-width: 768px) {
+            #title {
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="title">Coherence Through Ghost Flows</div>
+    <canvas id="canvas"></canvas>
+    
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        
+        const particles = [];
+        const trails = [];
+        const maxParticles = 150;
+        const maxTrails = 30;
+        const colors = [
+            'rgba(139, 168, 189, 0.4)',
+            'rgba(224, 184, 146, 0.4)',
+            'rgba(181, 137, 127, 0.4)',
+            'rgba(146, 168, 150, 0.4)'
+        ];
+        
+        // Create initial particles
+        for (let i = 0; i < maxParticles; i++) {
+            particles.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                vx: (Math.random() - 0.5) * 0.5,
+                vy: (Math.random() - 0.5) * 0.5,
+                size: Math.random() * 2 + 1,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                trail: []
+            });
+        }
+        
+        // Interaction variables
+        let mouseX = width / 2;
+        let mouseY = height / 2;
+        let isMouseDown = false;
+        let attractionPoint = null;
+        
+        // Event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            attractionPoint = { x: mouseX, y: mouseY };
+        });
+        
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            mouseX = e.touches[0].clientX;
+            mouseY = e.touches[0].clientY;
+            attractionPoint = { x: mouseX, y: mouseY };
+        });
+        
+        canvas.addEventListener('mousedown', () => {
+            isMouseDown = true;
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+            isMouseDown = false;
+            attractionPoint = null;
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+            attractionPoint = null;
+        });
+        
+        // Animation loop
+        function animate() {
+            // Fade background
+            ctx.fillStyle = 'rgba(248, 244, 240, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+            
+            // Update and draw particles
+            particles.forEach((p) => {
+                // Store trail
+                p.trail.push({ x: p.x, y: p.y });
+                if (p.trail.length > 15) p.trail.shift();
+                
+                // Interaction
+                if (attractionPoint) {
+                    const dx = attractionPoint.x - p.x;
+                    const dy = attractionPoint.y - p.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 200) {
+                        p.vx += (dx / distance) * 0.03;
+                        p.vy += (dy / distance) * 0.03;
+                    }
+                }
+                
+                // Movement
+                p.x += p.vx;
+                p.y += p.vy;
+                
+                // Boundary check
+                if (p.x < 0 || p.x > width) p.vx *= -1;
+                if (p.y < 0 || p.y > height) p.vy *= -1;
+                
+                // Draw trail
+                if (p.trail.length > 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(p.trail[0].x, p.trail[0].y);
+                    
+                    for (let j = 1; j < p.trail.length; j++) {
+                        const progress = j / p.trail.length;
+                        const xc = (p.trail[j-1].x + p.trail[j].x) / 2;
+                        const yc = (p.trail[j-1].y + p.trail[j].y) / 2;
+                        ctx.quadraticCurveTo(p.trail[j-1].x, p.trail[j-1].y, xc, yc);
+                    }
+                    
+                    ctx.lineWidth = p.size * 0.3;
+                    ctx.strokeStyle = p.color.replace('0.4', '0.1');
+                    ctx.stroke();
+                }
+                
+                // Draw particle
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.fill();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        });
+        
+        animate();
+    </script>
+</body>
+</html>
