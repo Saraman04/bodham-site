@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simultaneity Threshold: Door 17-A</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f0f0f0;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        #container {
+            position: relative;
+            width: 90vw;
+            max-width: 800px;
+            height: 60vh;
+            max-height: 600px;
+            background-color: #000;
+            border: 1px solid #333;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+        #video-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: grayscale(100%) contrast(1.2);
+            opacity: 0.9;
+        }
+        #door {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60%;
+            height: 100%;
+            background-color: #4a2c21;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+            transition: transform 3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: left center;
+        }
+        #door-frame {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 8px solid #5a3d2b;
+            box-sizing: border-box;
+        }
+        #door-handle {
+            position: absolute;
+            top: 50%;
+            right: 15%;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 60px;
+            background-color: #6a5c4f;
+            border-radius: 5px;
+            box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+        }
+        #door-number {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #d4af37;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 0, 0, 0.7);
+        }
+        #progress-rings {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        .progress-ring {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            stroke: #d4af37;
+            stroke-width: 2;
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            opacity: 0.3;
+            fill: none;
+            transform: rotate(-90deg);
+            transform-origin: center;
+            transition: stroke-dashoffset 0.5s ease-out;
+        }
+        #counter {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #d4af37;
+            font-size: 18px;
+            text-shadow: 0 0 5px rgba(0, 0, 0, 0.7);
+            z-index: 10;
+        }
+        #open-button {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 24px;
+            background-color: #d4af37;
+            color: #000;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+            transition: background-color 0.3s;
+        }
+        #open-button:active {
+            background-color: #b8952f;
+        }
+        #reveal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #reveal-text {
+            color: #d4af37;
+            font-size: 24px;
+            text-shadow: 0 0 5px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        #ambient-sound {
+            position: absolute;
+            width: 0;
+            height: 0;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <svg id="progress-rings"></svg>
+        <div id="door">
+            <div id="door-frame"></div>
+            <div id="door-handle"></div>
+            <div id="door-number">17-A</div>
+        </div>
+        <div id="counter">Synchronized confirmation required: 0/327</div>
+        <button id="open-button">Open</button>
+        <div id="reveal">
+            <div id="reveal-text">Next threshold: 870</div>
+        </div>
+        <audio id="ambient-sound" loop>
+            <source src="data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU..." type="audio/wav">
+        </audio>
+        <audio id="door-sound">
+            <source src="data:audio/wav;base64,UklGRiRjT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YV..." type="audio/wav">
+        </audio>
+    </div>
+    
+    <script>
+        const counter = document.getElementById('counter');
+        const openButton = document.getElementById('open-button');
+        const door = document.getElementById('door');
+        const reveal = document.getElementById('reveal');
+        const progressRings = document.getElementById('progress-rings');
+        const ambientSound = document.getElementById('ambient-sound');
+        const doorSound = document.getElementById('door-sound');
+        
+        let count = 0;
+        const target = 327;
+        const rings = [];
+        
+        // Create progress rings
+        for (let i = 0; i < 5; i++) {
+            const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            ring.setAttribute("class", "progress-ring");
+            ring.setAttribute("r", 45 + i * 5);
+            ring.setAttribute("cx", "50%");
+            ring.setAttribute("cy", "50%");
+            ring.setAttribute("stroke-dashoffset", 1000);
+            progressRings.appendChild(ring);
+            rings.push(ring);
+        }
+        
+        openButton.addEventListener('click', () => {
+            if (count >= target) return;
+            
+            count++;
+            counter.textContent = `Synchronized confirmation required: ${count}/${target}`;
+            
+            // Update progress rings
+            rings.forEach((ring, index) => {
+                const progress = count / target;
+                const offset = 1000 - (progress * 1000) * (0.2 + index * 0.2);
+                ring.setAttribute("stroke-dashoffset", offset);
+            });
+            
+            if (count === target) {
+                setTimeout(() => {
+                    ambientSound.pause();
+                    doorSound.play();
+                    door.style.transform = 'translateX(-50%) rotateY(-120deg)';
+                    
+                    setTimeout(() => {
+                        reveal.style.opacity = '1';
+                        setTimeout(() => {
+                            counter.textContent = 'Next threshold: 870';
+                            openButton.style.display = 'none';
+                        }, 1000);
+                    }, 3000);
+                }, 500);
+            }
+        });
+        
+        // Play ambient sound
+        ambientSound.play();
+    </script>
+</body>
+</html>

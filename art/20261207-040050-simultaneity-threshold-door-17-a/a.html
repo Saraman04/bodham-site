@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simultaneity Threshold: Door 17‑A</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #1a1a1a;
+            color: #ccc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            letter-spacing: 1px;
+            color: #e0e0e0;
+            font-weight: normal;
+        }
+
+        .subtitle {
+            font-size: 0.9rem;
+            margin-bottom: 30px;
+            color: #888;
+        }
+
+        .feed-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin: 0 auto 30px;
+            border: 2px solid #333;
+            border-radius: 4px;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 0 30px rgba(0,0,0,0.7);
+        }
+
+        .feed {
+            width: 100%;
+            height: 400px;
+            background: #111;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .hallway {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #222 0%, #111 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .door-frame {
+            position: relative;
+            width: 220px;
+            height: 320px;
+            background: #2a2a2a;
+            border: 8px solid #444;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .door {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #3d2e1f 0%, #5c4a36 100%);
+            border-right: 4px solid #2a1f15;
+            transition: transform 2.5s ease-out;
+            transform-origin: left center;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+        }
+
+        .door.open {
+            transform: rotateY(-85deg);
+        }
+
+        .handle {
+            width: 20px;
+            height: 40px;
+            background: radial-gradient(circle at 30% 50%, #d4af37, #8b6914);
+            border-radius: 10px;
+            margin-right: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.5);
+        }
+
+        .door-number {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 2.5rem;
+            color: #d4af37;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        .progress-rings {
+            position: absolute;
+            width: 250px;
+            height: 370px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            transition: border-color 0.3s;
+        }
+
+        .progress-rings.active {
+            border-color: rgba(100, 150, 255, 0.3);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { border-color: rgba(100, 150, 255, 0.3); }
+            50% { border-color: rgba(100, 150, 255, 0.7); }
+            100% { border-color: rgba(100, 150, 255, 0.3); }
+        }
+
+        .reveal {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: #111;
+            opacity: 0;
+            transition: opacity 0.8s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ccc;
+            font-size: 1.5rem;
+        }
+
+        .reveal.show {
+            opacity: 1;
+        }
+
+        .reveal-number {
+            position: absolute;
+            right: -60px;
+            top: 20px;
+            font-size: 2.5rem;
+            color: #d4af37;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+
+        .counter {
+            font-size: 1.8rem;
+            margin: 20px 0;
+            color: #a0a0ff;
+        }
+
+        .counter span {
+            color: #fff;
+        }
+
+        .controls {
+            margin: 20px 0 30px;
+        }
+
+        .wristband-btn {
+            background: #2a2a2a;
+            color: #ccc;
+            border: 2px solid #444;
+            border-radius: 50px;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s;
+            letter-spacing: 1px;
+        }
+
+        .wristband-btn:hover {
+            background: #333;
+            border-color: #666;
+            color: #fff;
+        }
+
+        .wristband-btn:active {
+            transform: scale(0.98);
+        }
+
+        .wristband-btn.pressed {
+            background: #3a5f9a;
+            border-color: #5a8fdf;
+            color: #fff;
+        }
+
+        .status {
+            font-size: 0.9rem;
+            color: #888;
+            margin-top: 10px;
+            min-height: 20px;
+        }
+
+        .timestamp {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 0.8rem;
+            color: #666;
+        }
+
+        .next-threshold {
+            margin-top: 30px;
+            padding: 20px;
+            background: #222;
+            border-radius: 4px;
+            font-size: 1.1rem;
+            opacity: 0;
+            transition: opacity 1s;
+        }
+
+        .next-threshold.show {
+            opacity: 1;
+        }
+
+        .noise {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0.03;
+            pointer-events: none;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+        }
+
+        @media (max-width: 600px) {
+            .feed {
+                height: 300px;
+            }
+            .door-frame {
+                width: 160px;
+                height: 240px;
+            }
+            .progress-rings {
+                width: 190px;
+                height: 290px;
+            }
+            h1 {
+                font-size: 1.4rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Simultaneity Threshold: Door 17‑A</h1>
+        <div class="subtitle">CCTV feed — West Wing Hallway, Sector 7</div>
+        
+        <div class="feed-container">
+            <div class="feed">
+                <div class="hallway">
+                    <div class="progress-rings" id="progressRings"></div>
+                    <div class="door-frame">
+                        <div class="door" id="door">
+                            <div class="handle"></div>
+                            <div class="door-number">17‑A</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="reveal" id="reveal">
+                    <div class="door-frame">
+                        <div class="door-number">17‑B</div>
+                    </div>
+                </div>
+                <div class="noise"></div>
+                <div class="timestamp" id="timestamp">23:47:12</div>
+            </div>
+        </div>
+
+        <div class="counter">
+            Synchronized confirmation required: <span id="currentCount">0</span>/<span id="targetCount">327</span>
+        </div>
+
+        <div class="controls">
+            <button class="wristband-btn" id="wristbandBtn">⎋ OPEN</button>
+            <div class="status" id="status">Awaiting input</div>
+        </div>
+
+        <div class="next-threshold" id="nextThreshold">
+            Next threshold: 870
+        </div>
+    </div>
+
+    <script>
+        const target = 327;
+        let current = 0;
+        let opened = false;
+        const votes = new Set();
+        
+        const door = document.getElementById('door');
+        const reveal = document.getElementById('reveal');
+        const wristbandBtn = document.getElementById('wristbandBtn');
+        const currentCount = document.getElementById('currentCount');
+        const status = document.getElementById('status');
+        const progressRings = document.getElementById('progressRings');
+        const nextThreshold = document.getElementById('nextThreshold');
+        const timestamp = document.getElementById('timestamp');
+
+        function updateTime() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const seconds = String(now.getSeconds()).padStart(2, '0');
+            timestamp.textContent = `${hours}:${minutes}:${seconds}`;
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        function simulateVote() {
+            if (opened) return;
+            
+            const userId = Math.random().toString(36).substr(2, 8);
+            if (votes.has(userId)) {
+                status.textContent = 'Already confirmed from this device.';
+                return;
+            }
+            
+            votes.add(userId);
+            current++;
+            currentCount.textContent = current;
+            
+            wristbandBtn.classList.add('pressed');
+            status.textContent = `Confirmed from ${userId}`;
+            
+            if (current >= target * 0.3) {
+                progressRings.classList.add('active');
+            }
+            
+            if (current === target) {
+                opened = true;
+                status.textContent = 'Threshold reached. Mechanism yielding...';
+                
+                setTimeout(() => {
+                    door.classList.add('open');
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    oscillator.frequency.setValueAtTime(120, audioContext.currentTime);
+                    oscillator.frequency.exponentialRampToValueAtTime(40, audioContext.currentTime + 2.5);
+                    gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 2.5);
+                    oscillator.start();
+                    oscillator.stop(audioContext.currentTime + 2.5);
+                    
+                    setTimeout(() => {
+                        reveal.classList.add('show');
+                        status.textContent = 'Door 17‑B visible.';
+                        
+                        setTimeout(() => {
+                            nextThreshold.classList.add('show');
+                            status.textContent = 'Threshold reset in 48 hours.';
+                        }, 1500);
+                    }, 2500);
+                }, 1500);
+            } else if (current > target) {
+                status.textContent = 'Threshold exceeded. Reset required.';
+            } else {
+                setTimeout(() => {
+                    wristbandBtn.classList.remove('pressed');
+                    status.textContent = `Awaiting ${target - current} more...`;
+                }, 800);
+            }
+        }
+
+        wristbandBtn.addEventListener('click', simulateVote);
+        
+        wristbandBtn.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            simulateVote();
+        });
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                simulateVote();
+            }
+        });
+    </script>
+</body>
+</html>
