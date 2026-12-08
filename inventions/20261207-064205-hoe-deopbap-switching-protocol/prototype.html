@@ -1,622 +1,133 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prototype of Hoe‑deopbap Switching Protocol</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-        }
-        body {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            color: #e2e8f0;
-            padding: 1.5rem;
-            line-height: 1.5;
-            min-height: 100vh;
-        }
-        .container {
-            max-width: 1100px;
-            margin: 0 auto;
-        }
-        header {
-            text-align: center;
-            margin-bottom: 2.5rem;
-            padding-bottom: 1.5rem;
-            border-bottom: 1px solid #334155;
-        }
-        h1 {
-            font-size: 2.2rem;
-            background: linear-gradient(90deg, #38bdf8, #818cf8);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            margin-bottom: 0.5rem;
-        }
-        .subtitle {
-            color: #94a3b8;
-            font-size: 1.1rem;
-        }
-        .grid-layout {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 2rem;
-            margin-bottom: 2.5rem;
-        }
-        @media (max-width: 768px) {
-            .grid-layout {
-                grid-template-columns: 1fr;
-            }
-        }
-        .panel {
-            background: rgba(30, 41, 59, 0.7);
-            border: 1px solid #475569;
-            border-radius: 12px;
-            padding: 1.5rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-        }
-        h2 {
-            color: #38bdf8;
-            margin-bottom: 1rem;
-            font-size: 1.4rem;
-        }
-        .controls {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-            gap: 1rem;
-            margin-bottom: 1.5rem;
-        }
-        .control-group {
-            display: flex;
-            flex-direction: column;
-        }
-        label {
-            font-size: 0.9rem;
-            color: #cbd5e1;
-            margin-bottom: 0.3rem;
-        }
-        input[type="range"] {
-            width: 100%;
-        }
-        .value-display {
-            background: #1e293b;
-            border: 1px solid #475569;
-            border-radius: 6px;
-            padding: 0.5rem;
-            text-align: center;
-            font-weight: bold;
-            color: #38bdf8;
-        }
-        button {
-            background: linear-gradient(90deg, #0ea5e9, #3b82f6);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            padding: 0.8rem 1.2rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        button:hover {
-            opacity: 0.9;
-            transform: translateY(-2px);
-        }
-        button:active {
-            transform: translateY(0);
-        }
-        .button-row {
-            display: flex;
-            gap: 1rem;
-            margin-top: 1rem;
-            flex-wrap: wrap;
-        }
-        .state-machine {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1rem;
-            margin-top: 1.5rem;
-        }
-        .state {
-            background: #1e293b;
-            border: 2px solid #475569;
-            border-radius: 10px;
-            padding: 1rem;
-            text-align: center;
-            transition: all 0.3s;
-            position: relative;
-        }
-        .state.active {
-            border-color: #10b981;
-            background: rgba(16, 185, 129, 0.1);
-            box-shadow: 0 0 15px rgba(16, 185, 129, 0.3);
-        }
-        .state-title {
-            font-weight: bold;
-            margin-bottom: 0.5rem;
-            color: #cbd5e1;
-        }
-        .state-desc {
-            font-size: 0.85rem;
-            color: #94a3b8;
-        }
-        .connections {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 0;
-        }
-        .connection {
-            stroke: #94a3b8;
-            stroke-width: 2;
-            stroke-dasharray: 5;
-            fill: none;
-        }
-        .packet-flow {
-            margin-top: 2rem;
-        }
-        .packet {
-            display: inline-block;
-            background: #3b82f6;
-            color: white;
-            padding: 0.3rem 0.6rem;
-            border-radius: 20px;
-            margin-right: 0.5rem;
-            margin-bottom: 0.5rem;
-            font-size: 0.85rem;
-            animation: pulse 2s infinite;
-        }
-        @keyframes pulse {
-            0%, 100% { opacity: 0.8; }
-            50% { opacity: 1; }
-        }
-        .charts {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 1.5rem;
-            margin-top: 1.5rem;
-        }
-        .chart-container {
-            background: #1e293b;
-            border-radius: 8px;
-            padding: 1rem;
-        }
-        .chart-title {
-            text-align: center;
-            margin-bottom: 0.5rem;
-            color: #cbd5e1;
-        }
-        .chart {
-            height: 120px;
-            width: 100%;
-            position: relative;
-            overflow: hidden;
-        }
-        .bar {
-            position: absolute;
-            bottom: 0;
-            background: linear-gradient(to top, #10b981, #34d399);
-            border-radius: 4px 4px 0 0;
-            transition: width 0.5s;
-        }
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1rem;
-            margin-top: 1.5rem;
-        }
-        .stat-box {
-            background: rgba(30, 41, 59, 0.8);
-            border-radius: 8px;
-            padding: 1rem;
-            text-align: center;
-        }
-        .stat-value {
-            font-size: 1.8rem;
-            font-weight: bold;
-            color: #38bdf8;
-        }
-        .stat-label {
-            font-size: 0.9rem;
-            color: #94a3b8;
-            margin-top: 0.3rem;
-        }
-        footer {
-            margin-top: 2.5rem;
-            text-align: center;
-            color: #64748b;
-            font-size: 0.9rem;
-            border-top: 1px solid #334155;
-            padding-top: 1.5rem;
-        }
-        .instructions {
-            background: rgba(30, 41, 59, 0.5);
-            border-left: 4px solid #38bdf8;
-            padding: 1rem;
-            margin-top: 1.5rem;
-            border-radius: 0 8px 8px 0;
-        }
-    </style>
+<meta charset="UTF-8">
+<title>Hoe‑deopbap Switching Protocol Prototype</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+body{font-family:sans-serif;margin:0;padding:0;display:flex;height:100vh;overflow:hidden;}
+#controls{width:300px;padding:10px;background:#f5f5f5;box-sizing:border-box;overflow:auto;}
+#viz{flex:1;position:relative;overflow:hidden;background:#fff;}
+input,button{margin:5px 0;width:100%;}
+#log{height:150px;width:100%;overflow:auto;background:#eee;padding:5px;font-size:12px;}
+.node{stroke:#333;stroke-width:2px;}
+.packet{fill:#ff5722;}
+</style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>Prototype of Hoe‑deopbap Switching Protocol</h1>
-            <p class="subtitle">Interactive simulation of adaptive team load‑balancing with M/M/c queueing model</p>
-        </header>
-
-        <div class="grid-layout">
-            <div class="panel">
-                <h2>Protocol State Machine</h2>
-                <div class="state-machine">
-                    <div class="state" id="state-normal">
-                        <div class="state-title">Normal Operation</div>
-                        <div class="state-desc">Grid assignments stable, load balanced</div>
-                    </div>
-                    <div class="state" id="state-monitor">
-                        <div class="state-title">Load Monitoring</div>
-                        <div class="state-desc">Tracking keystroke, pause, voice, self‑report</div>
-                    </div>
-                    <div class="state" id="state-threshold">
-                        <div class="state-title">Threshold Detection</div>
-                        <div class="state-desc">Queue length >2 or wait >10 min</div>
-                    </div>
-                    <div class="state" id="state-propose">
-                        <div class="state-title">Shuffle Proposed</div>
-                        <div class="state-desc">"Load imbalance detected. Ready for a shuffle?"</div>
-                    </div>
-                    <div class="state" id="state-consent">
-                        <div class="state-title">Awaiting Consent</div>
-                        <div class="state-desc">≥2 members must click "Shuffle" within 2 min</div>
-                    </div>
-                    <div class="state" id="state-switch">
-                        <div class="state-title">Hoe‑deopbap Switch</div>
-                        <div class="state-desc">15‑min random reassignment of all 9 cells</div>
-                    </div>
-                </div>
-                <svg class="connections" viewBox="0 0 300 200" preserveAspectRatio="none">
-                    <path class="connection" d="M50,40 L150,40 L150,100 L250,100" id="conn1"/>
-                    <path class="connection" d="M250,100 L150,100 L150,160 L50,160" id="conn2"/>
-                    <path class="connection" d="M50,160 L150,160 L150,40" id="conn3"/>
-                </svg>
-            </div>
-
-            <div class="panel">
-                <h2>Simulation Controls</h2>
-                <div class="controls">
-                    <div class="control-group">
-                        <label for="arrival-rate">Arrival Rate λ (tasks/5min)</label>
-                        <input type="range" id="arrival-rate" min="0.1" max="5" step="0.1" value="2.5">
-                        <div class="value-display" id="arrival-value">2.5</div>
-                    </div>
-                    <div class="control-group">
-                        <label for="buffer-size">Buffer Size</label>
-                        <input type="range" id="buffer-size" min="1" max="10" step="1" value="5">
-                        <div class="value-display" id="buffer-value">5</div>
-                    </div>
-                    <div class="control-group">
-                        <label for="latency">Switching Latency (ms)</label>
-                        <input type="range" id="latency" min="10" max="500" step="10" value="150">
-                        <div class="value-display" id="latency-value">150</div>
-                    </div>
-                </div>
-                <div class="button-row">
-                    <button id="btn-step">Step Forward</button>
-                    <button id="btn-animate">Start Animation</button>
-                    <button id="btn-reset">Reset Simulation</button>
-                </div>
-                <div class="packet-flow" id="packet-container">
-                    <h3 style="margin-bottom: 0.5rem;">Packet Flow</h3>
-                    <!-- Packets will be generated here -->
-                </div>
-            </div>
-        </div>
-
-        <div class="panel">
-            <h2>Performance Metrics</h2>
-            <div class="stats">
-                <div class="stat-box">
-                    <div class="stat-value" id="throughput">0</div>
-                    <div class="stat-label">Throughput (tasks/min)</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value" id="latency-display">0</div>
-                    <div class="stat-label">Avg Latency (ms)</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-value" id="loss">0%</div>
-                    <div class="stat-label">Packet Loss</div>
-                </div>
-            </div>
-            
-            <div class="charts">
-                <div class="chart-container">
-                    <div class="chart-title">Queue Length Over Time</div>
-                    <div class="chart" id="queue-chart"></div>
-                </div>
-                <div class="chart-container">
-                    <div class="chart-title">Load Distribution</div>
-                    <div class="chart" id="load-chart"></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="instructions">
-            <h3>How to Use This Simulation</h3>
-            <p>Adjust the arrival rate, buffer size, and switching latency using the sliders. Click "Step Forward" to advance the simulation one event, or "Start Animation" to run it continuously. Watch the state machine light up as the protocol detects load imbalance (queue length >2 or wait >10 min), proposes a shuffle, and executes the Hoe‑deopbap switch if ≥2 members consent. The charts and metrics update in real‑time to show throughput, latency, and packet‑loss behavior.</p>
-        </div>
-
-        <footer>
-            <p>This interactive prototype visualizes the Hoe‑deopbap Switching Protocol—a cognitive‑load‑aware team coordination system based on an M/M/c queueing model.</p>
-        </footer>
-    </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // State references
-            const states = document.querySelectorAll('.state');
-            const connections = document.querySelectorAll('.connection');
-            const queueChart = document.getElementById('queue-chart');
-            const loadChart = document.getElementById('load-chart');
-            const packetContainer = document.getElementById('packet-container');
-            
-            // Control elements
-            const arrivalSlider = document.getElementById('arrival-rate');
-            const bufferSlider = document.getElementById('buffer-size');
-            const latencySlider = document.getElementById('latency');
-            const arrivalValue = document.getElementById('arrival-value');
-            const bufferValue = document.getElementById('buffer-value');
-            const latencyValue = document.getElementById('latency-value');
-            
-            const btnStep = document.getElementById('btn-step');
-            const btnAnimate = document.getElementById('btn-animate');
-            const btnReset = document.getElementById('btn-reset');
-            
-            // Metric displays
-            const throughputDisplay = document.getElementById('throughput');
-            const latencyDisplay = document.getElementById('latency-display');
-            const lossDisplay = document.getElementById('loss');
-            
-            // Simulation state
-            let currentState = 0;
-            let isAnimating = false;
-            let animationInterval = null;
-            let queueData = [];
-            let loadData = [];
-            let packetCount = 0;
-            let packetsProcessed = 0;
-            let packetsDropped = 0;
-            let totalLatency = 0;
-            let timeStep = 0;
-            
-            // Initialize charts
-            function initCharts() {
-                queueData = Array(20).fill(0).map((_, i) => ({time: i, value: Math.floor(Math.random() * 3)}));
-                loadData = Array(3).fill(0).map((_, i) => ({member: `Member ${String.fromCharCode(65 + i)}`, load: 30 + Math.random() * 40}));
-                
-                renderQueueChart();
-                renderLoadChart();
-            }
-            
-            function renderQueueChart() {
-                queueChart.innerHTML = '';
-                const maxVal = Math.max(...queueData.map(d => d.value), 1);
-                
-                queueData.forEach((d, i) => {
-                    const bar = document.createElement('div');
-                    bar.className = 'bar';
-                    const width = (100 / queueData.length) * 0.8;
-                    const left = i * (100 / queueData.length);
-                    const height = (d.value / maxVal) * 100;
-                    
-                    bar.style.width = `${width}%`;
-                    bar.style.left = `${left}%`;
-                    bar.style.height = `${height}%`;
-                    
-                    queueChart.appendChild(bar);
-                });
-            }
-            
-            function renderLoadChart() {
-                loadChart.innerHTML = '';
-                const maxLoad = Math.max(...loadData.map(d => d.load), 1);
-                
-                loadData.forEach((d, i) => {
-                    const bar = document.createElement('div');
-                    bar.className = 'bar';
-                    const width = (100 / loadData.length) * 0.8;
-                    const left = i * (100 / loadData.length);
-                    const height = (d.load / maxLoad) * 100;
-                    
-                    bar.style.width = `${width}%`;
-                    bar.style.left = `${left}%`;
-                    bar.style.height = `${height}%`;
-                    
-                    // Add label
-                    const label = document.createElement('div');
-                    label.style.position = 'absolute';
-                    label.style.bottom = '-1.5rem';
-                    label.style.left = `${left + width/2}%`;
-                    label.style.transform = 'translateX(-50%)';
-                    label.style.color = '#94a3b8';
-                    label.style.fontSize = '0.75rem';
-                    label.textContent = d.member;
-                    loadChart.appendChild(label);
-                    
-                    loadChart.appendChild(bar);
-                });
-            }
-            
-            // Update value displays
-            arrivalSlider.addEventListener('input', function() {
-                arrivalValue.textContent = this.value;
-            });
-            bufferSlider.addEventListener('input', function() {
-                bufferValue.textContent = this.value;
-            });
-            latencySlider.addEventListener('input', function() {
-                latencyValue.textContent = this.value;
-            });
-            
-            // State machine animation
-            function advanceState() {
-                // Reset all states
-                states.forEach(state => state.classList.remove('active'));
-                connections.forEach(conn => {
-                    conn.style.stroke = '#94a3b8';
-                    conn.style.strokeWidth = '2';
-                });
-                
-                // Activate current state
-                states[currentState].classList.add('active');
-                
-                // Highlight connection
-                if (currentState < connections.length) {
-                    connections[currentState].style.stroke = '#10b981';
-                    connections[currentState].style.strokeWidth = '3';
-                }
-                
-                // Update metrics
-                const arrivalRate = parseFloat(arrivalSlider.value);
-                const latency = parseInt(latencySlider.value);
-                const buffer = parseInt(bufferSlider.value);
-                
-                // Simulate packet flow
-                if (currentState === 2 || currentState === 5) {
-                    generatePackets(3);
-                }
-                
-                // Update queue data
-                queueData.shift();
-                const newQueueVal = Math.min(buffer, Math.floor(Math.random() * (buffer + 1)));
-                queueData.push({time: timeStep++, value: newQueueVal});
-                
-                // Update load data
-                loadData.forEach(d => {
-                    d.load = 30 + Math.random() * 40;
-                    if (currentState === 5) {
-                        // After switch, loads become more balanced
-                        d.load = 50 + (Math.random() * 20 - 10);
-                    }
-                });
-                
-                // Update metrics
-                const throughput = arrivalRate * 12 * (0.8 + Math.random() * 0.4); // tasks/min
-                const avgLatency = latency * (0.5 + Math.random());
-                const lossRate = Math.max(0, (newQueueVal / buffer) * 5 + Math.random() * 2);
-                
-                throughputDisplay.textContent = throughput.toFixed(1);
-                latencyDisplay.textContent = Math.round(avgLatency);
-                lossDisplay.textContent = lossRate.toFixed(1) + '%';
-                
-                renderQueueChart();
-                renderLoadChart();
-                
-                // Advance state
-                currentState = (currentState + 1) % 6;
-            }
-            
-            function generatePackets(count) {
-                for (let i = 0; i < count; i++) {
-                    packetCount++;
-                    const packet = document.createElement('div');
-                    packet.className = 'packet';
-                    packet.textContent = `P${packetCount}`;
-                    packet.style.animationDelay = `${i * 0.2}s`;
-                    
-                    // Randomly drop some packets
-                    if (Math.random() < 0.1) {
-                        packet.style.background = '#ef4444';
-                        packet.textContent += ' (DROP)';
-                        packetsDropped++;
-                    } else {
-                        packetsProcessed++;
-                    }
-                    
-                    packetContainer.appendChild(packet);
-                }
-                
-                // Keep only recent packets
-                const packets = packetContainer.querySelectorAll('.packet');
-                if (packets.length > 15) {
-                    for (let i = 0; i < packets.length - 15; i++) {
-                        packetContainer.removeChild(packets[i]);
-                    }
-                }
-            }
-            
-            // Button handlers
-            btnStep.addEventListener('click', function() {
-                if (isAnimating) {
-                    stopAnimation();
-                }
-                advanceState();
-            });
-            
-            btnAnimate.addEventListener('click', function() {
-                if (!isAnimating) {
-                    isAnimating = true;
-                    btnAnimate.textContent = 'Stop Animation';
-                    animationInterval = setInterval(advanceState, 1500);
-                } else {
-                    stopAnimation();
-                }
-            });
-            
-            function stopAnimation() {
-                isAnimating = false;
-                btnAnimate.textContent = 'Start Animation';
-                if (animationInterval) {
-                    clearInterval(animationInterval);
-                    animationInterval = null;
-                }
-            }
-            
-            btnReset.addEventListener('click', function() {
-                stopAnimation();
-                currentState = 0;
-                timeStep = 0;
-                packetCount = 0;
-                packetsProcessed = 0;
-                packetsDropped = 0;
-                totalLatency = 0;
-                
-                packetContainer.innerHTML = '<h3 style="margin-bottom: 0.5rem;">Packet Flow</h3>';
-                
-                throughputDisplay.textContent = '0';
-                latencyDisplay.textContent = '0';
-                lossDisplay.textContent = '0%';
-                
-                initCharts();
-                advanceState(); // Show initial state
-            });
-            
-            // Touch/click interaction for states
-            states.forEach((state, index) => {
-                state.addEventListener('click', function() {
-                    stopAnimation();
-                    currentState = index;
-                    advanceState();
-                });
-                
-                // Touch support
-                state.addEventListener('touchstart', function(e) {
-                    e.preventDefault();
-                    stopAnimation();
-                    currentState = index;
-                    advanceState();
-                });
-            });
-            
-            // Initialize
-            initCharts();
-            advanceState();
-        });
-    </script>
+<div id="controls">
+<h2>Parameters</h2>
+<label>Number of nodes: <input type="number" id="nodes" min="1" max="10" value="3"></label>
+<label>Buffer size per node: <input type="number" id="bufSize" min="1" max="10" value="5"></label>
+<label>Packet arrival rate (λ per sec): <input type="number" id="rate" min="0.1" step="0.1" value="1"></label>
+<button id="initBtn">Initialize</button>
+<hr>
+<h3>Actions</h3>
+<button id="stepBtn">Step simulation</button>
+<button id="injectBtn">Inject packet</button>
+<hr>
+<h3>Metrics</h3>
+<div>Throughput: <span id="thr">0</span> pkt/s</div>
+<div>Latency: <span id="lat">0</span> s</div>
+<div>Dropped: <span id="drop">0</span></div>
+<hr>
+<h3>Log</h3>
+<div id="log"></div>
+</div>
+<div id="viz"></div>
+<script>
+let sim=null;
+function log(msg){const d=document.getElementById('log'); d.innerHTML+=msg+'<br>'; d.scrollTop=1e9;}
+function init(){
+ const N=+document.getElementById('nodes').value;
+ const B=+document.getElementById('bufSize').value;
+ const λ=+document.getElementById('rate').value;
+ sim=new Simulation(N,B,λ);
+ log('Simulation initialized with '+N+' nodes.');
+ render();
+}
+class Simulation{
+ constructor(N,B,λ){
+  this.N=N; this.B=B; this.λ=λ;
+  this.time=0;
+  this.nodes=Array.from({length:N},()=>({buffer:0, backoff:0}));
+  this.through=0; this.latSum=0; this.dropped=0;
+ }
+ step(){
+  this.time+=0.1; // 100ms tick
+  // arrivals
+  if(Math.random()<this.λ*0.1){
+   const node=Math.floor(Math.random()*this.N);
+   if(this.nodes[node].buffer<this.B){
+    this.nodes[node].buffer++;
+    log(`t=${this.time.toFixed(1)} pkt arrived at node ${node}`);
+   }else{
+    this.dropped++;
+    log(`t=${this.time.toFixed(1)} pkt dropped at node ${node} (buffer full)`);
+   }
+  }
+  // contention
+  const contenders=this.nodes.map((n,i)=>({i,n})).filter(o=>o.n.buffer>0 && o.n.backoff===0);
+  if(contenders.length===1){
+   const n=contenders[0].n; const id=contenders[0].i;
+   n.buffer--;
+   this.through++;
+   this.latSum+=0.1;
+   log(`t=${this.time.toFixed(1)} node ${id} transmitted`);
+  }else if(contenders.length>1){
+   contenders.forEach(o=>{ o.n.backoff=1+Math.floor(Math.random()*3); });
+   log(`t=${this.time.toFixed(1)} collision among ${contenders.length} nodes, backoff set`);
+  }
+  // decrement backoff
+  this.nodes.forEach(n=>{ if(n.backoff>0) n.backoff--; });
+  // update UI
+  document.getElementById('thr').textContent=this.through.toFixed(2);
+  const avgLat=this.through? (this.latSum/this.through).toFixed(2):0;
+  document.getElementById('lat').textContent=avgLat;
+  document.getElementById('drop').textContent=this.dropped;
+  render();
+ }
+ inject(){
+  const node=Math.floor(Math.random()*this.N);
+  if(this.nodes[node].buffer<this.B){
+   this.nodes[node].buffer++;
+   log(`Manual inject: node ${node}`);
+  }else{
+   this.dropped++;
+   log(`Manual inject dropped at node ${node} (buffer full)`);
+  }
+  render();
+ }
+}
+function render(){
+ if(!sim) return;
+ const svg=d3.select('#viz').selectAll('svg').data([null]);
+ const svgEnter=svg.enter().append('svg')
+   .attr('width','100%')
+   .attr('height','100%');
+ const g=svgEnter.merge(svg);
+ g.selectAll('*').remove();
+ const width=g.node().clientWidth;
+ const height=g.node().clientHeight;
+ const nodeGap=width/(sim.N+1);
+ sim.nodes.forEach((node,i)=>{
+   const x=nodeGap*(i+1);
+   const y=height/2;
+   g.append('circle')
+     .attr('cx',x).attr('cy',y)
+     .attr('r',30)
+     .attr('class','node')
+     .attr('fill',node.backoff>0?'#ffcc80':'#90caf9');
+   g.append('text')
+     .attr('x',x).attr('y',y+5)
+     .attr('text-anchor','middle')
+     .attr('fill','#000')
+     .text(`B:${node.buffer}${node.backoff>0? '↻'+node.backoff:''}`);
+ });
+}
+document.getElementById('initBtn').onclick=init;
+document.getElementById('stepBtn').onclick=()=>{if(sim) sim.step();};
+document.getElementById('injectBtn').onclick=()=>{if(sim) sim.inject();};
+</script>
 </body>
 </html>
