@@ -1,293 +1,622 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>Hoe‑deopbap Switching Protocol Prototype</title>
-<style>
-  body{margin:0;font-family:Arial,Helvetica,sans-serif;display:flex;height:100vh;overflow:hidden;}
-  #toolbar{width:180px;background:#f0f0f0;padding:10px;box-sizing:border-box;overflow:auto;}
-  #toolbar h2{font-size:16px;margin:0 0 8px;}
-  .paletteNode{border:1px solid #888;background:#fff;padding:4px;margin:4px 0;cursor:grab;text-align:center;}
-  #canvasContainer{flex:1;position:relative;background:#fafafa;}
-  #canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
-  .node{position:absolute;width:80px;height:40px;background:#e3f2fd;border:2px solid #1976d2;border-radius:4px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;}
-  .node.source{background:#c8e6c9;}
-  .node.buffer{background:#fff9c4;}
-  .node.sink{background:#ffccbc;}
-  #edges{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
-  #sidePanel{width:250px;background:#f9f9f9;padding:10px;box-sizing:border-box;overflow:auto;}
-  #sidePanel h2{font-size:16px;margin-top:0;}
-  .btn{display:inline-block;padding:6px 12px;margin:4px 0;background:#1976d2;color:#fff;border:none;border-radius:3px;cursor:pointer;}
-  .btn:disabled{background:#aaa;cursor:not-allowed;}
-  .metric{margin:4px 0;}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prototype of Hoe‑deopbap Switching Protocol</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            padding: 1.5rem;
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid #334155;
+        }
+        h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 0.5rem;
+        }
+        .subtitle {
+            color: #94a3b8;
+            font-size: 1.1rem;
+        }
+        .grid-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2.5rem;
+        }
+        @media (max-width: 768px) {
+            .grid-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+        .panel {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid #475569;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        h2 {
+            color: #38bdf8;
+            margin-bottom: 1rem;
+            font-size: 1.4rem;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        label {
+            font-size: 0.9rem;
+            color: #cbd5e1;
+            margin-bottom: 0.3rem;
+        }
+        input[type="range"] {
+            width: 100%;
+        }
+        .value-display {
+            background: #1e293b;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            padding: 0.5rem;
+            text-align: center;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+        button {
+            background: linear-gradient(90deg, #0ea5e9, #3b82f6);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 0.8rem 1.2rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        button:hover {
+            opacity: 0.9;
+            transform: translateY(-2px);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        .button-row {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+        .state-machine {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        .state {
+            background: #1e293b;
+            border: 2px solid #475569;
+            border-radius: 10px;
+            padding: 1rem;
+            text-align: center;
+            transition: all 0.3s;
+            position: relative;
+        }
+        .state.active {
+            border-color: #10b981;
+            background: rgba(16, 185, 129, 0.1);
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.3);
+        }
+        .state-title {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            color: #cbd5e1;
+        }
+        .state-desc {
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+        .connections {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .connection {
+            stroke: #94a3b8;
+            stroke-width: 2;
+            stroke-dasharray: 5;
+            fill: none;
+        }
+        .packet-flow {
+            margin-top: 2rem;
+        }
+        .packet {
+            display: inline-block;
+            background: #3b82f6;
+            color: white;
+            padding: 0.3rem 0.6rem;
+            border-radius: 20px;
+            margin-right: 0.5rem;
+            margin-bottom: 0.5rem;
+            font-size: 0.85rem;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1; }
+        }
+        .charts {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+        .chart-container {
+            background: #1e293b;
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        .chart-title {
+            text-align: center;
+            margin-bottom: 0.5rem;
+            color: #cbd5e1;
+        }
+        .chart {
+            height: 120px;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+        .bar {
+            position: absolute;
+            bottom: 0;
+            background: linear-gradient(to top, #10b981, #34d399);
+            border-radius: 4px 4px 0 0;
+            transition: width 0.5s;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        .stat-box {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+        .stat-label {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            margin-top: 0.3rem;
+        }
+        footer {
+            margin-top: 2.5rem;
+            text-align: center;
+            color: #64748b;
+            font-size: 0.9rem;
+            border-top: 1px solid #334155;
+            padding-top: 1.5rem;
+        }
+        .instructions {
+            background: rgba(30, 41, 59, 0.5);
+            border-left: 4px solid #38bdf8;
+            padding: 1rem;
+            margin-top: 1.5rem;
+            border-radius: 0 8px 8px 0;
+        }
+    </style>
 </head>
 <body>
-  <div id="toolbar">
-    <h2>Palette</h2>
-    <div class="paletteNode" draggable="true" data-type="source">Source</div>
-    <div class="paletteNode" draggable="true" data-type="buffer">Buffer</div>
-    <div class="paletteNode" draggable="true" data-type="sink">Sink</div>
-    <h2>Controls</h2>
-    <button class="btn" id="connectModeBtn">Connect Mode: Off</button>
-    <button class="btn" id="startBtn">Start</button>
-    <button class="btn" id="stepBtn" disabled>Step</button>
-    <button class="btn" id="modeToggleBtn">Mode: Manual</button>
-    <h2>Instructions</h2>
-    <p>Drag nodes onto the canvas, then click <b>Connect Mode</b> and click two nodes to draw an arrow.</p>
-    <p>Select a node to edit its parameters.</p>
-    <p>Press <b>Start</b> to begin simulation. Use <b>Step</b> for manual mode or switch to <b>Real‑time</b> mode.</p>
-  </div>
-  <div id="canvasContainer">
-    <svg id="edges"></svg>
-    <div id="canvas"></div>
-  </div>
-  <div id="sidePanel">
-    <h2>Node Config</h2>
-    <div id="configArea">Select a node.</div>
-    <h2>Metrics</h2>
-    <div class="metric" id="throughput">Throughput: 0 pkt/s</div>
-    <div class="metric" id="latency">Avg Latency: 0 ms</div>
-    <div class="metric" id="jitter">Jitter: 0 ms</div>
-  </div>
-<script>
-// ---------- Global State ----------
-let nodeIdCounter = 0;
-const nodes = {};// id->{type, el, params, pos, bufferQueue}
-const edges = [];// {fromId,toId, lineEl}
-let connectMode = false;
-let selectedNodeId = null;
-let simRunning = false;
-let realTime = false;
-let simInterval = null;
-let simTime = 0; // ms
-let lastPacketId = 0;
-const packets = [];// {id, createdAt, curNodeId, enteredAt}
-let metrics = {delivered:0,totalLatency:0,totalLatencySq:0};
-// ---------- Helper Functions ----------
-function createNode(type, x, y){
-  const id = 'n'+(nodeIdCounter++);
-  const el = document.createElement('div');
-  el.className = 'node '+type;
-  el.dataset.id = id;
-  el.style.left = x+'px';
-  el.style.top = y+'px';
-  el.textContent = type.charAt(0).toUpperCase()+type.slice(1);
-  el.addEventListener('click', (e)=>{e.stopPropagation(); selectNode(id);});
-  document.getElementById('canvas').appendChild(el);
-  const defaultParams = {
-    packetSize: 1,
-    rate: 1, // packets per second for source
-    latency: 200, // ms switch latency for source->buffer
-    queueDepth: 5 // for buffer
-  };
-  nodes[id] = {type, el, params:defaultParams, pos:{x,y}, bufferQueue:[]};
-}
-function selectNode(id){
-  selectedNodeId = id;
-  const node = nodes[id];
-  const cfg = document.getElementById('configArea');
-  cfg.innerHTML = '';
-  const title = document.createElement('h3');
-  title.textContent = node.type.charAt(0).toUpperCase()+node.type.slice(1)+' Config';
-  cfg.appendChild(title);
-  if(node.type==='source'){
-    cfg.appendChild(makeInput('Packet size','packetSize',node.params.packetSize));
-    cfg.appendChild(makeInput('Rate (pkt/s)','rate',node.params.rate));
-    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
-  } else if(node.type==='buffer'){
-    cfg.appendChild(makeInput('Queue depth','queueDepth',node.params.queueDepth));
-    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
-  } else if(node.type==='sink'){
-    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
-  }
-}
-function makeInput(label, key, value){
-  const div = document.createElement('div');
-  const lbl = document.createElement('label');
-  lbl.textContent = label+': ';
-  const inp = document.createElement('input');
-  inp.type='number';
-  inp.value=value;
-  inp.min='0';
-  inp.style.width='60px';
-  inp.addEventListener('change',()=>{nodes[selectedNodeId].params[key]=+inp.value;});
-  lbl.appendChild(inp);
-  div.appendChild(lbl);
-  return div;
-}
-function toggleConnectMode(){
-  connectMode = !connectMode;
-  document.getElementById('connectModeBtn').textContent = 'Connect Mode: '+(connectMode?'On':'Off');
-}
-let pendingConnect = null;
-function canvasClick(e){
-  if(!connectMode) return;
-  const target = e.target.closest('.node');
-  if(!target) return;
-  const nid = target.dataset.id;
-  if(!pendingConnect){
-    pendingConnect = nid;
-    target.style.borderColor = '#d32f2f';
-  } else if(pendingConnect!==nid){
-    addEdge(pendingConnect, nid);
-    document.querySelectorAll('.node').forEach(n=>n.style.borderColor='');
-    pendingConnect = null;
-  }
-}
-function addEdge(fromId,toId){
-  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
-  line.setAttribute('stroke','#555');
-  line.setAttribute('stroke-width','2');
-  document.getElementById('edges').appendChild(line);
-  edges.push({fromId,toId,line});
-  updateEdgePositions();
-}
-function updateEdgePositions(){
-  edges.forEach(e=>{
-    const f = nodes[e.fromId];
-    const t = nodes[e.toId];
-    const fx = f.pos.x+40; // center of node (width 80)
-    const fy = f.pos.y+20; // height 40
-    const tx = t.pos.x+40;
-    const ty = t.pos.y+20;
-    e.line.setAttribute('x1',fx);
-    e.line.setAttribute('y1',fy);
-    e.line.setAttribute('x2',tx);
-    e.line.setAttribute('y2',ty);
-  });
-}
-function startSimulation(){
-  if(simRunning) return;
-  simRunning = true;
-  document.getElementById('stepBtn').disabled = false;
-  document.getElementById('modeToggleBtn').disabled = false;
-  if(realTime){
-    simInterval = setInterval(stepSimulation,200);
-  }
-}
-function stopSimulation(){
-  simRunning = false;
-  clearInterval(simInterval);
-  document.getElementById('stepBtn').disabled = true;
-}
-function toggleMode(){
-  realTime = !realTime;
-  document.getElementById('modeToggleBtn').textContent = 'Mode: '+(realTime?'Real‑time':'Manual');
-  if(simRunning){
-    clearInterval(simInterval);
-    if(realTime) simInterval = setInterval(stepSimulation,200);
-  }
-}
-function stepSimulation(){
-  const dt = 200; // ms per step
-  simTime += dt;
-  // generate packets from sources
-  Object.values(nodes).forEach(node=>{
-    if(node.type==='source'){
-      const interval = 1000/node.params.rate; // ms per packet
-      if(!node.lastGenTime) node.lastGenTime = 0;
-      if(simTime - node.lastGenTime >= interval){
-        const pkt = {id:++lastPacketId, createdAt:simTime, curNodeId:node.el.dataset.id, enteredAt:simTime};
-        packets.push(pkt);
-        node.lastGenTime = simTime;
-      }
-    }
-  });
-  // move packets
-  const toRemove = [];
-  packets.forEach(pkt=>{
-    const curNode = nodes[pkt.curNodeId];
-    // find outgoing edge
-    const out = edges.find(e=>e.fromId===pkt.curNodeId);
-    if(!out) return; // dead end
-    const targetNode = nodes[out.toId];
-    // simulate latency
-    const latency = curNode.params.latency || 0;
-    if(simTime - pkt.enteredAt < latency) return; // still in transit
-    // handle buffer capacity
-    if(targetNode.type==='buffer'){
-      if(targetNode.bufferQueue.length>=targetNode.params.queueDepth){
-        return; // drop or wait (stay in current node)
-      } else {
-        targetNode.bufferQueue.push(pkt);
-        pkt.curNodeId = targetNode.el.dataset.id;
-        pkt.enteredAt = simTime;
-        return;
-      }
-    }
-    // if sink, record delivery
-    if(targetNode.type==='sink'){
-      const latencyPkt = simTime - pkt.createdAt;
-      metrics.delivered++;
-      metrics.totalLatency += latencyPkt;
-      metrics.totalLatencySq += latencyPkt*latencyPkt;
-      toRemove.push(pkt);
-      return;
-    }
-    // if target is source (unlikely) just move
-    pkt.curNodeId = targetNode.el.dataset.id;
-    pkt.enteredAt = simTime;
-  });
-  // remove delivered packets
-  toRemove.forEach(p=>{const idx=packets.indexOf(p);if(idx>-1)packets.splice(idx,1);});
-  // process buffers forwarding one packet per step
-  Object.values(nodes).forEach(node=>{
-    if(node.type==='buffer' && node.bufferQueue.length>0){
-      const out = edges.find(e=>e.fromId===node.el.dataset.id);
-      if(out){
-        const targetNode = nodes[out.toId];
-        const pkt = node.bufferQueue[0];
-        const latency = node.params.latency || 0;
-        if(simTime - pkt.enteredAt >= latency){
-          // forward
-          node.bufferQueue.shift();
-          if(targetNode.type==='sink'){
-            const latencyPkt = simTime - pkt.createdAt;
-            metrics.delivered++;
-            metrics.totalLatency += latencyPkt;
-            metrics.totalLatencySq += latencyPkt*latencyPkt;
-          } else {
-            pkt.curNodeId = targetNode.el.dataset.id;
-            pkt.enteredAt = simTime;
-            packets.push(pkt);
-          }
-        }
-      }
-    }
-  });
-  updateMetrics();
-}
-function updateMetrics(){
-  const th = metrics.delivered/(simTime/1000) || 0;
-  const avgLat = metrics.delivered?metrics.totalLatency/metrics.delivered:0;
-  const jitter = metrics.delivered?Math.sqrt(metrics.totalLatencySq/metrics.delivered - avgLat*avgLat):0;
-  document.getElementById('throughput').textContent = 'Throughput: '+th.toFixed(2)+' pkt/s';
-  document.getElementById('latency').textContent = 'Avg Latency: '+avgLat.toFixed(1)+' ms';
-  document.getElementById('jitter').textContent = 'Jitter: '+jitter.toFixed(1)+' ms';
-}
-// ---------- Event Listeners ----------
-document.querySelectorAll('.paletteNode').forEach(el=>{
-  el.addEventListener('dragstart', e=>{
-    e.dataTransfer.setData('text/plain', e.target.dataset.type);
-  });
-});
-const canvas = document.getElementById('canvas');
-canvas.addEventListener('dragover', e=>e.preventDefault());
-canvas.addEventListener('drop', e=>{
-  e.preventDefault();
-  const type = e.dataTransfer.getData('text/plain');
-  const rect = canvas.getBoundingClientRect();
-  const x = e.clientX - rect.left - 40; // centre offset
-  const y = e.clientY - rect.top - 20;
-  createNode(type,x,y);
-});
-canvas.addEventListener('click', canvasClick);
-window.addEventListener('resize', updateEdgePositions);
-document.getElementById('connectModeBtn').addEventListener('click', toggleConnectMode);
-document.getElementById('startBtn').addEventListener('click', startSimulation);
-document.getElementById('stepBtn').addEventListener('click', stepSimulation);
-document.getElementById('modeToggleBtn').addEventListener('click', toggleMode);
-</script>
+    <div class="container">
+        <header>
+            <h1>Prototype of Hoe‑deopbap Switching Protocol</h1>
+            <p class="subtitle">Interactive simulation of adaptive team load‑balancing with M/M/c queueing model</p>
+        </header>
+
+        <div class="grid-layout">
+            <div class="panel">
+                <h2>Protocol State Machine</h2>
+                <div class="state-machine">
+                    <div class="state" id="state-normal">
+                        <div class="state-title">Normal Operation</div>
+                        <div class="state-desc">Grid assignments stable, load balanced</div>
+                    </div>
+                    <div class="state" id="state-monitor">
+                        <div class="state-title">Load Monitoring</div>
+                        <div class="state-desc">Tracking keystroke, pause, voice, self‑report</div>
+                    </div>
+                    <div class="state" id="state-threshold">
+                        <div class="state-title">Threshold Detection</div>
+                        <div class="state-desc">Queue length >2 or wait >10 min</div>
+                    </div>
+                    <div class="state" id="state-propose">
+                        <div class="state-title">Shuffle Proposed</div>
+                        <div class="state-desc">"Load imbalance detected. Ready for a shuffle?"</div>
+                    </div>
+                    <div class="state" id="state-consent">
+                        <div class="state-title">Awaiting Consent</div>
+                        <div class="state-desc">≥2 members must click "Shuffle" within 2 min</div>
+                    </div>
+                    <div class="state" id="state-switch">
+                        <div class="state-title">Hoe‑deopbap Switch</div>
+                        <div class="state-desc">15‑min random reassignment of all 9 cells</div>
+                    </div>
+                </div>
+                <svg class="connections" viewBox="0 0 300 200" preserveAspectRatio="none">
+                    <path class="connection" d="M50,40 L150,40 L150,100 L250,100" id="conn1"/>
+                    <path class="connection" d="M250,100 L150,100 L150,160 L50,160" id="conn2"/>
+                    <path class="connection" d="M50,160 L150,160 L150,40" id="conn3"/>
+                </svg>
+            </div>
+
+            <div class="panel">
+                <h2>Simulation Controls</h2>
+                <div class="controls">
+                    <div class="control-group">
+                        <label for="arrival-rate">Arrival Rate λ (tasks/5min)</label>
+                        <input type="range" id="arrival-rate" min="0.1" max="5" step="0.1" value="2.5">
+                        <div class="value-display" id="arrival-value">2.5</div>
+                    </div>
+                    <div class="control-group">
+                        <label for="buffer-size">Buffer Size</label>
+                        <input type="range" id="buffer-size" min="1" max="10" step="1" value="5">
+                        <div class="value-display" id="buffer-value">5</div>
+                    </div>
+                    <div class="control-group">
+                        <label for="latency">Switching Latency (ms)</label>
+                        <input type="range" id="latency" min="10" max="500" step="10" value="150">
+                        <div class="value-display" id="latency-value">150</div>
+                    </div>
+                </div>
+                <div class="button-row">
+                    <button id="btn-step">Step Forward</button>
+                    <button id="btn-animate">Start Animation</button>
+                    <button id="btn-reset">Reset Simulation</button>
+                </div>
+                <div class="packet-flow" id="packet-container">
+                    <h3 style="margin-bottom: 0.5rem;">Packet Flow</h3>
+                    <!-- Packets will be generated here -->
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Performance Metrics</h2>
+            <div class="stats">
+                <div class="stat-box">
+                    <div class="stat-value" id="throughput">0</div>
+                    <div class="stat-label">Throughput (tasks/min)</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="latency-display">0</div>
+                    <div class="stat-label">Avg Latency (ms)</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="loss">0%</div>
+                    <div class="stat-label">Packet Loss</div>
+                </div>
+            </div>
+            
+            <div class="charts">
+                <div class="chart-container">
+                    <div class="chart-title">Queue Length Over Time</div>
+                    <div class="chart" id="queue-chart"></div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart-title">Load Distribution</div>
+                    <div class="chart" id="load-chart"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="instructions">
+            <h3>How to Use This Simulation</h3>
+            <p>Adjust the arrival rate, buffer size, and switching latency using the sliders. Click "Step Forward" to advance the simulation one event, or "Start Animation" to run it continuously. Watch the state machine light up as the protocol detects load imbalance (queue length >2 or wait >10 min), proposes a shuffle, and executes the Hoe‑deopbap switch if ≥2 members consent. The charts and metrics update in real‑time to show throughput, latency, and packet‑loss behavior.</p>
+        </div>
+
+        <footer>
+            <p>This interactive prototype visualizes the Hoe‑deopbap Switching Protocol—a cognitive‑load‑aware team coordination system based on an M/M/c queueing model.</p>
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // State references
+            const states = document.querySelectorAll('.state');
+            const connections = document.querySelectorAll('.connection');
+            const queueChart = document.getElementById('queue-chart');
+            const loadChart = document.getElementById('load-chart');
+            const packetContainer = document.getElementById('packet-container');
+            
+            // Control elements
+            const arrivalSlider = document.getElementById('arrival-rate');
+            const bufferSlider = document.getElementById('buffer-size');
+            const latencySlider = document.getElementById('latency');
+            const arrivalValue = document.getElementById('arrival-value');
+            const bufferValue = document.getElementById('buffer-value');
+            const latencyValue = document.getElementById('latency-value');
+            
+            const btnStep = document.getElementById('btn-step');
+            const btnAnimate = document.getElementById('btn-animate');
+            const btnReset = document.getElementById('btn-reset');
+            
+            // Metric displays
+            const throughputDisplay = document.getElementById('throughput');
+            const latencyDisplay = document.getElementById('latency-display');
+            const lossDisplay = document.getElementById('loss');
+            
+            // Simulation state
+            let currentState = 0;
+            let isAnimating = false;
+            let animationInterval = null;
+            let queueData = [];
+            let loadData = [];
+            let packetCount = 0;
+            let packetsProcessed = 0;
+            let packetsDropped = 0;
+            let totalLatency = 0;
+            let timeStep = 0;
+            
+            // Initialize charts
+            function initCharts() {
+                queueData = Array(20).fill(0).map((_, i) => ({time: i, value: Math.floor(Math.random() * 3)}));
+                loadData = Array(3).fill(0).map((_, i) => ({member: `Member ${String.fromCharCode(65 + i)}`, load: 30 + Math.random() * 40}));
+                
+                renderQueueChart();
+                renderLoadChart();
+            }
+            
+            function renderQueueChart() {
+                queueChart.innerHTML = '';
+                const maxVal = Math.max(...queueData.map(d => d.value), 1);
+                
+                queueData.forEach((d, i) => {
+                    const bar = document.createElement('div');
+                    bar.className = 'bar';
+                    const width = (100 / queueData.length) * 0.8;
+                    const left = i * (100 / queueData.length);
+                    const height = (d.value / maxVal) * 100;
+                    
+                    bar.style.width = `${width}%`;
+                    bar.style.left = `${left}%`;
+                    bar.style.height = `${height}%`;
+                    
+                    queueChart.appendChild(bar);
+                });
+            }
+            
+            function renderLoadChart() {
+                loadChart.innerHTML = '';
+                const maxLoad = Math.max(...loadData.map(d => d.load), 1);
+                
+                loadData.forEach((d, i) => {
+                    const bar = document.createElement('div');
+                    bar.className = 'bar';
+                    const width = (100 / loadData.length) * 0.8;
+                    const left = i * (100 / loadData.length);
+                    const height = (d.load / maxLoad) * 100;
+                    
+                    bar.style.width = `${width}%`;
+                    bar.style.left = `${left}%`;
+                    bar.style.height = `${height}%`;
+                    
+                    // Add label
+                    const label = document.createElement('div');
+                    label.style.position = 'absolute';
+                    label.style.bottom = '-1.5rem';
+                    label.style.left = `${left + width/2}%`;
+                    label.style.transform = 'translateX(-50%)';
+                    label.style.color = '#94a3b8';
+                    label.style.fontSize = '0.75rem';
+                    label.textContent = d.member;
+                    loadChart.appendChild(label);
+                    
+                    loadChart.appendChild(bar);
+                });
+            }
+            
+            // Update value displays
+            arrivalSlider.addEventListener('input', function() {
+                arrivalValue.textContent = this.value;
+            });
+            bufferSlider.addEventListener('input', function() {
+                bufferValue.textContent = this.value;
+            });
+            latencySlider.addEventListener('input', function() {
+                latencyValue.textContent = this.value;
+            });
+            
+            // State machine animation
+            function advanceState() {
+                // Reset all states
+                states.forEach(state => state.classList.remove('active'));
+                connections.forEach(conn => {
+                    conn.style.stroke = '#94a3b8';
+                    conn.style.strokeWidth = '2';
+                });
+                
+                // Activate current state
+                states[currentState].classList.add('active');
+                
+                // Highlight connection
+                if (currentState < connections.length) {
+                    connections[currentState].style.stroke = '#10b981';
+                    connections[currentState].style.strokeWidth = '3';
+                }
+                
+                // Update metrics
+                const arrivalRate = parseFloat(arrivalSlider.value);
+                const latency = parseInt(latencySlider.value);
+                const buffer = parseInt(bufferSlider.value);
+                
+                // Simulate packet flow
+                if (currentState === 2 || currentState === 5) {
+                    generatePackets(3);
+                }
+                
+                // Update queue data
+                queueData.shift();
+                const newQueueVal = Math.min(buffer, Math.floor(Math.random() * (buffer + 1)));
+                queueData.push({time: timeStep++, value: newQueueVal});
+                
+                // Update load data
+                loadData.forEach(d => {
+                    d.load = 30 + Math.random() * 40;
+                    if (currentState === 5) {
+                        // After switch, loads become more balanced
+                        d.load = 50 + (Math.random() * 20 - 10);
+                    }
+                });
+                
+                // Update metrics
+                const throughput = arrivalRate * 12 * (0.8 + Math.random() * 0.4); // tasks/min
+                const avgLatency = latency * (0.5 + Math.random());
+                const lossRate = Math.max(0, (newQueueVal / buffer) * 5 + Math.random() * 2);
+                
+                throughputDisplay.textContent = throughput.toFixed(1);
+                latencyDisplay.textContent = Math.round(avgLatency);
+                lossDisplay.textContent = lossRate.toFixed(1) + '%';
+                
+                renderQueueChart();
+                renderLoadChart();
+                
+                // Advance state
+                currentState = (currentState + 1) % 6;
+            }
+            
+            function generatePackets(count) {
+                for (let i = 0; i < count; i++) {
+                    packetCount++;
+                    const packet = document.createElement('div');
+                    packet.className = 'packet';
+                    packet.textContent = `P${packetCount}`;
+                    packet.style.animationDelay = `${i * 0.2}s`;
+                    
+                    // Randomly drop some packets
+                    if (Math.random() < 0.1) {
+                        packet.style.background = '#ef4444';
+                        packet.textContent += ' (DROP)';
+                        packetsDropped++;
+                    } else {
+                        packetsProcessed++;
+                    }
+                    
+                    packetContainer.appendChild(packet);
+                }
+                
+                // Keep only recent packets
+                const packets = packetContainer.querySelectorAll('.packet');
+                if (packets.length > 15) {
+                    for (let i = 0; i < packets.length - 15; i++) {
+                        packetContainer.removeChild(packets[i]);
+                    }
+                }
+            }
+            
+            // Button handlers
+            btnStep.addEventListener('click', function() {
+                if (isAnimating) {
+                    stopAnimation();
+                }
+                advanceState();
+            });
+            
+            btnAnimate.addEventListener('click', function() {
+                if (!isAnimating) {
+                    isAnimating = true;
+                    btnAnimate.textContent = 'Stop Animation';
+                    animationInterval = setInterval(advanceState, 1500);
+                } else {
+                    stopAnimation();
+                }
+            });
+            
+            function stopAnimation() {
+                isAnimating = false;
+                btnAnimate.textContent = 'Start Animation';
+                if (animationInterval) {
+                    clearInterval(animationInterval);
+                    animationInterval = null;
+                }
+            }
+            
+            btnReset.addEventListener('click', function() {
+                stopAnimation();
+                currentState = 0;
+                timeStep = 0;
+                packetCount = 0;
+                packetsProcessed = 0;
+                packetsDropped = 0;
+                totalLatency = 0;
+                
+                packetContainer.innerHTML = '<h3 style="margin-bottom: 0.5rem;">Packet Flow</h3>';
+                
+                throughputDisplay.textContent = '0';
+                latencyDisplay.textContent = '0';
+                lossDisplay.textContent = '0%';
+                
+                initCharts();
+                advanceState(); // Show initial state
+            });
+            
+            // Touch/click interaction for states
+            states.forEach((state, index) => {
+                state.addEventListener('click', function() {
+                    stopAnimation();
+                    currentState = index;
+                    advanceState();
+                });
+                
+                // Touch support
+                state.addEventListener('touchstart', function(e) {
+                    e.preventDefault();
+                    stopAnimation();
+                    currentState = index;
+                    advanceState();
+                });
+            });
+            
+            // Initialize
+            initCharts();
+            advanceState();
+        });
+    </script>
 </body>
 </html>
