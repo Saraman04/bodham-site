@@ -1,133 +1,579 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>Hoe‑deopbap Switching Protocol Prototype</title>
-<script src="https://d3js.org/d3.v7.min.js"></script>
-<style>
-body{font-family:sans-serif;margin:0;padding:0;display:flex;height:100vh;overflow:hidden;}
-#controls{width:300px;padding:10px;background:#f5f5f5;box-sizing:border-box;overflow:auto;}
-#viz{flex:1;position:relative;overflow:hidden;background:#fff;}
-input,button{margin:5px 0;width:100%;}
-#log{height:150px;width:100%;overflow:auto;background:#eee;padding:5px;font-size:12px;}
-.node{stroke:#333;stroke-width:2px;}
-.packet{fill:#ff5722;}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prototype of Hoe‑deopbap Switching Protocol</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #e2e8f0;
+            min-height: 100vh;
+            padding: 20px;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+        header {
+            text-align: center;
+            padding: 20px 0;
+            border-bottom: 2px solid #475569;
+        }
+        h1 {
+            font-size: 2.2rem;
+            color: #60a5fa;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #94a3b8;
+            font-size: 1.1rem;
+        }
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+        }
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+        .panel {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #334155;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+        h2 {
+            color: #38bdf8;
+            margin-bottom: 15px;
+            font-size: 1.5rem;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 12px;
+            margin: 20px 0;
+        }
+        .grid-header {
+            font-weight: bold;
+            text-align: center;
+            padding: 10px;
+            background: #475569;
+            border-radius: 6px;
+        }
+        .grid-cell {
+            background: #1e293b;
+            border: 2px solid #475569;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            user-select: none;
+            min-height: 90px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .grid-cell:hover {
+            transform: scale(1.03);
+            border-color: #60a5fa;
+        }
+        .grid-cell.active {
+            background: #0f766e;
+            border-color: #5eead4;
+        }
+        .grid-cell.overloaded {
+            background: #7f1d1d;
+            border-color: #f87171;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.8; }
+            100% { opacity: 1; }
+        }
+        .member-name {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .task-type {
+            font-size: 0.9rem;
+            color: #cbd5e1;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin: 20px 0;
+        }
+        button {
+            padding: 12px 20px;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+            flex: 1;
+            min-width: 140px;
+        }
+        button:hover {
+            background: #2563eb;
+        }
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+        }
+        button.shuffle {
+            background: #10b981;
+        }
+        button.shuffle:hover {
+            background: #059669;
+        }
+        .slider-container {
+            margin: 15px 0;
+        }
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #475569;
+            outline: none;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .metric-box {
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border-left: 4px solid #3b82f6;
+        }
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #60a5fa;
+        }
+        .metric-label {
+            font-size: 0.9rem;
+            color: #94a3b8;
+        }
+        .log {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+        .log-entry {
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px dashed #334155;
+        }
+        .log-time {
+            color: #60a5fa;
+        }
+        .log-event {
+            color: #cbd5e1;
+        }
+        .instructions {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            margin-top: 20px;
+        }
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1e293b;
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #334155;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #10b981;
+        }
+        .status-dot.warning {
+            background: #f59e0b;
+            animation: blink 1s infinite;
+        }
+        .status-dot.alert {
+            background: #ef4444;
+            animation: blink 0.5s infinite;
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .queue-display {
+            font-size: 1.1rem;
+        }
+    </style>
 </head>
 <body>
-<div id="controls">
-<h2>Parameters</h2>
-<label>Number of nodes: <input type="number" id="nodes" min="1" max="10" value="3"></label>
-<label>Buffer size per node: <input type="number" id="bufSize" min="1" max="10" value="5"></label>
-<label>Packet arrival rate (λ per sec): <input type="number" id="rate" min="0.1" step="0.1" value="1"></label>
-<button id="initBtn">Initialize</button>
-<hr>
-<h3>Actions</h3>
-<button id="stepBtn">Step simulation</button>
-<button id="injectBtn">Inject packet</button>
-<hr>
-<h3>Metrics</h3>
-<div>Throughput: <span id="thr">0</span> pkt/s</div>
-<div>Latency: <span id="lat">0</span> s</div>
-<div>Dropped: <span id="drop">0</span></div>
-<hr>
-<h3>Log</h3>
-<div id="log"></div>
-</div>
-<div id="viz"></div>
-<script>
-let sim=null;
-function log(msg){const d=document.getElementById('log'); d.innerHTML+=msg+'<br>'; d.scrollTop=1e9;}
-function init(){
- const N=+document.getElementById('nodes').value;
- const B=+document.getElementById('bufSize').value;
- const λ=+document.getElementById('rate').value;
- sim=new Simulation(N,B,λ);
- log('Simulation initialized with '+N+' nodes.');
- render();
-}
-class Simulation{
- constructor(N,B,λ){
-  this.N=N; this.B=B; this.λ=λ;
-  this.time=0;
-  this.nodes=Array.from({length:N},()=>({buffer:0, backoff:0}));
-  this.through=0; this.latSum=0; this.dropped=0;
- }
- step(){
-  this.time+=0.1; // 100ms tick
-  // arrivals
-  if(Math.random()<this.λ*0.1){
-   const node=Math.floor(Math.random()*this.N);
-   if(this.nodes[node].buffer<this.B){
-    this.nodes[node].buffer++;
-    log(`t=${this.time.toFixed(1)} pkt arrived at node ${node}`);
-   }else{
-    this.dropped++;
-    log(`t=${this.time.toFixed(1)} pkt dropped at node ${node} (buffer full)`);
-   }
-  }
-  // contention
-  const contenders=this.nodes.map((n,i)=>({i,n})).filter(o=>o.n.buffer>0 && o.n.backoff===0);
-  if(contenders.length===1){
-   const n=contenders[0].n; const id=contenders[0].i;
-   n.buffer--;
-   this.through++;
-   this.latSum+=0.1;
-   log(`t=${this.time.toFixed(1)} node ${id} transmitted`);
-  }else if(contenders.length>1){
-   contenders.forEach(o=>{ o.n.backoff=1+Math.floor(Math.random()*3); });
-   log(`t=${this.time.toFixed(1)} collision among ${contenders.length} nodes, backoff set`);
-  }
-  // decrement backoff
-  this.nodes.forEach(n=>{ if(n.backoff>0) n.backoff--; });
-  // update UI
-  document.getElementById('thr').textContent=this.through.toFixed(2);
-  const avgLat=this.through? (this.latSum/this.through).toFixed(2):0;
-  document.getElementById('lat').textContent=avgLat;
-  document.getElementById('drop').textContent=this.dropped;
-  render();
- }
- inject(){
-  const node=Math.floor(Math.random()*this.N);
-  if(this.nodes[node].buffer<this.B){
-   this.nodes[node].buffer++;
-   log(`Manual inject: node ${node}`);
-  }else{
-   this.dropped++;
-   log(`Manual inject dropped at node ${node} (buffer full)`);
-  }
-  render();
- }
-}
-function render(){
- if(!sim) return;
- const svg=d3.select('#viz').selectAll('svg').data([null]);
- const svgEnter=svg.enter().append('svg')
-   .attr('width','100%')
-   .attr('height','100%');
- const g=svgEnter.merge(svg);
- g.selectAll('*').remove();
- const width=g.node().clientWidth;
- const height=g.node().clientHeight;
- const nodeGap=width/(sim.N+1);
- sim.nodes.forEach((node,i)=>{
-   const x=nodeGap*(i+1);
-   const y=height/2;
-   g.append('circle')
-     .attr('cx',x).attr('cy',y)
-     .attr('r',30)
-     .attr('class','node')
-     .attr('fill',node.backoff>0?'#ffcc80':'#90caf9');
-   g.append('text')
-     .attr('x',x).attr('y',y+5)
-     .attr('text-anchor','middle')
-     .attr('fill','#000')
-     .text(`B:${node.buffer}${node.backoff>0? '↻'+node.backoff:''}`);
- });
-}
-document.getElementById('initBtn').onclick=init;
-document.getElementById('stepBtn').onclick=()=>{if(sim) sim.step();};
-document.getElementById('injectBtn').onclick=()=>{if(sim) sim.inject();};
-</script>
+    <div class="container">
+        <header>
+            <h1>Prototype of Hoe‑deopbap Switching Protocol</h1>
+            <div class="subtitle">Interactive simulation of cognitive‑load‑aware team task switching</div>
+        </header>
+
+        <div class="status-bar">
+            <div class="status-indicator">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">System normal</span>
+            </div>
+            <div class="queue-display">Queue length: <span id="queueLength">0</span> | Wait time: <span id="waitTime">0</span> min</div>
+        </div>
+
+        <div class="main-content">
+            <div class="panel">
+                <h2>3×3 Task Grid</h2>
+                <div class="grid-container">
+                    <div class="grid-header">Member</div>
+                    <div class="grid-header">Left‑brain</div>
+                    <div class="grid-header">Right‑brain</div>
+                    
+                    <!-- Row 1 -->
+                    <div class="grid-header">Alex</div>
+                    <div class="grid-cell" id="cell-1-1">
+                        <div class="member-name">Alex</div>
+                        <div class="task-type">Code review</div>
+                    </div>
+                    <div class="grid-cell" id="cell-1-2">
+                        <div class="member-name">Alex</div>
+                        <div class="task-type">Wireframe sketch</div>
+                    </div>
+                    
+                    <!-- Row 2 -->
+                    <div class="grid-header">Sam</div>
+                    <div class="grid-cell" id="cell-2-1">
+                        <div class="member-name">Sam</div>
+                        <div class="task-type">API logic</div>
+                    </div>
+                    <div class="grid-cell" id="cell-2-2">
+                        <div class="member-name">Sam</div>
+                        <div class="task-type">Brainstorming</div>
+                    </div>
+                    
+                    <!-- Row 3 -->
+                    <div class="grid-header">Jordan</div>
+                    <div class="grid-cell" id="cell-3-1">
+                        <div class="member-name">Jordan</div>
+                        <div class="task-type">Budget calc</div>
+                    </div>
+                    <div class="grid-cell" id="cell-3-2">
+                        <div class="member-name">Jordan</div>
+                        <div class="task-type">Free writing</div>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <button id="triggerImbalance">Trigger Load Imbalance</button>
+                    <button id="injectDelay">Inject Network Delay</button>
+                    <button id="packetLoss">Simulate Packet Loss</button>
+                    <button class="shuffle" id="shuffleBtn" disabled>Shuffle Tasks</button>
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Traffic Load (λ):</span>
+                        <span id="lambdaValue">2.0 tasks/5min</span>
+                    </div>
+                    <input type="range" id="lambdaSlider" min="0.5" max="5.0" step="0.1" value="2.0">
+                </div>
+
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Member Capacity (μ):</span>
+                        <span id="muValue">2.0 tasks/5min</span>
+                    </div>
+                    <input type="range" id="muSlider" min="0.5" max="4.0" step="0.1" value="2.0">
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Protocol Metrics & Log</h2>
+                
+                <div class="metrics">
+                    <div class="metric-box">
+                        <div class="metric-value" id="taskCompletion">12</div>
+                        <div class="metric-label">Tasks Completed</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-value" id="switchCount">0</div>
+                        <div class="metric-label">Switches Performed</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-value" id="avgLoad">1.2</div>
+                        <div class="metric-label">Avg Load Score</div>
+                    </div>
+                    <div class="metric-box">
+                        <div class="metric-value" id="consentRate">0%</div>
+                        <div class="metric-label">Shuffle Consent Rate</div>
+                    </div>
+                </div>
+
+                <div class="log" id="protocolLog">
+                    <div class="log-entry"><span class="log-time">10:00:00</span> <span class="log-event">System started. Protocol initialized.</span></div>
+                    <div class="log-entry"><span class="log-time">10:05:00</span> <span class="log-event">Baseline established for all members.</span></div>
+                    <div class="log-entry"><span class="log-time">10:15:00</span> <span class="log-event">Task completion rate: 2.1 tasks/5min.</span></div>
+                </div>
+
+                <div class="instructions">
+                    <strong>Instructions:</strong> Click cells to toggle active/overloaded states. Use sliders to adjust queueing parameters. Trigger imbalance to simulate load detection. Shuffle tasks when protocol requests (requires ≥2 simulated members to consent).
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let queueLength = 0;
+        let waitTime = 0;
+        let taskCompletion = 12;
+        let switchCount = 0;
+        let avgLoad = 1.2;
+        let consentRate = 0;
+        let imbalanceDetected = false;
+        let shuffleConsent = [false, false, false]; // Alex, Sam, Jordan
+        let activeCells = new Set();
+        let overloadedCells = new Set(['cell-2-1']); // Sam starts overloaded
+        const members = ['Alex', 'Sam', 'Jordan'];
+        
+        // DOM elements
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const queueLengthEl = document.getElementById('queueLength');
+        const waitTimeEl = document.getElementById('waitTime');
+        const taskCompletionEl = document.getElementById('taskCompletion');
+        const switchCountEl = document.getElementById('switchCount');
+        const avgLoadEl = document.getElementById('avgLoad');
+        const consentRateEl = document.getElementById('consentRate');
+        const protocolLog = document.getElementById('protocolLog');
+        const shuffleBtn = document.getElementById('shuffleBtn');
+        const lambdaSlider = document.getElementById('lambdaSlider');
+        const muSlider = document.getElementById('muSlider');
+        const lambdaValue = document.getElementById('lambdaValue');
+        const muValue = document.getElementById('muValue');
+        
+        // Initialize grid
+        document.querySelectorAll('.grid-cell').forEach(cell => {
+            cell.addEventListener('click', () => {
+                const id = cell.id;
+                if (overloadedCells.has(id)) {
+                    overloadedCells.delete(id);
+                    cell.classList.remove('overloaded');
+                } else if (activeCells.has(id)) {
+                    activeCells.delete(id);
+                    cell.classList.remove('active');
+                } else {
+                    activeCells.add(id);
+                    cell.classList.add('active');
+                }
+                updateLoadMetrics();
+            });
+            
+            if (overloadedCells.has(cell.id)) {
+                cell.classList.add('overloaded');
+            }
+        });
+        
+        // Update load metrics
+        function updateLoadMetrics() {
+            const totalLoad = Array.from(overloadedCells).length * 3 + activeCells.size * 1;
+            avgLoad = (totalLoad / 6).toFixed(1);
+            avgLoadEl.textContent = avgLoad;
+            
+            // Update queue based on load
+            queueLength = Math.floor(parseFloat(avgLoad) * 2);
+            waitTime = queueLength * 2;
+            queueLengthEl.textContent = queueLength;
+            waitTimeEl.textContent = waitTime;
+            
+            // Check threshold
+            if ((queueLength > 2 || waitTime > 10) && !imbalanceDetected) {
+                triggerImbalance();
+            }
+            updateStatus();
+        }
+        
+        // Update status indicator
+        function updateStatus() {
+            if (queueLength > 3 || waitTime > 15) {
+                statusDot.className = 'status-dot alert';
+                statusText.textContent = 'CRITICAL: Load imbalance detected';
+            } else if (queueLength > 2 || waitTime > 10) {
+                statusDot.className = 'status-dot warning';
+                statusText.textContent = 'WARNING: Approaching threshold';
+            } else {
+                statusDot.className = 'status-dot';
+                statusText.textContent = 'System normal';
+            }
+        }
+        
+        // Log event
+        function logEvent(message) {
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.innerHTML = `<span class="log-time">${timeStr}</span> <span class="log-event">${message}</span>`;
+            protocolLog.prepend(entry);
+            
+            // Keep log manageable
+            if (protocolLog.children.length > 20) {
+                protocolLog.removeChild(protocolLog.lastChild);
+            }
+        }
+        
+        // Trigger imbalance
+        document.getElementById('triggerImbalance').addEventListener('click', triggerImbalance);
+        function triggerImbalance() {
+            if (imbalanceDetected) return;
+            
+            imbalanceDetected = true;
+            logEvent('Load imbalance detected! Queue length >2 or wait time >10 min.');
+            logEvent('Protocol requesting shuffle consent from team...');
+            
+            // Randomly set consent
+            shuffleConsent = shuffleConsent.map(() => Math.random() > 0.5);
+            const consentCount = shuffleConsent.filter(c => c).length;
+            
+            logEvent(`${consentCount} of 3 members consented to shuffle.`);
+            
+            if (consentCount >= 2) {
+                shuffleBtn.disabled = false;
+                logEvent('Shuffle enabled. Click Shuffle Tasks to execute Hoe‑deopbap switch.');
+            } else {
+                logEvent('Insufficient consent. Protocol will retry in 2 minutes.');
+                setTimeout(() => {
+                    imbalanceDetected = false;
+                    logEvent('Retry: Load imbalance persists.');
+                }, 3000);
+            }
+            
+            updateConsentRate();
+        }
+        
+        // Update consent rate
+        function updateConsentRate() {
+            const totalConsents = shuffleConsent.filter(c => c).length;
+            consentRate = Math.round((totalConsents / 3) * 100);
+            consentRateEl.textContent = `${consentRate}%`;
+        }
+        
+        // Shuffle tasks
+        shuffleBtn.addEventListener('click', () => {
+            // Clear active/overloaded
+            document.querySelectorAll('.grid-cell').forEach(cell => {
+                cell.classList.remove('active', 'overloaded');
+                const memberSpan = cell.querySelector('.member-name');
+                if (memberSpan) {
+                    // Randomly reassign member
+                    const randomMember = members[Math.floor(Math.random() * members.length)];
+                    memberSpan.textContent = randomMember;
+                }
+            });
+            
+            activeCells.clear();
+            overloadedCells.clear();
+            
+            // Randomly overload one cell
+            const cells = Array.from(document.querySelectorAll('.grid-cell'));
+            const randomCell = cells[Math.floor(Math.random() * cells.length)];
+            randomCell.classList.add('overloaded');
+            overloadedCells.add(randomCell.id);
+            
+            taskCompletion += 3;
+            switchCount++;
+            taskCompletionEl.textContent = taskCompletion;
+            switchCountEl.textContent = switchCount;
+            
+            logEvent('Hoe‑deopbap switch executed! Tasks reassigned for 15min interval.');
+            logEvent(`Switch #${switchCount} completed. Tasks completed: ${taskCompletion}`);
+            
+            shuffleBtn.disabled = true;
+            imbalanceDetected = false;
+            
+            // Revert after simulated 15min
+            setTimeout(() => {
+                logEvent('15min interval ended. Reverting to original assignments.');
+            }, 5000);
+            
+            updateLoadMetrics();
+        });
+        
+        // Network simulation buttons
+        document.getElementById('injectDelay').addEventListener('click', () => {
+            logEvent('Injected 200ms network delay. Control messages slowed.');
+            waitTime += 3;
+            waitTimeEl.textContent = waitTime;
+            updateStatus();
+        });
+        
+        document.getElementById('packetLoss').addEventListener('click', () => {
+            logEvent('Simulated 5% packet loss. Some load signals dropped.');
+            if (Math.random() > 0.95) {
+                logEvent('CRITICAL: Control message lost! Fallback to heartbeat.');
+            }
+        });
+        
+        // Sliders
+        lambdaSlider.addEventListener('input', () => {
+            const value = parseFloat(lambdaSlider.value);
+            lambdaValue.textContent = `${value.toFixed(1)} tasks/5min`;
+            logEvent(`Arrival rate (λ) adjusted to ${value.toFixed(1)} tasks/5min.`);
+            updateLoadMetrics();
+        });
+        
+        muSlider.addEventListener('input', () => {
+            const value = parseFloat(muSlider.value);
+            muValue.textContent = `${value.toFixed(1)} tasks/5min`;
+            logEvent(`Service rate (μ) adjusted to ${value.toFixed(1)} tasks/5min.`);
+            updateLoadMetrics();
+        });
+        
+        // Initialize
+        updateLoadMetrics();
+        updateConsentRate();
+    </script>
 </body>
 </html>
