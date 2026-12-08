@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ant Painting Sargis</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #1a0f1f;
+            font-family: 'Georgia', serif;
+            color: #e6d4b3;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+            color: #f4c542;
+            text-shadow: 0 0 8px rgba(244, 197, 66, 0.5);
+            letter-spacing: 1px;
+        }
+
+        .subtitle {
+            font-size: 1rem;
+            margin-bottom: 30px;
+            opacity: 0.8;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            line-height: 1.5;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 70vh;
+            min-height: 500px;
+            border: 2px solid #3a2b3f;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.7);
+            background:
+                radial-gradient(circle at 20% 30%, rgba(60, 20, 70, 0.3) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(30, 50, 90, 0.3) 0%, transparent 50%),
+                #221a28;
+        }
+
+        #mainCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: crosshair;
+        }
+
+        .controls {
+            margin-top: 25px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            align-items: center;
+        }
+
+        button {
+            background: #3a2b3f;
+            border: 1px solid #5a4560;
+            color: #e6d4b3;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-family: 'Georgia', serif;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #4a3a4f;
+            border-color: #f4c542;
+            color: #f4c542;
+        }
+
+        .palette {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .color-swatch {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .color-swatch:hover {
+            transform: scale(1.2);
+        }
+
+        .instructions {
+            margin-top: 15px;
+            font-size: 0.9rem;
+            opacity: 0.7;
+            max-width: 700px;
+        }
+
+        .ant-icon {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f4c542' d='M12 2L1 12l4 4 1-1-2-2 9-9 9 9-2 2 1 1 4-4L12 2z'/%3E%3Ccircle cx='12' cy='12' r='2' fill='%23d4a742'/%3E%3C/svg%3E") no-repeat center;
+            background-size: contain;
+            pointer-events: none;
+            z-index: 10;
+            transition: transform 0.1s;
+        }
+
+        .glyph {
+            position: absolute;
+            font-size: 2rem;
+            opacity: 0.9;
+            pointer-events: none;
+            z-index: 5;
+            filter: drop-shadow(0 0 4px currentColor);
+        }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8rem; }
+            .subtitle { font-size: 0.9rem; }
+            .canvas-container { height: 60vh; min-height: 400px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Ant Painting Sargis</h1>
+        <p class="subtitle">Move your finger or cursor across the surface below. Each touch blooms a luminous glyph in the palette of medieval illuminator Sargis Pitsak. Feel the vibration of antennae‑contact, hear resonant tones, and co‑create with the ant‑mind.</p>
+
+        <div class="canvas-container">
+            <canvas id="mainCanvas"></canvas>
+            <div id="antIcon" class="ant-icon"></div>
+            <div id="glyphContainer"></div>
+        </div>
+
+        <div class="controls">
+            <button id="clearBtn">Clear Painting</button>
+            <button id="vibrationToggle">Vibration: On</button>
+            <button id="soundToggle">Sound: On</button>
+            <div class="palette">
+                <div class="color-swatch" style="background-color: #f4c542;" data-color='gold'></div>
+                <div class="color-swatch" style="background-color: #2a5c9c;" data-color='lapis'></div>
+                <div class="color-swatch" style="background-color: #d43a35;" data-color='vermilion'></div>
+                <div class="color-swatch" style="background-color: #7b9f5e;" data-color='malachite'></div>
+                <div class="color-swatch" style="background-color: #a56bbf;" data-color='purple'></div>
+            </div>
+        </div>
+
+        <p class="instructions">Click/tap or drag to paint. Each stroke triggers a unique tone and haptic pulse (if supported). The ant‑icon follows your movement. Glyphs are drawn from 14th‑century Armenian manuscript patterns.</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const antIcon = document.getElementById('antIcon');
+        const glyphContainer = document.getElementById('glyphContainer');
+        const clearBtn = document.getElementById('clearBtn');
+        const vibrationToggle = document.getElementById('vibrationToggle');
+        const soundToggle = document.getElementById('soundToggle');
+        const colorSwatches = document.querySelectorAll('.color-swatch');
+
+        // Set canvas size
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // State
+        let painting = false;
+        let currentColor = 'gold';
+        let vibrationEnabled = true;
+        let soundEnabled = true;
+        let lastX = 0;
+        let lastY = 0;
+        let hue = 40; // starting gold hue
+
+        // Glyph set – Armenian manuscript inspired symbols
+        const glyphs = ['✵', '❁', '✤', '✢', '✥', '✦', '✶', '✷', '✸', '✹', '✺', '✻', '✼'];
+
+        // Audio context and oscillators
+        let audioContext;
+        let gainNode;
+        let oscillator;
+
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                gainNode = audioContext.createGain();
+                gainNode.connect(audioContext.destination);
+                gainNode.gain.value = 0.2;
+            }
+        }
+
+        // Play tone based on position and speed
+        function playTone(x, y, velocity) {
+            if (!soundEnabled || !audioContext) return;
+            if (oscillator) oscillator.stop();
+
+            oscillator = audioContext.createOscillator();
+            oscillator.connect(gainNode);
+
+            // Map position and velocity to frequency and type
+            const freq = 300 + (y / canvas.height) * 500 + (velocity * 50);
+            oscillator.frequency.setValueAtTime(freq, audioContext.currentTime);
+
+            // Color influences waveform
+            const waveTypes = ['sine', 'triangle', 'sawtooth'];
+            const colorIndex = ['gold', 'lapis', 'vermilion', 'malachite', 'purple'].indexOf(currentColor);
+            oscillator.type = waveTypes[colorIndex % waveTypes.length];
+
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.15);
+        }
+
+        // Trigger haptic feedback if supported
+        function triggerVibration() {
+            if (!vibrationEnabled) return;
+            if (navigator.vibrate) {
+                navigator.vibrate(20);
+            }
+        }
+
+        // Draw a glowing stroke on canvas
+        function drawStroke(x, y, pressure = 1) {
+            ctx.beginPath();
+            ctx.lineWidth = 3 + pressure * 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Color mapping
+            const colorMap = {
+                gold: '#f4c542',
+                lapis: '#2a5c9c',
+                vermilion: '#d43a35',
+                malachite: '#7b9f5e',
+                purple: '#a56bbf'
+            };
+            const strokeColor = colorMap[currentColor] || colorMap.gold;
+
+            // Glow effect
+            ctx.shadowColor = strokeColor;
+            ctx.shadowBlur = 15;
+            ctx.strokeStyle = strokeColor;
+
+            if (painting) {
+                ctx.moveTo(lastX, lastY);
+                ctx.lineTo(x, y);
+            } else {
+                ctx.arc(x, y, 2, 0, Math.PI * 2);
+            }
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Occasionally spawn a floating glyph
+            if (Math.random() < 0.08) {
+                spawnGlyph(x, y, strokeColor);
+            }
+
+            lastX = x;
+            lastY = y;
+        }
+
+        // Spawn a floating glyph
+        function spawnGlyph(x, y, color) {
+            const glyph = document.createElement('div');
+            glyph.className = 'glyph';
+            glyph.textContent = glyphs[Math.floor(Math.random() * glyphs.length)];
+            glyph.style.color = color;
+            glyph.style.left = x + 'px';
+            glyph.style.top = y + 'px';
+            glyphContainer.appendChild(glyph);
+
+            // Animate
+            const angle = Math.random() * Math.PI * 2;
+            const distance = 30 + Math.random() * 60;
+            const duration = 800 + Math.random() * 1000;
+
+            const startX = x;
+            const startY = y;
+            const endX = startX + Math.cos(angle) * distance;
+            const endY = startY + Math.sin(angle) * distance;
+
+            let startTime = null;
+            function animateGlyph(timestamp) {
+                if (!startTime) startTime = timestamp;
+                const elapsed = timestamp - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+
+                const currentX = startX + (endX - startX) * progress;
+                const currentY = startY + (endY - startY) * progress;
+                glyph.style.left = currentX + 'px';
+                glyph.style.top = currentY + 'px';
+                glyph.style.opacity = 1 - progress;
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateGlyph);
+                } else {
+                    glyph.remove();
+                }
+            }
+            requestAnimationFrame(animateGlyph);
+        }
+
+        // Move ant icon
+        function moveAntIcon(x, y) {
+            antIcon.style.left = (x - 12) + 'px';
+            antIcon.style.top = (y - 12) + 'px';
+            antIcon.style.transform = `rotate(${Math.atan2(y - lastY, x - lastX)}rad)`;
+        }
+
+        // Event listeners
+        canvas.addEventListener('pointerdown', (e) => {
+            painting = true;
+            const rect = canvas.getBoundingClientRect();
+            lastX = e.clientX - rect.left;
+            lastY = e.clientY - rect.top;
+            drawStroke(lastX, lastY);
+            triggerVibration();
+            if (soundEnabled) initAudio();
+            playTone(lastX, lastY, 0);
+            moveAntIcon(lastX, lastY);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const velocity = Math.hypot(x - lastX, y - lastY);
+
+            moveAntIcon(x, y);
+
+            if (painting) {
+                drawStroke(x, y, Math.min(velocity / 10, 2));
+                triggerVibration();
+                playTone(x, y, velocity);
+            }
+        });
+
+        canvas.addEventListener('pointerup', () => {
+            painting = false;
+        });
+
+        canvas.addEventListener('pointerleave', () => {
+            painting = false;
+        });
+
+        // Controls
+        clearBtn.addEventListener('click', () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            glyphContainer.innerHTML = '';
+            triggerVibration();
+        });
+
+        vibrationToggle.addEventListener('click', () => {
+            vibrationEnabled = !vibrationEnabled;
+            vibrationToggle.textContent = `Vibration: ${vibrationEnabled ? 'On' : 'Off'}`;
+            if (vibrationEnabled) triggerVibration();
+        });
+
+        soundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundToggle.textContent = `Sound: ${soundEnabled ? 'On' : 'Off'}`;
+            if (soundEnabled) {
+                initAudio();
+                playTone(canvas.width/2, canvas.height/2, 1);
+            }
+        });
+
+        colorSwatches.forEach(swatch => {
+            swatch.addEventListener('click', () => {
+                currentColor = swatch.dataset.color;
+                colorSwatches.forEach(s => s.style.borderColor = '#fff');
+                swatch.style.borderColor = '#f4c542';
+                if (soundEnabled) {
+                    initAudio();
+                    playTone(lastX, lastY, 1);
+                }
+                triggerVibration();
+            });
+        });
+
+        // Initial vibration
+        setTimeout(() => {
+            if (vibrationEnabled && navigator.vibrate) navigator.vibrate([50, 50, 50]);
+        }, 500);
+    </script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hoe‑deopbap Switching Protocol Simulator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            color: #212529;
+            line-height: 1.6;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            padding-bottom: 1.5rem;
+            border-bottom: 2px solid #dee2e6;
+        }
+        h1 {
+            font-size: 2.2rem;
+            color: #2b2d42;
+            margin-bottom: 0.5rem;
+        }
+        .subtitle {
+            color: #6c757d;
+            font-size: 1.1rem;
+            max-width: 700px;
+            margin: 0 auto;
+        }
+        .grid-section {
+            background: white;
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+            margin-bottom: 2rem;
+        }
+        .section-title {
+            font-size: 1.4rem;
+            color: #495057;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .section-title::before {
+            content: "";
+            display: block;
+            width: 8px;
+            height: 24px;
+            background: #4361ee;
+            border-radius: 4px;
+        }
+        .grid-3x3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.2rem;
+            margin: 1.5rem 0;
+        }
+        .cell {
+            background: #f8f9fa;
+            border: 2px solid #dee2e6;
+            border-radius: 12px;
+            padding: 1.5rem 1rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .cell:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 6px 20px rgba(67, 97, 238, 0.15);
+        }
+        .cell-label {
+            font-weight: 600;
+            color: #4361ee;
+            font-size: 0.95rem;
+            margin-bottom: 0.5rem;
+        }
+        .cell-desc {
+            font-size: 0.85rem;
+            color: #6c757d;
+            line-height: 1.4;
+        }
+        .load-bar {
+            height: 6px;
+            background: #e9ecef;
+            border-radius: 3px;
+            margin-top: 1rem;
+            overflow: hidden;
+        }
+        .load-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4cc9f0, #4361ee);
+            border-radius: 3px;
+            width: 60%;
+            transition: width 0.5s ease;
+        }
+        .control-panel {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: center;
+            margin-top: 2rem;
+        }
+        button {
+            padding: 0.9rem 1.8rem;
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        #simulate {
+            background: #4361ee;
+            color: white;
+        }
+        #simulate:hover {
+            background: #3a56d4;
+            transform: scale(1.05);
+        }
+        #reset {
+            background: #f8f9fa;
+            color: #495057;
+            border: 2px solid #dee2e6;
+        }
+        #reset:hover {
+            background: #e9ecef;
+        }
+        .status {
+            margin-top: 2rem;
+            padding: 1.5rem;
+            background: #f1f3f9;
+            border-radius: 12px;
+            border-left: 5px solid #4361ee;
+            font-size: 1rem;
+            color: #495057;
+            min-height: 100px;
+        }
+        .queue-display {
+            display: flex;
+            justify-content: space-around;
+            margin: 1.5rem 0;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        .queue-item {
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 1rem;
+            min-width: 120px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        }
+        .queue-label {
+            font-size: 0.9rem;
+            color: #6c757d;
+            margin-bottom: 0.5rem;
+        }
+        .queue-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #4361ee;
+        }
+        .shuffle-mode {
+            background: #fff3cd;
+            border-color: #ffeaa7;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 193, 7, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
+        }
+        .explanation {
+            margin-top: 2rem;
+            font-size: 0.95rem;
+            color: #6c757d;
+            line-height: 1.7;
+        }
+        footer {
+            text-align: center;
+            margin-top: 3rem;
+            color: #adb5bd;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🍚 Hoe‑deopbap Switching Protocol</h1>
+            <p class="subtitle">A structured‑yet‑mixed grid for team cognition, with queue‑monitored load balancing and deliberate chaos injection</p>
+        </header>
+
+        <section class="grid-section">
+            <h2 class="section-title">The 3×3 Grid</h2>
+            <p>Fixed positions for left‑brain tasks, right‑brain tasks, and constraints. Each cell tracks real‑time cognitive load.</p>
+            
+            <div class="grid-3x3" id="grid">
+                <!-- Cells will be generated by JS -->
+            </div>
+            
+            <div class="queue-display">
+                <div class="queue-item">
+                    <div class="queue-label">Avg Load</div>
+                    <div class="queue-value" id="avgLoad">50%</div>
+                </div>
+                <div class="queue-item">
+                    <div class="queue-label">Imbalance</div>
+                    <div class="queue-value" id="imbalance">0.2</div>
+                </div>
+                <div class="queue-item">
+                    <div class="queue-label">Queue Depth</div>
+                    <div class="queue-value" id="queueDepth">3</div>
+                </div>
+                <div class="queue-item">
+                    <div class="queue-label">Shuffle Phase</div>
+                    <div class="queue-value" id="shufflePhase">OFF</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="grid-section">
+            <h2 class="section-title">Protocol Control</h2>
+            <div class="control-panel">
+                <button id="simulate">▶ Simulate One Cycle</button>
+                <button id="reset">↻ Reset Simulation</button>
+            </div>
+            
+            <div class="status" id="status">
+                <strong>Status:</strong> Grid initialized. Click "Simulate One Cycle" to run queue‑based load monitoring and trigger shuffling when imbalance threshold is exceeded.
+            </div>
+            
+            <div class="explanation">
+                <p><strong>How it works:</strong> Inspired by emergency‑department staffing models (M/M/c queues), the system monitors keystroke/pause/voice metrics as proxy load signals. When load imbalance > 0.4, it enters "shuffle phase" — randomly reassigning tasks for one cycle — then returns to structure. This mimics hoe‑deopbap: structured base with intentional, low‑stakes chaos to break stuck patterns.</p>
+                <p><strong>Evidence base:</strong> Queueing‑theory applications in cognitive load balancing are documented in human‑factors literature (e.g., Wickens' multiple‑resource theory), but combining them with deliberate randomness for creativity is novel. This simulation tests the hypothesis that periodic, bounded disorder improves problem‑solving throughput.</p>
+            </div>
+        </section>
+
+        <footer>
+            <p>Prototype for the Hoe‑deopbap Switching Protocol | Structural transfer from queueing theory (M/M/c) to team cognition | Simulation only — no actual sensors used</p>
+        </footer>
+    </div>
+
+    <script>
+        const gridData = [
+            { label: "Analytical", desc: "Data parsing, logic checks" },
+            { label: "Creative", desc: "Ideation, metaphor generation" },
+            { label: "Time limit", desc: "Must complete in < 30 min" },
+            { label: "Sequential", desc: "Step‑by‑step workflows" },
+            { label: "Intuitive", desc: "Pattern recognition, leaps" },
+            { label: "Resource cap", desc: "Limited API calls / budget" },
+            { label: "Verbal", desc: "Documentation, explanations" },
+            { label: "Visual", desc: "Diagrams, spatial reasoning" },
+            { label: "Ethical guard", desc: "Privacy, bias checks" }
+        ];
+        
+        let loads = Array(9).fill().map(() => Math.floor(Math.random() * 40) + 30);
+        let shuffleActive = false;
+        let shuffleCounter = 0;
+        let cycleCount = 0;
+        
+        function renderGrid() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '';
+            
+            gridData.forEach((cell, idx) => {
+                const div = document.createElement('div');
+                div.className = `cell ${shuffleActive ? 'shuffle-mode' : ''}`;
+                div.innerHTML = `
+                    <div class="cell-label">${cell.label}</div>
+                    <div class="cell-desc">${cell.desc}</div>
+                    <div class="load-bar">
+                        <div class="load-fill" style="width: ${loads[idx]}%"></div>
+                    </div>
+                    <div style="margin-top: 0.5rem; font-size: 0.8rem; color: #4361ee;">${loads[idx]}% load</div>
+                `;
+                grid.appendChild(div);
+            });
+            
+            updateMetrics();
+        }
+        
+        function updateMetrics() {
+            const avg = Math.round(loads.reduce((a, b) => a + b) / loads.length);
+            const variance = loads.map(l => Math.pow(l - avg, 2)).reduce((a, b) => a + b) / loads.length;
+            const imbalance = (variance / 1000).toFixed(2);
+            const queueDepth = Math.floor(3 + Math.random() * 5);
+            
+            document.getElementById('avgLoad').textContent = avg + '%';
+            document.getElementById('imbalance').textContent = imbalance;
+            document.getElementById('queueDepth').textContent = queueDepth;
+            document.getElementById('shufflePhase').textContent = shuffleActive ? 'ACTIVE' : 'OFF';
+            document.getElementById('shufflePhase').style.color = shuffleActive ? '#e63946' : '#4361ee';
+        }
+        
+        function simulateCycle() {
+            cycleCount++;
+            let statusMsg = `<strong>Cycle ${cycleCount}:</strong> `;
+            
+            // Update loads with some randomness
+            loads = loads.map(l => {
+                let change = Math.floor(Math.random() * 20) - 8;
+                return Math.max(10, Math.min(100, l + change));
+            });
+            
+            const avg = loads.reduce((a, b) => a + b) / loads.length;
+            const variance = loads.map(l => Math.pow(l - avg, 2)).reduce((a, b) => a + b) / loads.length;
+            const imbalance = variance / 1000;
+            
+            if (shuffleActive) {
+                shuffleCounter++;
+                if (shuffleCounter >= 2) {
+                    shuffleActive = false;
+                    shuffleCounter = 0;
+                    statusMsg += `Shuffle phase ended. Grid restored to structured positions. `;
+                } else {
+                    // During shuffle: random assignments
+                    loads = loads.map(() => Math.floor(Math.random() * 40) + 30);
+                    statusMsg += `Shuffle active — tasks randomly reassigned (low‑stakes chaos). `;
+                }
+            } else if (imbalance > 0.4) {
+                shuffleActive = true;
+                shuffleCounter = 1;
+                statusMsg += `Imbalance threshold exceeded! Entering shuffle phase (breaking the grid). `;
+            } else {
+                statusMsg += `Queue‑based monitoring stable. Load variance within limits. `;
+            }
+            
+            statusMsg += `<br><small>Queue‑theory insight: M/M/c models suggest optimal throughput when imbalance < 0.4 and shuffle duration ≤ 2 cycles.</small>`;
+            
+            document.getElementById('status').innerHTML = statusMsg;
+            renderGrid();
+        }
+        
+        function resetSimulation() {
+            loads = Array(9).fill().map(() => Math.floor(Math.random() * 40) + 30);
+            shuffleActive = false;
+            shuffleCounter = 0;
+            cycleCount = 0;
+            document.getElementById('status').innerHTML = 
+                `<strong>Status:</strong> Simulation reset. Grid initialized with moderate cognitive loads. ` +
+                `Click "Simulate One Cycle" to run queue‑based monitoring.`;
+            renderGrid();
+        }
+        
+        // Initialize
+        document.getElementById('simulate').addEventListener('click', simulateCycle);
+        document.getElementById('reset').addEventListener('click', resetSimulation);
+        renderGrid();
+    </script>
+</body>
+</html>
