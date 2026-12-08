@@ -3,577 +3,770 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prototype of Hoe‑deopbap Switching Protocol</title>
+    <title>Prototype: Hoe‑deopbap Switching Protocol</title>
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Segoe UI', system-ui, sans-serif;
         }
         body {
             background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
             color: #e2e8f0;
+            padding: 1rem;
             min-height: 100vh;
-            padding: 20px;
-            max-width: 1000px;
-            margin: 0 auto;
         }
         .container {
-            display: flex;
-            flex-direction: column;
-            gap: 25px;
+            max-width: 1200px;
+            margin: 0 auto;
         }
         header {
             text-align: center;
-            padding: 20px 0;
-            border-bottom: 2px solid #475569;
+            margin-bottom: 2rem;
         }
         h1 {
-            font-size: 2.2rem;
-            color: #60a5fa;
-            margin-bottom: 10px;
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+            background: linear-gradient(90deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 0.5rem;
         }
         .subtitle {
             color: #94a3b8;
-            font-size: 1.1rem;
+            font-size: 1rem;
+            margin-bottom: 1.5rem;
         }
-        .main-content {
+        .description {
+            background: rgba(30, 41, 59, 0.7);
+            border-left: 4px solid #60a5fa;
+            padding: 1rem;
+            border-radius: 0 8px 8px 0;
+            margin-bottom: 2rem;
+            line-height: 1.6;
+        }
+        .simulation-area {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 25px;
+            grid-template-columns: 1fr;
+            gap: 2rem;
         }
-        @media (max-width: 768px) {
-            .main-content {
-                grid-template-columns: 1fr;
+        @media (min-width: 768px) {
+            .simulation-area {
+                grid-template-columns: 2fr 1fr;
             }
         }
-        .panel {
-            background: rgba(30, 41, 59, 0.8);
-            border-radius: 12px;
-            padding: 20px;
-            border: 1px solid #334155;
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-        }
-        h2 {
-            color: #38bdf8;
-            margin-bottom: 15px;
-            font-size: 1.5rem;
-        }
         .grid-container {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        .grid-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+        .grid-title h2 {
+            font-size: 1.3rem;
+        }
+        .phase-indicator {
+            background: #1e293b;
+            padding: 0.3rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+        .grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            grid-template-rows: repeat(3, 1fr);
-            gap: 12px;
-            margin: 20px 0;
+            gap: 10px;
+            margin-bottom: 1.5rem;
         }
         .grid-header {
-            font-weight: bold;
             text-align: center;
-            padding: 10px;
-            background: #475569;
-            border-radius: 6px;
+            padding: 0.5rem;
+            color: #94a3b8;
+            font-weight: 600;
+            border-bottom: 2px solid #334155;
         }
-        .grid-cell {
-            background: #1e293b;
-            border: 2px solid #475569;
+        .member-header {
+            padding: 0.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .cell {
+            background: rgba(51, 65, 85, 0.5);
+            border: 1px solid #475569;
             border-radius: 8px;
-            padding: 15px;
-            text-align: center;
+            padding: 1rem;
+            min-height: 100px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
             transition: all 0.3s ease;
             cursor: pointer;
             user-select: none;
-            min-height: 90px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
         }
-        .grid-cell:hover {
-            transform: scale(1.03);
+        .cell:hover {
             border-color: #60a5fa;
+            transform: translateY(-2px);
         }
-        .grid-cell.active {
-            background: #0f766e;
-            border-color: #5eead4;
+        .cell.overloaded {
+            background: rgba(220, 38, 38, 0.2);
+            border-color: #ef4444;
         }
-        .grid-cell.overloaded {
-            background: #7f1d1d;
-            border-color: #f87171;
-            animation: pulse 1.5s infinite;
+        .cell.balanced {
+            background: rgba(34, 197, 94, 0.2);
+            border-color: #22c55e;
         }
-        @keyframes pulse {
-            0% { opacity: 1; }
-            50% { opacity: 0.8; }
-            100% { opacity: 1; }
-        }
-        .member-name {
-            font-weight: bold;
-            margin-bottom: 5px;
-        }
-        .task-type {
+        .task-title {
+            font-weight: 600;
             font-size: 0.9rem;
-            color: #cbd5e1;
+            margin-bottom: 0.5rem;
         }
+        .task-desc {
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            flex-grow: 1;
+        }
+        .load-indicator {
+            height: 4px;
+            border-radius: 2px;
+            margin-top: 0.5rem;
+            background: #475569;
+            overflow: hidden;
+        }
+        .load-bar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        .load-low { background: #22c55e; }
+        .load-medium { background: #f59e0b; }
+        .load-high { background: #ef4444; }
         .controls {
             display: flex;
+            gap: 1rem;
             flex-wrap: wrap;
-            gap: 15px;
-            margin: 20px 0;
+            margin-bottom: 1.5rem;
         }
-        button {
-            padding: 12px 20px;
-            background: #3b82f6;
-            color: white;
+        .btn {
+            padding: 0.7rem 1.2rem;
             border: none;
             border-radius: 8px;
-            font-weight: bold;
+            font-weight: 600;
             cursor: pointer;
-            transition: background 0.2s;
-            flex: 1;
-            min-width: 140px;
+            transition: all 0.2s ease;
+            font-size: 0.9rem;
         }
-        button:hover {
+        .btn-primary {
+            background: #3b82f6;
+            color: white;
+        }
+        .btn-primary:hover {
             background: #2563eb;
+            transform: translateY(-1px);
         }
-        button:disabled {
+        .btn-secondary {
             background: #475569;
-            cursor: not-allowed;
+            color: white;
         }
-        button.shuffle {
-            background: #10b981;
+        .btn-secondary:hover {
+            background: #64748b;
         }
-        button.shuffle:hover {
-            background: #059669;
+        .btn-success {
+            background: #22c55e;
+            color: white;
         }
-        .slider-container {
-            margin: 15px 0;
+        .metrics-container {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.5rem;
         }
-        .slider-label {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 5px;
+        .metrics-container h2 {
+            font-size: 1.3rem;
+            margin-bottom: 1rem;
         }
-        input[type="range"] {
-            width: 100%;
-            height: 8px;
-            border-radius: 4px;
-            background: #475569;
-            outline: none;
-        }
-        .metrics {
+        .metrics-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            margin-top: 20px;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
         }
-        .metric-box {
-            background: #1e293b;
-            padding: 15px;
+        .metric {
+            background: rgba(51, 65, 85, 0.5);
+            padding: 1rem;
             border-radius: 8px;
-            text-align: center;
-            border-left: 4px solid #3b82f6;
-        }
-        .metric-value {
-            font-size: 1.8rem;
-            font-weight: bold;
-            color: #60a5fa;
         }
         .metric-label {
             font-size: 0.9rem;
             color: #94a3b8;
+            margin-bottom: 0.3rem;
+        }
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+        .metric-value.good { color: #22c55e; }
+        .metric-value.warning { color: #f59e0b; }
+        .metric-value.bad { color: #ef4444; }
+        .queue-visual {
+            background: rgba(51, 65, 85, 0.5);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .queue-title {
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
+        }
+        .queue-items {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            min-height: 40px;
+        }
+        .queue-item {
+            background: #3b82f6;
+            color: white;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            font-size: 0.8rem;
+        }
+        .queue-item.waiting {
+            background: #f59e0b;
+        }
+        .queue-item.processing {
+            background: #22c55e;
+        }
+        .queue-item.dropped {
+            background: #ef4444;
+            opacity: 0.6;
         }
         .log {
-            background: #0f172a;
+            background: rgba(15, 23, 42, 0.9);
             border: 1px solid #334155;
             border-radius: 8px;
-            padding: 15px;
-            height: 300px;
+            padding: 1rem;
+            max-height: 200px;
             overflow-y: auto;
-            font-family: 'Courier New', monospace;
-            font-size: 0.9rem;
-            line-height: 1.4;
+        }
+        .log-title {
+            font-size: 1rem;
+            margin-bottom: 0.5rem;
         }
         .log-entry {
-            margin-bottom: 8px;
-            padding-bottom: 8px;
-            border-bottom: 1px dashed #334155;
-        }
-        .log-time {
-            color: #60a5fa;
-        }
-        .log-event {
+            font-family: monospace;
+            font-size: 0.8rem;
+            padding: 0.3rem 0;
+            border-bottom: 1px solid #334155;
             color: #cbd5e1;
         }
-        .instructions {
+        .log-time {
             color: #94a3b8;
-            font-size: 0.95rem;
-            line-height: 1.5;
-            margin-top: 20px;
         }
-        .status-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+        .consent-panel {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
             background: #1e293b;
-            padding: 12px 20px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            border: 1px solid #334155;
+            border: 2px solid #3b82f6;
+            border-radius: 12px;
+            padding: 2rem;
+            z-index: 1000;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
         }
-        .status-indicator {
+        .consent-panel.active {
+            display: block;
+        }
+        .consent-title {
+            font-size: 1.3rem;
+            margin-bottom: 1rem;
+            color: #60a5fa;
+        }
+        .consent-message {
+            margin-bottom: 1.5rem;
+            line-height: 1.5;
+        }
+        .consent-buttons {
             display: flex;
-            align-items: center;
-            gap: 8px;
+            gap: 1rem;
+            justify-content: center;
         }
-        .status-dot {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #10b981;
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #22c55e;
+            color: white;
+            padding: 1rem;
+            border-radius: 8px;
+            display: none;
+            z-index: 1001;
+            animation: slideIn 0.3s ease;
         }
-        .status-dot.warning {
-            background: #f59e0b;
-            animation: blink 1s infinite;
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
         }
-        .status-dot.alert {
-            background: #ef4444;
-            animation: blink 0.5s infinite;
+        .shuffle-animation {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: rgba(59, 130, 246, 0.1);
+            border-radius: 12px;
+            animation: pulse 1s ease-in-out;
+            display: none;
         }
-        @keyframes blink {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+        @keyframes pulse {
+            0% { opacity: 0; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.02); }
+            100% { opacity: 0; transform: scale(1); }
         }
-        .queue-display {
-            font-size: 1.1rem;
+        footer {
+            text-align: center;
+            margin-top: 2rem;
+            padding-top: 1rem;
+            border-top: 1px solid #334155;
+            color: #94a3b8;
+            font-size: 0.9rem;
         }
     </style>
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>Prototype of Hoe‑deopbap Switching Protocol</h1>
-            <div class="subtitle">Interactive simulation of cognitive‑load‑aware team task switching</div>
+            <h1>Prototype: Hoe‑deopbap Switching Protocol</h1>
+            <p class="subtitle">Interactive simulation of load‑balancing for creative teams</p>
         </header>
 
-        <div class="status-bar">
-            <div class="status-indicator">
-                <div class="status-dot" id="statusDot"></div>
-                <span id="statusText">System normal</span>
-            </div>
-            <div class="queue-display">Queue length: <span id="queueLength">0</span> | Wait time: <span id="waitTime">0</span> min</div>
+        <div class="description">
+            This simulation shows how a 3×3 task grid responds to cognitive load imbalance. When queue length exceeds 2 or wait time >10min, the system proposes a 15‑minute shuffle. Click cells to adjust load, use controls to simulate scenarios, and observe real‑time metrics.
         </div>
 
-        <div class="main-content">
-            <div class="panel">
-                <h2>3×3 Task Grid</h2>
-                <div class="grid-container">
-                    <div class="grid-header">Member</div>
+        <div class="simulation-area">
+            <div class="grid-container">
+                <div class="grid-title">
+                    <h2>Task Grid</h2>
+                    <div class="phase-indicator">Phase: Creative Refinement</div>
+                </div>
+
+                <div class="grid">
+                    <div class="grid-header"></div>
                     <div class="grid-header">Left‑brain</div>
                     <div class="grid-header">Right‑brain</div>
-                    
-                    <!-- Row 1 -->
-                    <div class="grid-header">Alex</div>
-                    <div class="grid-cell" id="cell-1-1">
-                        <div class="member-name">Alex</div>
-                        <div class="task-type">Code review</div>
+                    <div class="grid-header">Constraints</div>
+
+                    <div class="member-header">
+                        <div style="width: 10px; height: 10px; background: #3b82f6; border-radius: 50%;"></div>
+                        Alex
                     </div>
-                    <div class="grid-cell" id="cell-1-2">
-                        <div class="member-name">Alex</div>
-                        <div class="task-type">Wireframe sketch</div>
+                    <div class="cell" data-member="alex" data-type="left" onclick="adjustLoad(this, 'alex', 'left')">
+                        <div class="task-title">Code Review</div>
+                        <div class="task-desc">Check PR #42 for edge cases</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-low" id="load-alex-left"></div>
+                        </div>
                     </div>
-                    
-                    <!-- Row 2 -->
-                    <div class="grid-header">Sam</div>
-                    <div class="grid-cell" id="cell-2-1">
-                        <div class="member-name">Sam</div>
-                        <div class="task-type">API logic</div>
+                    <div class="cell" data-member="alex" data-type="right" onclick="adjustLoad(this, 'alex', 'right')">
+                        <div class="task-title">Wireframe Sketch</div>
+                        <div class="task-desc">Dashboard layout concepts</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-low" id="load-alex-right"></div>
+                        </div>
                     </div>
-                    <div class="grid-cell" id="cell-2-2">
-                        <div class="member-name">Sam</div>
-                        <div class="task-type">Brainstorming</div>
+                    <div class="cell" data-member="alex" data-type="constraint" onclick="adjustLoad(this, 'alex', 'constraint')">
+                        <div class="task-title">Budget Check</div>
+                        <div class="task-desc">AWS costs Q3 projection</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-low" id="load-alex-constraint"></div>
+                        </div>
                     </div>
-                    
-                    <!-- Row 3 -->
-                    <div class="grid-header">Jordan</div>
-                    <div class="grid-cell" id="cell-3-1">
-                        <div class="member-name">Jordan</div>
-                        <div class="task-type">Budget calc</div>
+
+                    <div class="member-header">
+                        <div style="width: 10px; height: 10px; background: #22c55e; border-radius: 50%;"></div>
+                        Blake
                     </div>
-                    <div class="grid-cell" id="cell-3-2">
-                        <div class="member-name">Jordan</div>
-                        <div class="task-type">Free writing</div>
+                    <div class="cell" data-member="blake" data-type="left" onclick="adjustLoad(this, 'blake', 'left')">
+                        <div class="task-title">API Docs</div>
+                        <div class="task-desc">Update endpoints spec</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-medium" id="load-blake-left"></div>
+                        </div>
+                    </div>
+                    <div class="cell" data-member="blake" data-type="right" onclick="adjustLoad(this, 'blake', 'right')">
+                        <div class="task-title">Brainstorm Names</div>
+                        <div class="task-desc">Product naming ideas</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-low" id="load-blake-right"></div>
+                        </div>
+                    </div>
+                    <div class="cell" data-member="blake" data-type="constraint" onclick="adjustLoad(this, 'blake', 'constraint')">
+                        <div class="task-title">Timeline Sync</div>
+                        <div class="task-desc">Align with marketing</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-low" id="load-blake-constraint"></div>
+                        </div>
+                    </div>
+
+                    <div class="member-header">
+                        <div style="width: 10px; height: 10px; background: #a855f7; border-radius: 50%;"></div>
+                        Casey
+                    </div>
+                    <div class="cell" data-member="casey" data-type="left" onclick="adjustLoad(this, 'casey', 'left')">
+                        <div class="task-title">Data Validation</div>
+                        <div class="task-desc">Test pipeline outputs</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-high" id="load-casey-left"></div>
+                        </div>
+                    </div>
+                    <div class="cell" data-member="casey" data-type="right" onclick="adjustLoad(this, 'casey', 'right')">
+                        <div class="task-title">Visual Design</div>
+                        <div class="task-desc">Icon set refinement</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-high" id="load-casey-right"></div>
+                        </div>
+                    </div>
+                    <div class="cell" data-member="casey" data-type="constraint" onclick="adjustLoad(this, 'casey', 'constraint')">
+                        <div class="task-title">Tech Debt</div>
+                        <div class="task-desc">Prioritize refactoring</div>
+                        <div class="load-indicator">
+                            <div class="load-bar load-medium" id="load-casey-constraint"></div>
+                        </div>
                     </div>
                 </div>
+
+                <div class="shuffle-animation" id="shuffleAnimation"></div>
 
                 <div class="controls">
-                    <button id="triggerImbalance">Trigger Load Imbalance</button>
-                    <button id="injectDelay">Inject Network Delay</button>
-                    <button id="packetLoss">Simulate Packet Loss</button>
-                    <button class="shuffle" id="shuffleBtn" disabled>Shuffle Tasks</button>
+                    <button class="btn btn-primary" onclick="checkImbalance()">Check for Imbalance</button>
+                    <button class="btn btn-secondary" onclick="simulateBurst()">Simulate Burst Load</button>
+                    <button class="btn btn-secondary" onclick="simulateMixed()">Simulate Mixed Priority</button>
+                    <button class="btn btn-secondary" onclick="resetSimulation()">Reset Simulation</button>
                 </div>
 
-                <div class="slider-container">
-                    <div class="slider-label">
-                        <span>Traffic Load (λ):</span>
-                        <span id="lambdaValue">2.0 tasks/5min</span>
+                <div class="queue-visual">
+                    <div class="queue-title">Task Queue</div>
+                    <div class="queue-items" id="queueItems">
+                        <div class="queue-item processing">PR Review</div>
+                        <div class="queue-item waiting">API Docs</div>
+                        <div class="queue-item waiting">Data Valid</div>
                     </div>
-                    <input type="range" id="lambdaSlider" min="0.5" max="5.0" step="0.1" value="2.0">
-                </div>
-
-                <div class="slider-container">
-                    <div class="slider-label">
-                        <span>Member Capacity (μ):</span>
-                        <span id="muValue">2.0 tasks/5min</span>
-                    </div>
-                    <input type="range" id="muSlider" min="0.5" max="4.0" step="0.1" value="2.0">
                 </div>
             </div>
 
-            <div class="panel">
-                <h2>Protocol Metrics & Log</h2>
-                
-                <div class="metrics">
-                    <div class="metric-box">
-                        <div class="metric-value" id="taskCompletion">12</div>
-                        <div class="metric-label">Tasks Completed</div>
+            <div class="metrics-container">
+                <h2>Performance Metrics</h2>
+                <div class="metrics-grid">
+                    <div class="metric">
+                        <div class="metric-label">Queue Length</div>
+                        <div class="metric-value warning" id="queueLength">2.3</div>
                     </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="switchCount">0</div>
-                        <div class="metric-label">Switches Performed</div>
+                    <div class="metric">
+                        <div class="metric-label">Avg Wait Time</div>
+                        <div class="metric-value warning" id="waitTime">8.7 min</div>
                     </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="avgLoad">1.2</div>
-                        <div class="metric-label">Avg Load Score</div>
+                    <div class="metric">
+                        <div class="metric-label">Throughput</div>
+                        <div class="metric-value good" id="throughput">4.2/min</div>
                     </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="consentRate">0%</div>
-                        <div class="metric-label">Shuffle Consent Rate</div>
+                    <div class="metric">
+                        <div class="metric-label">Drop Rate</div>
+                        <div class="metric-value good" id="dropRate">0.5%</div>
                     </div>
                 </div>
 
-                <div class="log" id="protocolLog">
-                    <div class="log-entry"><span class="log-time">10:00:00</span> <span class="log-event">System started. Protocol initialized.</span></div>
-                    <div class="log-entry"><span class="log-time">10:05:00</span> <span class="log-event">Baseline established for all members.</span></div>
-                    <div class="log-entry"><span class="log-time">10:15:00</span> <span class="log-event">Task completion rate: 2.1 tasks/5min.</span></div>
+                <div class="queue-visual">
+                    <div class="queue-title">Switch Mode</div>
+                    <div style="display: flex; gap: 1rem; margin-top: 0.5rem;">
+                        <button class="btn btn-secondary" onclick="setMode('fair')" id="modeFair">Fairness</button>
+                        <button class="btn btn-secondary" onclick="setMode('lowlatency')" id="modeLowlatency">Low Latency</button>
+                        <button class="btn btn-secondary" onclick="setMode('priority')" id="modePriority">Priority</button>
+                    </div>
                 </div>
 
-                <div class="instructions">
-                    <strong>Instructions:</strong> Click cells to toggle active/overloaded states. Use sliders to adjust queueing parameters. Trigger imbalance to simulate load detection. Shuffle tasks when protocol requests (requires ≥2 simulated members to consent).
+                <div class="log">
+                    <div class="log-title">Protocol Log</div>
+                    <div id="logEntries">
+                        <div class="log-entry"><span class="log-time">10:02</span> System started</div>
+                        <div class="log-entry"><span class="log-time">10:15</span> Load baseline established</div>
+                        <div class="log-entry"><span class="log-time">10:30</span> Casey: keystroke variance -18%</div>
+                    </div>
                 </div>
             </div>
         </div>
+
+        <div class="consent-panel" id="consentPanel">
+            <div class="consent-title">Load Imbalance Detected</div>
+            <div class="consent-message">
+                Queue length >2 detected. A 15‑minute shuffle can redistribute tasks.
+                At least 2 team members must consent within 2 minutes.
+            </div>
+            <div class="consent-buttons">
+                <button class="btn btn-success" onclick="giveConsent()">Consent to Shuffle</button>
+                <button class="btn btn-secondary" onclick="declineConsent()">Decline</button>
+            </div>
+            <div style="margin-top: 1rem; text-align: center; font-size: 0.9rem; color: #94a3b8;">
+                Consent: <span id="consentCount">0</span>/2 members
+            </div>
+        </div>
+
+        <div class="notification" id="notification">Shuffle activated for 15 minutes!</div>
+
+        <footer>
+            <p>Prototype of the Hoe‑deopbap Switching Protocol • Task‑switching penalty reduction through queue‑aware load balancing</p>
+            <p style="margin-top: 0.5rem; font-size: 0.8rem;">Click cells to adjust load • Try different scenarios • Observe real‑time metrics</p>
+        </footer>
     </div>
 
     <script>
-        // State
-        let queueLength = 0;
-        let waitTime = 0;
-        let taskCompletion = 12;
-        let switchCount = 0;
-        let avgLoad = 1.2;
-        let consentRate = 0;
-        let imbalanceDetected = false;
-        let shuffleConsent = [false, false, false]; // Alex, Sam, Jordan
-        let activeCells = new Set();
-        let overloadedCells = new Set(['cell-2-1']); // Sam starts overloaded
-        const members = ['Alex', 'Sam', 'Jordan'];
+        let loadValues = {
+            alex: { left: 30, right: 25, constraint: 20 },
+            blake: { left: 65, right: 30, constraint: 35 },
+            casey: { left: 85, right: 90, constraint: 60 }
+        };
         
-        // DOM elements
-        const statusDot = document.getElementById('statusDot');
-        const statusText = document.getElementById('statusText');
-        const queueLengthEl = document.getElementById('queueLength');
-        const waitTimeEl = document.getElementById('waitTime');
-        const taskCompletionEl = document.getElementById('taskCompletion');
-        const switchCountEl = document.getElementById('switchCount');
-        const avgLoadEl = document.getElementById('avgLoad');
-        const consentRateEl = document.getElementById('consentRate');
-        const protocolLog = document.getElementById('protocolLog');
-        const shuffleBtn = document.getElementById('shuffleBtn');
-        const lambdaSlider = document.getElementById('lambdaSlider');
-        const muSlider = document.getElementById('muSlider');
-        const lambdaValue = document.getElementById('lambdaValue');
-        const muValue = document.getElementById('muValue');
+        let queueLength = 2.3;
+        let waitTime = 8.7;
+        let throughput = 4.2;
+        let dropRate = 0.5;
+        let switchMode = 'fair';
+        let consentCount = 0;
+        let isShuffling = false;
+        let logEntries = [
+            "10:02 System started",
+            "10:15 Load baseline established",
+            "10:30 Casey: keystroke variance -18%"
+        ];
         
-        // Initialize grid
-        document.querySelectorAll('.grid-cell').forEach(cell => {
-            cell.addEventListener('click', () => {
-                const id = cell.id;
-                if (overloadedCells.has(id)) {
-                    overloadedCells.delete(id);
-                    cell.classList.remove('overloaded');
-                } else if (activeCells.has(id)) {
-                    activeCells.delete(id);
-                    cell.classList.remove('active');
-                } else {
-                    activeCells.add(id);
-                    cell.classList.add('active');
+        function updateLoadBars() {
+            for (let member in loadValues) {
+                for (let type in loadValues[member]) {
+                    const bar = document.getElementById(`load-${member}-${type}`);
+                    const value = loadValues[member][type];
+                    bar.style.width = `${value}%`;
+                    
+                    const cell = document.querySelector(`[data-member="${member}"][data-type="${type}"]`);
+                    cell.classList.remove('overloaded', 'balanced');
+                    
+                    if (value >= 70) {
+                        bar.className = 'load-bar load-high';
+                        cell.classList.add('overloaded');
+                    } else if (value >= 40) {
+                        bar.className = 'load-bar load-medium';
+                    } else {
+                        bar.className = 'load-bar load-low';
+                        cell.classList.add('balanced');
+                    }
                 }
-                updateLoadMetrics();
-            });
-            
-            if (overloadedCells.has(cell.id)) {
-                cell.classList.add('overloaded');
             }
-        });
-        
-        // Update load metrics
-        function updateLoadMetrics() {
-            const totalLoad = Array.from(overloadedCells).length * 3 + activeCells.size * 1;
-            avgLoad = (totalLoad / 6).toFixed(1);
-            avgLoadEl.textContent = avgLoad;
-            
-            // Update queue based on load
-            queueLength = Math.floor(parseFloat(avgLoad) * 2);
-            waitTime = queueLength * 2;
-            queueLengthEl.textContent = queueLength;
-            waitTimeEl.textContent = waitTime;
-            
-            // Check threshold
-            if ((queueLength > 2 || waitTime > 10) && !imbalanceDetected) {
-                triggerImbalance();
-            }
-            updateStatus();
         }
         
-        // Update status indicator
-        function updateStatus() {
-            if (queueLength > 3 || waitTime > 15) {
-                statusDot.className = 'status-dot alert';
-                statusText.textContent = 'CRITICAL: Load imbalance detected';
-            } else if (queueLength > 2 || waitTime > 10) {
-                statusDot.className = 'status-dot warning';
-                statusText.textContent = 'WARNING: Approaching threshold';
+        function adjustLoad(element, member, type) {
+            let current = loadValues[member][type];
+            loadValues[member][type] = Math.min(100, current + 15);
+            updateLoadBars();
+            updateMetrics();
+            addLog(`${member}: ${type} load increased to ${loadValues[member][type]}%`);
+        }
+        
+        function updateMetrics() {
+            document.getElementById('queueLength').textContent = queueLength.toFixed(1);
+            document.getElementById('waitTime').textContent = waitTime.toFixed(1) + ' min';
+            document.getElementById('throughput').textContent = throughput.toFixed(1) + '/min';
+            document.getElementById('dropRate').textContent = dropRate.toFixed(1) + '%';
+            
+            const queueEl = document.getElementById('queueLength');
+            queueEl.className = 'metric-value ' + (queueLength > 2 ? 'warning' : 'good');
+            
+            const waitEl = document.getElementById('waitTime');
+            waitEl.className = 'metric-value ' + (waitTime > 10 ? 'bad' : waitTime > 5 ? 'warning' : 'good');
+        }
+        
+        function setMode(mode) {
+            switchMode = mode;
+            document.getElementById('modeFair').classList.remove('btn-primary');
+            document.getElementById('modeLowlatency').classList.remove('btn-primary');
+            document.getElementById('modePriority').classList.remove('btn-primary');
+            document.getElementById(`mode${mode.charAt(0).toUpperCase() + mode.slice(1)}`).classList.add('btn-primary');
+            addLog(`Switched to ${mode} mode`);
+        }
+        
+        function checkImbalance() {
+            const averageLoad = Object.values(loadValues).reduce((sum, member) => 
+                sum + Object.values(member).reduce((s, v) => s + v, 0), 0) / 9;
+            
+            queueLength = 1.5 + averageLoad / 50;
+            waitTime = 5 + averageLoad / 10;
+            
+            updateMetrics();
+            
+            if (queueLength > 2 || waitTime > 10) {
+                showConsentPanel();
             } else {
-                statusDot.className = 'status-dot';
-                statusText.textContent = 'System normal';
+                addLog('No imbalance detected');
             }
         }
         
-        // Log event
-        function logEvent(message) {
-            const now = new Date();
-            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
-            const entry = document.createElement('div');
-            entry.className = 'log-entry';
-            entry.innerHTML = `<span class="log-time">${timeStr}</span> <span class="log-event">${message}</span>`;
-            protocolLog.prepend(entry);
-            
-            // Keep log manageable
-            if (protocolLog.children.length > 20) {
-                protocolLog.removeChild(protocolLog.lastChild);
-            }
+        function showConsentPanel() {
+            consentCount = 0;
+            document.getElementById('consentCount').textContent = consentCount;
+            document.getElementById('consentPanel').classList.add('active');
+            addLog('Imbalance detected: showing consent panel');
         }
         
-        // Trigger imbalance
-        document.getElementById('triggerImbalance').addEventListener('click', triggerImbalance);
-        function triggerImbalance() {
-            if (imbalanceDetected) return;
-            
-            imbalanceDetected = true;
-            logEvent('Load imbalance detected! Queue length >2 or wait time >10 min.');
-            logEvent('Protocol requesting shuffle consent from team...');
-            
-            // Randomly set consent
-            shuffleConsent = shuffleConsent.map(() => Math.random() > 0.5);
-            const consentCount = shuffleConsent.filter(c => c).length;
-            
-            logEvent(`${consentCount} of 3 members consented to shuffle.`);
+        function giveConsent() {
+            consentCount++;
+            document.getElementById('consentCount').textContent = consentCount;
+            addLog(`Member ${consentCount} consented to shuffle`);
             
             if (consentCount >= 2) {
-                shuffleBtn.disabled = false;
-                logEvent('Shuffle enabled. Click Shuffle Tasks to execute Hoe‑deopbap switch.');
-            } else {
-                logEvent('Insufficient consent. Protocol will retry in 2 minutes.');
-                setTimeout(() => {
-                    imbalanceDetected = false;
-                    logEvent('Retry: Load imbalance persists.');
-                }, 3000);
+                activateShuffle();
             }
+        }
+        
+        function declineConsent() {
+            document.getElementById('consentPanel').classList.remove('active');
+            addLog('Shuffle declined');
+        }
+        
+        function activateShuffle() {
+            document.getElementById('consentPanel').classList.remove('active');
+            isShuffling = true;
             
-            updateConsentRate();
-        }
-        
-        // Update consent rate
-        function updateConsentRate() {
-            const totalConsents = shuffleConsent.filter(c => c).length;
-            consentRate = Math.round((totalConsents / 3) * 100);
-            consentRateEl.textContent = `${consentRate}%`;
-        }
-        
-        // Shuffle tasks
-        shuffleBtn.addEventListener('click', () => {
-            // Clear active/overloaded
-            document.querySelectorAll('.grid-cell').forEach(cell => {
-                cell.classList.remove('active', 'overloaded');
-                const memberSpan = cell.querySelector('.member-name');
-                if (memberSpan) {
-                    // Randomly reassign member
-                    const randomMember = members[Math.floor(Math.random() * members.length)];
-                    memberSpan.textContent = randomMember;
-                }
+            const animation = document.getElementById('shuffleAnimation');
+            animation.style.display = 'block';
+            setTimeout(() => {
+                animation.style.display = 'none';
+            }, 1000);
+            
+            const notification = document.getElementById('notification');
+            notification.style.display = 'block';
+            notification.textContent = 'Shuffle activated for 15 minutes!';
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+            
+            Object.keys(loadValues).forEach(member => {
+                Object.keys(loadValues[member]).forEach(type => {
+                    loadValues[member][type] = Math.max(20, Math.min(60, loadValues[member][type] - 20));
+                });
             });
             
-            activeCells.clear();
-            overloadedCells.clear();
+            updateLoadBars();
             
-            // Randomly overload one cell
-            const cells = Array.from(document.querySelectorAll('.grid-cell'));
-            const randomCell = cells[Math.floor(Math.random() * cells.length)];
-            randomCell.classList.add('overloaded');
-            overloadedCells.add(randomCell.id);
+            queueLength = 1.2;
+            waitTime = 4.5;
+            throughput = 5.1;
+            updateMetrics();
             
-            taskCompletion += 3;
-            switchCount++;
-            taskCompletionEl.textContent = taskCompletion;
-            switchCountEl.textContent = switchCount;
+            addLog('Shuffle activated: tasks redistributed');
             
-            logEvent('Hoe‑deopbap switch executed! Tasks reassigned for 15min interval.');
-            logEvent(`Switch #${switchCount} completed. Tasks completed: ${taskCompletion}`);
-            
-            shuffleBtn.disabled = true;
-            imbalanceDetected = false;
-            
-            // Revert after simulated 15min
             setTimeout(() => {
-                logEvent('15min interval ended. Reverting to original assignments.');
-            }, 5000);
+                isShuffling = false;
+                addLog('Shuffle ended: original assignments restored');
+            }, 15000);
+        }
+        
+        function simulateBurst() {
+            loadValues.casey.left = 95;
+            loadValues.casey.right = 95;
+            loadValues.blake.left = 80;
+            updateLoadBars();
             
-            updateLoadMetrics();
-        });
+            queueLength = 3.8;
+            waitTime = 12.5;
+            throughput = 3.1;
+            dropRate = 2.3;
+            updateMetrics();
+            
+            document.getElementById('queueItems').innerHTML = 
+                '<div class="queue-item processing">PR Review</div>' +
+                '<div class="queue-item waiting">API Docs</div>' +
+                '<div class="queue-item waiting">Data Valid</div>' +
+                '<div class="queue-item waiting">Timeline</div>' +
+                '<div class="queue-item waiting">Budget</div>' +
+                '<div class="queue-item dropped">Visual Design</div>';
+            
+            addLog('Burst load simulated: 6 tasks, 1 dropped');
+        }
         
-        // Network simulation buttons
-        document.getElementById('injectDelay').addEventListener('click', () => {
-            logEvent('Injected 200ms network delay. Control messages slowed.');
-            waitTime += 3;
-            waitTimeEl.textContent = waitTime;
-            updateStatus();
-        });
+        function simulateMixed() {
+            loadValues.alex.constraint = 75;
+            loadValues.blake.right = 70;
+            loadValues.casey.constraint = 85;
+            updateLoadBars();
+            
+            queueLength = 2.7;
+            waitTime = 9.8;
+            throughput = 3.8;
+            dropRate = 1.2;
+            updateMetrics();
+            
+            document.getElementById('queueItems').innerHTML = 
+                '<div class="queue-item processing">PR Review</div>' +
+                '<div class="queue-item waiting">API Docs</div>' +
+                '<div class="queue-item waiting">Data Valid</div>' +
+                '<div class="queue-item waiting">Budget (P1)</div>';
+            
+            addLog('Mixed priority load: constraints overloaded');
+        }
         
-        document.getElementById('packetLoss').addEventListener('click', () => {
-            logEvent('Simulated 5% packet loss. Some load signals dropped.');
-            if (Math.random() > 0.95) {
-                logEvent('CRITICAL: Control message lost! Fallback to heartbeat.');
-            }
-        });
+        function resetSimulation() {
+            loadValues = {
+                alex: { left: 30, right: 25, constraint: 20 },
+                blake: { left: 65, right: 30, constraint: 35 },
+                casey: { left: 85, right: 90, constraint: 60 }
+            };
+            
+            queueLength = 2.3;
+            waitTime = 8.7;
+            throughput = 4.2;
+            dropRate = 0.5;
+            
+            updateLoadBars();
+            updateMetrics();
+            
+            document.getElementById('queueItems').innerHTML = 
+                '<div class="queue-item processing">PR Review</div>' +
+                '<div class="queue-item waiting">API Docs</div>' +
+                '<div class="queue-item waiting">Data Valid</div>';
+            
+            logEntries = [
+                "10:02 System started",
+                "10:15 Load baseline established",
+                "10:30 Casey: keystroke variance -18%"
+            ];
+            document.getElementById('logEntries').innerHTML = 
+                logEntries.map(entry => `<div class="log-entry"><span class="log-time">${entry.split(' ')[0]}</span> ${entry.split(' ').slice(1).join(' ')}</div>`).join('');
+            
+            addLog('Simulation reset to initial state');
+        }
         
-        // Sliders
-        lambdaSlider.addEventListener('input', () => {
-            const value = parseFloat(lambdaSlider.value);
-            lambdaValue.textContent = `${value.toFixed(1)} tasks/5min`;
-            logEvent(`Arrival rate (λ) adjusted to ${value.toFixed(1)} tasks/5min.`);
-            updateLoadMetrics();
-        });
+        function addLog(message) {
+            const now = new Date();
+            const time = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+            logEntries.push(`${time} ${message}`);
+            if (logEntries.length > 10) logEntries.shift();
+            
+            const logEl = document.getElementById('logEntries');
+            logEl.innerHTML = logEntries.map(entry => 
+                `<div class="log-entry"><span class="log-time">${entry.split(' ')[0]}</span> ${entry.split(' ').slice(1).join(' ')}</div>`
+            ).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+        }
         
-        muSlider.addEventListener('input', () => {
-            const value = parseFloat(muSlider.value);
-            muValue.textContent = `${value.toFixed(1)} tasks/5min`;
-            logEvent(`Service rate (μ) adjusted to ${value.toFixed(1)} tasks/5min.`);
-            updateLoadMetrics();
-        });
-        
-        // Initialize
-        updateLoadMetrics();
-        updateConsentRate();
+        updateLoadBars();
+        updateMetrics();
+        setMode('fair');
     </script>
 </body>
 </html>
