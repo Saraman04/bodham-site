@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contours of Attention</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #0a0a0a;
+            color: #f0f0f0;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+            border: 1px solid #333;
+            background-color: #111;
+        }
+
+        .controls {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 8px;
+            text-align: center;
+            max-width: 800px;
+            width: 90%;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+            color: #8aff80;
+        }
+
+        p {
+            font-size: 0.9rem;
+            margin-bottom: 15px;
+            line-height: 1.4;
+            color: #aaa;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        label {
+            font-size: 0.85rem;
+            color: #ccc;
+            min-width: 120px;
+            text-align: right;
+        }
+
+        input[type="range"] {
+            width: 200px;
+            accent-color: #8aff80;
+        }
+
+        .value-display {
+            font-family: monospace;
+            color: #8aff80;
+            min-width: 40px;
+            text-align: left;
+        }
+
+        .instructions {
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 15px;
+            font-style: italic;
+        }
+
+        @media (max-width: 600px) {
+            .controls {
+                padding: 10px;
+            }
+            h1 {
+                font-size: 1.2rem;
+            }
+            input[type="range"] {
+                width: 150px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="attentionCanvas"></canvas>
+    <div class="controls">
+        <h1>Contours of Attention</h1>
+        <p>Move your cursor. The field responds to your proximity and motion, visualizing the gradient of a cognitive salience landscape. Each particle is a moment of potential awareness.</p>
+        
+        <div class="slider-container">
+            <label for="attractorStrength">Attractor Strength:</label>
+            <input type="range" id="attractorStrength" min="0" max="100" value="30">
+            <span class="value-display" id="attractorStrengthValue">30</span>
+        </div>
+        
+        <div class="slider-container">
+            <label for="particleCount">Particle Count:</label>
+            <input type="range" id="particleCount" min="10" max="500" value="150">
+            <span class="value-display" id="particleCountValue">150</span>
+        </div>
+        
+        <div class="slider-container">
+            <label for="trailLength">Trail Length:</label>
+            <input type="range" id="trailLength" min="1" max="50" value="15">
+            <span class="value-display" id="trailLengthValue">15</span>
+        </div>
+        
+        <p class="instructions">Move cursor over canvas to interact. Adjust sliders to reshape the field.</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('attentionCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size to match window with some padding
+        function resizeCanvas() {
+            canvas.width = Math.min(window.innerWidth - 40, 1000);
+            canvas.height = Math.min(window.innerHeight - 200, 600);
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Mouse position
+        let mouseX = canvas.width / 2;
+        let mouseY = canvas.height / 2;
+        let mouseActive = false;
+        
+        // Parameters
+        let attractorStrength = 30;
+        let particleCount = 150;
+        let trailLength = 15;
+        
+        // Particle system
+        let particles = [];
+        
+        class Particle {
+            constructor() {
+                this.reset();
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.history = [];
+            }
+            
+            reset() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.history = [];
+                this.color = `hsl(${Math.random() * 60 + 180}, 70%, 60%)`; // Blue-cyan range
+            }
+            
+            update() {
+                // Save current position to history
+                this.history.push({x: this.x, y: this.y});
+                if (this.history.length > trailLength) {
+                    this.history.shift();
+                }
+                
+                // Attract to mouse if active and within range
+                if (mouseActive) {
+                    const dx = mouseX - this.x;
+                    const dy = mouseY - this.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const maxDistance = 200;
+                    
+                    if (distance < maxDistance && distance > 5) {
+                        const force = attractorStrength / distance;
+                        this.vx += (dx / distance) * force * 0.1;
+                        this.vy += (dy / distance) * force * 0.1;
+                    }
+                }
+                
+                // Add some random noise
+                this.vx += (Math.random() - 0.5) * 0.2;
+                this.vy += (Math.random() - 0.5) * 0.2;
+                
+                // Apply velocity
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                // Apply damping
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+                
+                // Bounce off edges
+                if (this.x < 0 || this.x > canvas.width) {
+                    this.vx *= -0.9;
+                    this.x = Math.max(0, Math.min(canvas.width, this.x));
+                }
+                if (this.y < 0 || this.y > canvas.height) {
+                    this.vy *= -0.9;
+                    this.y = Math.max(0, Math.min(canvas.height, this.y));
+                }
+                
+                // Occasionally reset if stuck or too slow
+                if (Math.abs(this.vx) < 0.01 && Math.abs(this.vy) < 0.01 && Math.random() < 0.01) {
+                    this.reset();
+                }
+            }
+            
+            draw() {
+                // Draw trail
+                for (let i = 0; i < this.history.length; i++) {
+                    const point = this.history[i];
+                    const alpha = i / this.history.length;
+                    
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, 1, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color.replace(')', `, ${alpha * 0.7})`).replace('hsl', 'hsla');
+                    ctx.fill();
+                }
+                
+                // Draw current particle
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+            }
+        }
+        
+        // Initialize particles
+        function initParticles() {
+            particles = [];
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle());
+            }
+        }
+        
+        // Animation loop
+        function animate() {
+            // Clear with fade effect for trails
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and draw particles
+            for (const particle of particles) {
+                particle.update();
+                particle.draw();
+            }
+            
+            // Draw mouse influence area if active
+            if (mouseActive) {
+                ctx.beginPath();
+                ctx.arc(mouseX, mouseY, 200, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(138, 255, 128, 0.1)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Mouse event listeners
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+            mouseActive = true;
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+            mouseActive = false;
+        });
+        
+        canvas.addEventListener('mouseenter', () => {
+            mouseActive = true;
+        });
+        
+        // Slider event listeners
+        const attractorStrengthSlider = document.getElementById('attractorStrength');
+        const particleCountSlider = document.getElementById('particleCount');
+        const trailLengthSlider = document.getElementById('trailLength');
+        
+        const attractorStrengthValue = document.getElementById('attractorStrengthValue');
+        const particleCountValue = document.getElementById('particleCountValue');
+        const trailLengthValue = document.getElementById('trailLengthValue');
+        
+        function updateAttractorStrength() {
+            attractorStrength = parseInt(attractorStrengthSlider.value);
+            attractorStrengthValue.textContent = attractorStrength;
+        }
+        
+        function updateParticleCount() {
+            const newCount = parseInt(particleCountSlider.value);
+            particleCountValue.textContent = newCount;
+            
+            if (newCount > particles.length) {
+                // Add particles
+                for (let i = particles.length; i < newCount; i++) {
+                    particles.push(new Particle());
+                }
+            } else if (newCount < particles.length) {
+                // Remove particles
+                particles = particles.slice(0, newCount);
+            }
+            particleCount = newCount;
+        }
+        
+        function updateTrailLength() {
+            trailLength = parseInt(trailLengthSlider.value);
+            trailLengthValue.textContent = trailLength;
+        }
+        
+        attractorStrengthSlider.addEventListener('input', updateAttractorStrength);
+        particleCountSlider.addEventListener('input', updateParticleCount);
+        trailLengthSlider.addEventListener('input', updateTrailLength);
+        
+        // Initialize and start
+        initParticles();
+        animate();
+        
+        // Initial slider updates
+        updateAttractorStrength();
+        updateParticleCount();
+        updateTrailLength();
+    </script>
+</body>
+</html>

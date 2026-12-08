@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sand Market Fever Tokens</title>
+<style>
+body{margin:0;background:#c9a66b;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;}
+#game{background:#deb887;border:8px solid #8b5a2b;box-shadow:0 0 20px rgba(0,0,0,0.5);}
+#ledger{margin-top:10px;color:#3e2723;}
+button{margin-top:10px;padding:8px 12px;background:#8b5a2b;color:#fff;border:none;border-radius:4px;cursor:pointer;}
+</style>
+</head>
+<body>
+<canvas id="game" width="800" height="600"></canvas>
+<div id="ledger">Sand lost: 0 | Holes completed: 0</div>
+<button id="trigger">Market Noise</button>
+<script>
+(() => {
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const width=canvas.width, height=canvas.height;
+let totalLost=0, holes=0;
+const ledger=document.getElementById('ledger');
+function updateLedger(){ledger.textContent=`Sand lost: ${totalLost} | Holes completed: ${holes}`;}
+class Token{
+constructor(x,y){
+this.x=x;this.y=y;this.r=12;this.sand=100;
+this.target=null; this.speed=0.6; this.trail=[];
+this.slow=false;
+}
+draw(){
+ctx.fillStyle='sandybrown';
+ctx.beginPath();ctx.arc(this.x,this.y,this.r,0,Math.PI*2);ctx.fill();
+}
+move(){
+if(!this.target) return;
+let dx=this.target.x-this.x, dy=this.target.y-this.y;
+let dist=Math.hypot(dx,dy);
+if(dist<0.5){
+this.reach();
+return;
+}
+let step=this.speed*(this.slow?0.3:1);
+let nx=this.x+dx/dist*step;
+let ny=this.y+dy/dist*step;
+this.x=nx; this.y=ny;
+this.sand=Math.max(0,this.sand-step*5);
+totalLost=Math.round(totalLost+step*5);
+if(this.sand===0) this.target=null;
+this.trail.push({x:this.x,y:this.y});
+if(this.trail.length>30) this.trail.shift();
+}
+reach(){
+holes++;
+totalLost=Math.round(totalLost+this.sand);
+this.sand=0;
+this.target=null;
+this.trail=[];
+}
+}
+class Funnel{
+constructor(x,y){
+this.x=x;this.y=y;
+}
+draw(){
+ctx.fillStyle='goldenrod';
+ctx.beginPath();ctx.arc(this.x,this.y,15,0,Math.PI*2);
+ctx.fill();
+ctx.strokeStyle='peru';
+ctx.lineWidth=3;
+ctx.beginPath();ctx.moveTo(this.x,this.y-12);
+ctx.lineTo(this.x,this.y+12);
+ctx.moveTo(this.x-12,this.y);
+ctx.lineTo(this.x+12,this.y);
+ctx.stroke();
+}
+}
+const tokens=[];
+const funnels=[];
+function init(){
+ tokens.push(new Token(150,500));
+ tokens.push(new Token(200,520));
+ tokens.push(new Token(250,480));
+ const funnelPositions=[[600,150],[650,300],[700,500]];
+ funnelPositions.forEach(p=>funnels.push(new Funnel(p[0],p[1])));
+ drawMap();
+}
+function drawMap(){
+ctx.fillStyle='#f5e1c3';
+ctx.fillRect(0,0,width,height);
+// simple hand‑drawn map lines
+ctx.strokeStyle='#8b5a2b';
+ctx.lineWidth=2;
+ctx.beginPath();
+ctx.moveTo(100,100);ctx.lineTo(700,100);
+ctx.lineTo(700,500);ctx.lineTo(100,500);
+ctx.closePath();
+ctx.stroke();
+}
+function draw(){
+ctx.clearRect(0,0,width,height);
+drawMap();
+// draw trails
+tokens.forEach(t=>{ctx.strokeStyle='rgba(210,180,140,0.6)';ctx.lineWidth=2;ctx.beginPath();t.trail.forEach((p,i)=>{if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y);});ctx.stroke();});
+// draw funnels
+funnels.forEach(f=>f.draw());
+// draw tokens
+tokens.forEach(t=>t.draw());
+}
+function animate(){
+ tokens.forEach(t=>t.move());
+ draw();
+ requestAnimationFrame(animate);
+}
+canvas.addEventListener('pointerdown',e=>{
+ const rect=canvas.getBoundingClientRect();
+ const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+ tokens.forEach(t=>{if(Math.hypot(t.x-mx,t.y-my)<t.r){t.slow=true;}});
+});
+canvas.addEventListener('pointerup',e=>{tokens.forEach(t=>t.slow=false);});
+canvas.addEventListener('pointerleave',e=>{tokens.forEach(t=>t.slow=false);});
+document.getElementById('trigger').addEventListener('click',()=>{triggerNoise();});
+function triggerNoise(){
+ playChime();
+ tokens.forEach(t=>{if(t.sand>0){let nearest=funnels[0];let best=Infinity;funnels.forEach(f=>{let d=Math.hypot(f.x-t.x,f.y-t.y);if(d<best){best=d;nearest=f;}});t.target=nearest;}});
+}
+function playChime(){
+ const ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+ const osc=ctxAudio.createOscillator();
+ osc.type='sine';
+ osc.frequency.value=880;
+ const gain=ctxAudio.createGain();
+ gain.gain.setValueAtTime(0,ctxAudio.currentTime);
+ gain.gain.linearRampToValueAtTime(0.3,ctxAudio.currentTime+0.01);
+ gain.gain.exponentialRampToValueAtTime(0.001,ctxAudio.currentTime+0.5);
+ osc.connect(gain).connect(ctxAudio.destination);
+ osc.start();
+ osc.stop(ctxAudio.currentTime+0.5);
+}
+function startHum(){
+ const ctxAudio=new (window.AudioContext||window.webkitAudioContext)();
+ const osc=ctxAudio.createOscillator();
+ osc.type='sine';
+ osc.frequency.value=30;
+ const gain=ctxAudio.createGain();
+ gain.gain.value=0.02;
+ osc.connect(gain).connect(ctxAudio.destination);
+ osc.start();
+}
+init();
+animate();
+updateLedger();
+startHum();
+setInterval(updateLedger,1000);
+})();
+</script>
+</body>
+</html>
