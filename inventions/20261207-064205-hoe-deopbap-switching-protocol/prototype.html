@@ -1,693 +1,293 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prototype of Hoe‑deopbap Switching Protocol</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        body {
-            background: linear-gradient(135deg, #0f172a, #1e293b);
-            color: #e2e8f0;
-            min-height: 100vh;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-        .container {
-            max-width: 1000px;
-            width: 100%;
-        }
-        header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #475569;
-        }
-        h1 {
-            font-size: 2.2rem;
-            background: linear-gradient(90deg, #60a5fa, #a78bfa);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            margin-bottom: 10px;
-        }
-        .subtitle {
-            font-size: 1.1rem;
-            color: #94a3b8;
-            max-width: 600px;
-            margin: 0 auto;
-        }
-        .main {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 30px;
-            margin-bottom: 30px;
-        }
-        @media (max-width: 900px) {
-            .main { grid-template-columns: 1fr; }
-        }
-        .panel {
-            background: #1e293b;
-            border-radius: 16px;
-            padding: 25px;
-            border: 1px solid #334155;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-        .panel h2 {
-            font-size: 1.5rem;
-            color: #cbd5e1;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .panel h2 svg {
-            width: 24px;
-            height: 24px;
-            fill: #60a5fa;
-        }
-        .controls {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-        .slider-group {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-        .slider-label {
-            display: flex;
-            justify-content: space-between;
-            color: #cbd5e1;
-        }
-        .slider {
-            width: 100%;
-            height: 10px;
-            -webkit-appearance: none;
-            appearance: none;
-            background: #334155;
-            border-radius: 5px;
-            outline: none;
-        }
-        .slider::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: #60a5fa;
-            cursor: pointer;
-            border: 3px solid #1e293b;
-        }
-        .button {
-            padding: 12px 24px;
-            background: linear-gradient(90deg, #3b82f6, #8b5cf6);
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
-            text-align: center;
-            user-select: none;
-        }
-        .button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
-        }
-        .button:active {
-            transform: translateY(0);
-        }
-        .network {
-            position: relative;
-            height: 400px;
-            background: #0f172a;
-            border-radius: 16px;
-            overflow: hidden;
-            border: 1px solid #475569;
-        }
-        canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-        }
-        .metrics {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 15px;
-            margin-top: 25px;
-        }
-        .metric-box {
-            background: #475569;
-            border-radius: 12px;
-            padding: 15px;
-            text-align: center;
-        }
-        .metric-value {
-            font-size: 2rem;
-            font-weight: 700;
-            color: #60a5fa;
-        }
-        .metric-label {
-            font-size: 0.9rem;
-            color: #cbd5e1;
-            margin-top: 5px;
-        }
-        .legend {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin-top: 20px;
-            justify-content: center;
-        }
-        .legend-item {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 0.9rem;
-        }
-        .legend-color {
-            width: 16px;
-            height: 16px;
-            border-radius: 4px;
-        }
-        .instructions {
-            margin-top: 40px;
-            padding: 25px;
-            background: #1e293b;
-            border-radius: 16px;
-            border: 1px solid #475569;
-            max-width: 1000px;
-        }
-        .instructions h3 {
-            color: #cbd5e1;
-            margin-bottom: 15px;
-        }
-        .instructions ol {
-            margin-left: 20px;
-            color: #94a3b8;
-            line-height: 1.6;
-        }
-        .instructions li {
-            margin-bottom: 10px;
-        }
-        footer {
-            margin-top: 40px;
-            color: #64748b;
-            text-align: center;
-            font-size: 0.9rem;
-            padding-top: 20px;
-            border-top: 1px solid #475569;
-            width: 100%;
-        }
-        .node {
-            position: absolute;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-weight: bold;
-            font-size: 1.2rem;
-            transition: all 0.5s ease;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
-        }
-        .packet {
-            position: absolute;
-            border-radius: 50%;
-            background: #f97316;
-            transition: all 0.3s linear;
-        }
-    </style>
+<meta charset="UTF-8">
+<title>Hoe‑deopbap Switching Protocol Prototype</title>
+<style>
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;display:flex;height:100vh;overflow:hidden;}
+  #toolbar{width:180px;background:#f0f0f0;padding:10px;box-sizing:border-box;overflow:auto;}
+  #toolbar h2{font-size:16px;margin:0 0 8px;}
+  .paletteNode{border:1px solid #888;background:#fff;padding:4px;margin:4px 0;cursor:grab;text-align:center;}
+  #canvasContainer{flex:1;position:relative;background:#fafafa;}
+  #canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+  .node{position:absolute;width:80px;height:40px;background:#e3f2fd;border:2px solid #1976d2;border-radius:4px;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;}
+  .node.source{background:#c8e6c9;}
+  .node.buffer{background:#fff9c4;}
+  .node.sink{background:#ffccbc;}
+  #edges{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;}
+  #sidePanel{width:250px;background:#f9f9f9;padding:10px;box-sizing:border-box;overflow:auto;}
+  #sidePanel h2{font-size:16px;margin-top:0;}
+  .btn{display:inline-block;padding:6px 12px;margin:4px 0;background:#1976d2;color:#fff;border:none;border-radius:3px;cursor:pointer;}
+  .btn:disabled{background:#aaa;cursor:not-allowed;}
+  .metric{margin:4px 0;}
+</style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>Prototype of Hoe‑deopbap Switching Protocol</h1>
-            <p class="subtitle">Interactive simulation of a lightweight network protocol resolving contention through dynamic priority switching. Adjust parameters, inject traffic, observe queueing behavior.</p>
-        </header>
-
-        <div class="main">
-            <div class="panel controls">
-                <h2><svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg> Protocol Parameters</h2>
-                
-                <div class="slider-group">
-                    <div class="slider-label">
-                        <span>Switching Interval</span>
-                        <span id="intervalValue">1500 ms</span>
-                    </div>
-                    <input type="range" min="500" max="3000" value="1500" class="slider" id="intervalSlider">
-                </div>
-
-                <div class="slider-group">
-                    <div class="slider-label">
-                        <span>Priority Weight</span>
-                        <span id="weightValue">0.7</span>
-                    </div>
-                    <input type="range" min="10" max="100" value="70" class="slider" id="weightSlider">
-                </div>
-
-                <div class="slider-group">
-                    <div class="slider-label">
-                        <span>Buffer Size</span>
-                        <span id="bufferValue">8 packets</span>
-                    </div>
-                    <input type="range" min="1" max="20" value="8" class="slider" id="bufferSlider">
-                </div>
-
-                <div class="slider-group">
-                    <div class="slider-label">
-                        <span>Traffic Rate</span>
-                        <span id="trafficValue">0.5 packets/s</span>
-                    </div>
-                    <input type="range" min="10" max="100" value="50" class="slider" id="trafficSlider">
-                </div>
-
-                <button class="button" id="burstButton">Inject Traffic Burst</button>
-                <button class="button" id="resetButton">Reset Simulation</button>
-            </div>
-
-            <div class="panel">
-                <h2><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Network Visualization</h2>
-                <div class="network" id="network"></div>
-                
-                <div class="metrics">
-                    <div class="metric-box">
-                        <div class="metric-value" id="avgLatency">0.0</div>
-                        <div class="metric-label">Avg Latency (ms)</div>
-                    </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="packetLoss">0%</div>
-                        <div class="metric-label">Packet Loss</div>
-                    </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="queueLength">0</div>
-                        <div class="metric-label">Queue Length</div>
-                    </div>
-                    <div class="metric-box">
-                        <div class="metric-value" id="throughput">0.0</div>
-                        <div class="metric-label">Throughput (pkt/s)</div>
-                    </div>
-                </div>
-
-                <div class="legend">
-                    <div class="legend-item">
-                        <div class="legend-color" style="background: #60a5fa;"></div>
-                        <span>Node (normal)</span>
-                    </div>
-                    <div class="legend-item">
-                        <div class="legend-color" style="background: #f97316;"></div>
-                        <span>Packet in transit</span>
-                    </div>
-                    <div class="legend-item">
-                        <div class="legend-color" style="background: #10b981;"></div>
-                        <span>Node (high priority)</span>
-                    </div>
-                    <div class="legend-item">
-                        <div class="legend-color" style="background: #ef4444;"></div>
-                        <span>Node (congested)</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="instructions">
-            <h3>How to use this simulation</h3>
-            <ol>
-                <li><strong>Adjust parameters</strong> with the sliders to change protocol behavior in real time.</li>
-                <li><strong>Click "Inject Traffic Burst"</strong> to stress the network and observe how the protocol handles contention.</li>
-                <li><strong>Watch the network visualization</strong>: nodes change color based on state, packets flow between them.</li>
-                <li><strong>Monitor the metrics</strong> (latency, packet loss, queue length, throughput) to see performance impact.</li>
-                <li><strong>Reset</strong> to start over with default settings.</li>
-            </ol>
-            <p style="margin-top: 15px; color: #cbd5e1;">The Hoe‑deopbap protocol switches priority dynamically based on queue lengths, reducing wait times during bursts—similar to how creative teams shuffle tasks when cognitive load becomes imbalanced.</p>
-        </div>
-
-        <footer>
-            <p>A lightweight interactive prototype of a queueing‑aware switching protocol | Inspired by cognitive‑load balancing in creative teams</p>
-        </footer>
-    </div>
-
-    <script>
-        // DOM elements
-        const networkEl = document.getElementById('network');
-        const intervalSlider = document.getElementById('intervalSlider');
-        const weightSlider = document.getElementById('weightSlider');
-        const bufferSlider = document.getElementById('bufferSlider');
-        const trafficSlider = document.getElementById('trafficSlider');
-        const intervalValue = document.getElementById('intervalValue');
-        const weightValue = document.getElementById('weightValue');
-        const bufferValue = document.getElementById('bufferValue');
-        const trafficValue = document.getElementById('trafficValue');
-        const burstButton = document.getElementById('burstButton');
-        const resetButton = document.getElementById('resetButton');
-        const avgLatencyEl = document.getElementById('avgLatency');
-        const packetLossEl = document.getElementById('packetLoss');
-        const queueLengthEl = document.getElementById('queueLength');
-        const throughputEl = document.getElementById('throughput');
-
-        // Simulation state
-        let nodes = [];
-        let packets = [];
-        let edges = [];
-        let lastSwitchTime = 0;
-        let switchInterval = 1500;
-        let priorityWeight = 0.7;
-        let bufferSize = 8;
-        let trafficRate = 0.5;
-        let lastPacketTime = 0;
-        let metrics = {
-            totalPackets: 0,
-            deliveredPackets: 0,
-            totalLatency: 0,
-            lostPackets: 0,
-            queueLengthSum: 0,
-            queueUpdates: 0
-        };
-
-        // Initialize network
-        function initNetwork() {
-            nodes = [];
-            packets = [];
-            edges = [];
-            metrics = {
-                totalPackets: 0,
-                deliveredPackets: 0,
-                totalLatency: 0,
-                lostPackets: 0,
-                queueLengthSum: 0,
-                queueUpdates: 0
-            };
-
-            const width = networkEl.clientWidth;
-            const height = networkEl.clientHeight;
-            const centerX = width / 2;
-            const centerY = height / 2;
-            const radius = Math.min(width, height) * 0.3;
-            const count = 5;
-
-            // Create nodes
-            for (let i = 0; i < count; i++) {
-                const angle = (i * 2 * Math.PI / count) - Math.PI / 2;
-                const x = centerX + radius * Math.cos(angle);
-                const y = centerY + radius * Math.sin(angle);
-                nodes.push({
-                    id: i,
-                    x, y,
-                    radius: 35,
-                    color: '#60a5fa',
-                    queue: [],
-                    priority: Math.random() < 0.3, // 30% start as high priority
-                    congestion: 0
-                });
-            }
-
-            // Create edges
-            for (let i = 0; i < count; i++) {
-                for (let j = i + 1; j < count; j++) {
-                    if (Math.random() < 0.6) { // 60% chance of connection
-                        edges.push({ from: i, to: j });
-                    }
-                }
-            }
-
-            lastSwitchTime = Date.now();
-            lastPacketTime = Date.now();
-            updateMetrics();
+  <div id="toolbar">
+    <h2>Palette</h2>
+    <div class="paletteNode" draggable="true" data-type="source">Source</div>
+    <div class="paletteNode" draggable="true" data-type="buffer">Buffer</div>
+    <div class="paletteNode" draggable="true" data-type="sink">Sink</div>
+    <h2>Controls</h2>
+    <button class="btn" id="connectModeBtn">Connect Mode: Off</button>
+    <button class="btn" id="startBtn">Start</button>
+    <button class="btn" id="stepBtn" disabled>Step</button>
+    <button class="btn" id="modeToggleBtn">Mode: Manual</button>
+    <h2>Instructions</h2>
+    <p>Drag nodes onto the canvas, then click <b>Connect Mode</b> and click two nodes to draw an arrow.</p>
+    <p>Select a node to edit its parameters.</p>
+    <p>Press <b>Start</b> to begin simulation. Use <b>Step</b> for manual mode or switch to <b>Real‑time</b> mode.</p>
+  </div>
+  <div id="canvasContainer">
+    <svg id="edges"></svg>
+    <div id="canvas"></div>
+  </div>
+  <div id="sidePanel">
+    <h2>Node Config</h2>
+    <div id="configArea">Select a node.</div>
+    <h2>Metrics</h2>
+    <div class="metric" id="throughput">Throughput: 0 pkt/s</div>
+    <div class="metric" id="latency">Avg Latency: 0 ms</div>
+    <div class="metric" id="jitter">Jitter: 0 ms</div>
+  </div>
+<script>
+// ---------- Global State ----------
+let nodeIdCounter = 0;
+const nodes = {};// id->{type, el, params, pos, bufferQueue}
+const edges = [];// {fromId,toId, lineEl}
+let connectMode = false;
+let selectedNodeId = null;
+let simRunning = false;
+let realTime = false;
+let simInterval = null;
+let simTime = 0; // ms
+let lastPacketId = 0;
+const packets = [];// {id, createdAt, curNodeId, enteredAt}
+let metrics = {delivered:0,totalLatency:0,totalLatencySq:0};
+// ---------- Helper Functions ----------
+function createNode(type, x, y){
+  const id = 'n'+(nodeIdCounter++);
+  const el = document.createElement('div');
+  el.className = 'node '+type;
+  el.dataset.id = id;
+  el.style.left = x+'px';
+  el.style.top = y+'px';
+  el.textContent = type.charAt(0).toUpperCase()+type.slice(1);
+  el.addEventListener('click', (e)=>{e.stopPropagation(); selectNode(id);});
+  document.getElementById('canvas').appendChild(el);
+  const defaultParams = {
+    packetSize: 1,
+    rate: 1, // packets per second for source
+    latency: 200, // ms switch latency for source->buffer
+    queueDepth: 5 // for buffer
+  };
+  nodes[id] = {type, el, params:defaultParams, pos:{x,y}, bufferQueue:[]};
+}
+function selectNode(id){
+  selectedNodeId = id;
+  const node = nodes[id];
+  const cfg = document.getElementById('configArea');
+  cfg.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = node.type.charAt(0).toUpperCase()+node.type.slice(1)+' Config';
+  cfg.appendChild(title);
+  if(node.type==='source'){
+    cfg.appendChild(makeInput('Packet size','packetSize',node.params.packetSize));
+    cfg.appendChild(makeInput('Rate (pkt/s)','rate',node.params.rate));
+    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
+  } else if(node.type==='buffer'){
+    cfg.appendChild(makeInput('Queue depth','queueDepth',node.params.queueDepth));
+    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
+  } else if(node.type==='sink'){
+    cfg.appendChild(makeInput('Switch latency (ms)','latency',node.params.latency));
+  }
+}
+function makeInput(label, key, value){
+  const div = document.createElement('div');
+  const lbl = document.createElement('label');
+  lbl.textContent = label+': ';
+  const inp = document.createElement('input');
+  inp.type='number';
+  inp.value=value;
+  inp.min='0';
+  inp.style.width='60px';
+  inp.addEventListener('change',()=>{nodes[selectedNodeId].params[key]=+inp.value;});
+  lbl.appendChild(inp);
+  div.appendChild(lbl);
+  return div;
+}
+function toggleConnectMode(){
+  connectMode = !connectMode;
+  document.getElementById('connectModeBtn').textContent = 'Connect Mode: '+(connectMode?'On':'Off');
+}
+let pendingConnect = null;
+function canvasClick(e){
+  if(!connectMode) return;
+  const target = e.target.closest('.node');
+  if(!target) return;
+  const nid = target.dataset.id;
+  if(!pendingConnect){
+    pendingConnect = nid;
+    target.style.borderColor = '#d32f2f';
+  } else if(pendingConnect!==nid){
+    addEdge(pendingConnect, nid);
+    document.querySelectorAll('.node').forEach(n=>n.style.borderColor='');
+    pendingConnect = null;
+  }
+}
+function addEdge(fromId,toId){
+  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('stroke','#555');
+  line.setAttribute('stroke-width','2');
+  document.getElementById('edges').appendChild(line);
+  edges.push({fromId,toId,line});
+  updateEdgePositions();
+}
+function updateEdgePositions(){
+  edges.forEach(e=>{
+    const f = nodes[e.fromId];
+    const t = nodes[e.toId];
+    const fx = f.pos.x+40; // center of node (width 80)
+    const fy = f.pos.y+20; // height 40
+    const tx = t.pos.x+40;
+    const ty = t.pos.y+20;
+    e.line.setAttribute('x1',fx);
+    e.line.setAttribute('y1',fy);
+    e.line.setAttribute('x2',tx);
+    e.line.setAttribute('y2',ty);
+  });
+}
+function startSimulation(){
+  if(simRunning) return;
+  simRunning = true;
+  document.getElementById('stepBtn').disabled = false;
+  document.getElementById('modeToggleBtn').disabled = false;
+  if(realTime){
+    simInterval = setInterval(stepSimulation,200);
+  }
+}
+function stopSimulation(){
+  simRunning = false;
+  clearInterval(simInterval);
+  document.getElementById('stepBtn').disabled = true;
+}
+function toggleMode(){
+  realTime = !realTime;
+  document.getElementById('modeToggleBtn').textContent = 'Mode: '+(realTime?'Real‑time':'Manual');
+  if(simRunning){
+    clearInterval(simInterval);
+    if(realTime) simInterval = setInterval(stepSimulation,200);
+  }
+}
+function stepSimulation(){
+  const dt = 200; // ms per step
+  simTime += dt;
+  // generate packets from sources
+  Object.values(nodes).forEach(node=>{
+    if(node.type==='source'){
+      const interval = 1000/node.params.rate; // ms per packet
+      if(!node.lastGenTime) node.lastGenTime = 0;
+      if(simTime - node.lastGenTime >= interval){
+        const pkt = {id:++lastPacketId, createdAt:simTime, curNodeId:node.el.dataset.id, enteredAt:simTime};
+        packets.push(pkt);
+        node.lastGenTime = simTime;
+      }
+    }
+  });
+  // move packets
+  const toRemove = [];
+  packets.forEach(pkt=>{
+    const curNode = nodes[pkt.curNodeId];
+    // find outgoing edge
+    const out = edges.find(e=>e.fromId===pkt.curNodeId);
+    if(!out) return; // dead end
+    const targetNode = nodes[out.toId];
+    // simulate latency
+    const latency = curNode.params.latency || 0;
+    if(simTime - pkt.enteredAt < latency) return; // still in transit
+    // handle buffer capacity
+    if(targetNode.type==='buffer'){
+      if(targetNode.bufferQueue.length>=targetNode.params.queueDepth){
+        return; // drop or wait (stay in current node)
+      } else {
+        targetNode.bufferQueue.push(pkt);
+        pkt.curNodeId = targetNode.el.dataset.id;
+        pkt.enteredAt = simTime;
+        return;
+      }
+    }
+    // if sink, record delivery
+    if(targetNode.type==='sink'){
+      const latencyPkt = simTime - pkt.createdAt;
+      metrics.delivered++;
+      metrics.totalLatency += latencyPkt;
+      metrics.totalLatencySq += latencyPkt*latencyPkt;
+      toRemove.push(pkt);
+      return;
+    }
+    // if target is source (unlikely) just move
+    pkt.curNodeId = targetNode.el.dataset.id;
+    pkt.enteredAt = simTime;
+  });
+  // remove delivered packets
+  toRemove.forEach(p=>{const idx=packets.indexOf(p);if(idx>-1)packets.splice(idx,1);});
+  // process buffers forwarding one packet per step
+  Object.values(nodes).forEach(node=>{
+    if(node.type==='buffer' && node.bufferQueue.length>0){
+      const out = edges.find(e=>e.fromId===node.el.dataset.id);
+      if(out){
+        const targetNode = nodes[out.toId];
+        const pkt = node.bufferQueue[0];
+        const latency = node.params.latency || 0;
+        if(simTime - pkt.enteredAt >= latency){
+          // forward
+          node.bufferQueue.shift();
+          if(targetNode.type==='sink'){
+            const latencyPkt = simTime - pkt.createdAt;
+            metrics.delivered++;
+            metrics.totalLatency += latencyPkt;
+            metrics.totalLatencySq += latencyPkt*latencyPkt;
+          } else {
+            pkt.curNodeId = targetNode.el.dataset.id;
+            pkt.enteredAt = simTime;
+            packets.push(pkt);
+          }
         }
-
-        // Draw everything
-        function draw() {
-            const width = networkEl.clientWidth;
-            const height = networkEl.clientHeight;
-            
-            // Clear network element
-            networkEl.innerHTML = '';
-            
-            // Create canvas
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            networkEl.appendChild(canvas);
-            const ctx = canvas.getContext('2d');
-            
-            // Draw edges
-            ctx.strokeStyle = '#475569';
-            ctx.lineWidth = 2;
-            edges.forEach(edge => {
-                const from = nodes[edge.from];
-                const to = nodes[edge.to];
-                ctx.beginPath();
-                ctx.moveTo(from.x, from.y);
-                ctx.lineTo(to.x, to.y);
-                ctx.stroke();
-            });
-
-            // Draw packets
-            packets.forEach(pkt => {
-                const nodeRadius = 35;
-                const from = nodes[pkt.from];
-                const to = nodes[pkt.to];
-                const progress = pkt.progress;
-                const x = from.x + (to.x - from.x) * progress;
-                const y = from.y + (to.y - from.y) * progress;
-                
-                // Create packet element
-                const packetEl = document.createElement('div');
-                packetEl.className = 'packet';
-                packetEl.style.width = '18px';
-                packetEl.style.height = '18px';
-                packetEl.style.left = (x - 9) + 'px';
-                packetEl.style.top = (y - 9) + 'px';
-                packetEl.style.background = pkt.color;
-                networkEl.appendChild(packetEl);
-            });
-
-            // Draw nodes
-            nodes.forEach(node => {
-                const nodeEl = document.createElement('div');
-                nodeEl.className = 'node';
-                nodeEl.style.width = node.radius * 2 + 'px';
-                nodeEl.style.height = node.radius * 2 + 'px';
-                nodeEl.style.left = (node.x - node.radius) + 'px';
-                nodeEl.style.top = (node.y - node.radius) + 'px';
-                nodeEl.style.background = node.color;
-                nodeEl.textContent = node.id + 1;
-                
-                // Queue indicator
-                if (node.queue.length > 0) {
-                    const queueEl = document.createElement('div');
-                    queueEl.style.position = 'absolute';
-                    queueEl.style.top = '-10px';
-                    queueEl.style.right = '-10px';
-                    queueEl.style.background = '#ef4444';
-                    queueEl.style.color = 'white';
-                    queueEl.style.borderRadius = '50%';
-                    queueEl.style.width = '24px';
-                    queueEl.style.height = '24px';
-                    queueEl.style.display = 'flex';
-                    queueEl.style.alignItems = 'center';
-                    queueEl.style.justifyContent = 'center';
-                    queueEl.style.fontSize = '0.8rem';
-                    queueEl.textContent = node.queue.length;
-                    nodeEl.appendChild(queueEl);
-                }
-                
-                networkEl.appendChild(nodeEl);
-            });
-        }
-
-        // Update simulation
-        function update() {
-            const now = Date.now();
-            
-            // Switch priorities based on interval
-            if (now - lastSwitchTime > switchInterval) {
-                lastSwitchTime = now;
-                
-                // Hoe-deopbap switching logic
-                nodes.forEach(node => {
-                    const queueRatio = node.queue.length / bufferSize;
-                    const shouldSwitch = queueRatio > priorityWeight;
-                    
-                    if (shouldSwitch) {
-                        node.priority = !node.priority;
-                        node.congestion = 1.0;
-                    } else {
-                        node.congestion *= 0.9;
-                    }
-                    
-                    // Update color based on state
-                    if (node.congestion > 0.3) {
-                        node.color = '#ef4444'; // congested
-                    } else if (node.priority) {
-                        node.color = '#10b981'; // high priority
-                    } else {
-                        node.color = '#60a5fa'; // normal
-                    }
-                });
-            }
-
-            // Generate new packets
-            if (now - lastPacketTime > 1000 / trafficRate) {
-                lastPacketTime = now;
-                
-                if (nodes.length >= 2) {
-                    const from = Math.floor(Math.random() * nodes.length);
-                    let to;
-                    do {
-                        to = Math.floor(Math.random() * nodes.length);
-                    } while (to === from);
-                    
-                    // Check if edge exists
-                    const edgeExists = edges.some(e => 
-                        (e.from === from && e.to === to) || (e.from === to && e.to === from)
-                    );
-                    
-                    if (edgeExists) {
-                        packets.push({
-                            id: metrics.totalPackets++,
-                            from, to,
-                            progress: 0,
-                            color: '#f97316',
-                            startTime: now,
-                            delivered: false
-                        });
-                    }
-                }
-            }
-
-            // Update packets
-            packets = packets.filter(pkt => {
-                if (pkt.delivered) return false;
-                
-                pkt.progress += 0.02;
-                
-                if (pkt.progress >= 1) {
-                    pkt.delivered = true;
-                    metrics.deliveredPackets++;
-                    metrics.totalLatency += (now - pkt.startTime);
-                    return false;
-                }
-                
-                return true;
-            });
-
-            // Update node queues (simulated)
-            nodes.forEach(node => {
-                // Random queue changes
-                if (Math.random() < 0.05) {
-                    if (node.queue.length < bufferSize && Math.random() < 0.7) {
-                        node.queue.push('pkt');
-                    } else if (node.queue.length > 0 && Math.random() < 0.8) {
-                        node.queue.pop();
-                    }
-                }
-                metrics.queueLengthSum += node.queue.length;
-                metrics.queueUpdates++;
-            });
-
-            // Handle burst traffic
-            if (window.burstActive && now - window.burstStart < 3000) {
-                if (Math.random() < 0.3) {
-                    const from = Math.floor(Math.random() * nodes.length);
-                    let to;
-                    do {
-                        to = Math.floor(Math.random() * nodes.length);
-                    } while (to === from);
-                    
-                    packets.push({
-                        id: metrics.totalPackets++,
-                        from, to,
-                        progress: 0,
-                        color: '#f59e0b',
-                        startTime: now,
-                        delivered: false
-                    });
-                }
-            }
-
-            // Update metrics display
-            updateMetrics();
-            draw();
-            requestAnimationFrame(update);
-        }
-
-        function updateMetrics() {
-            const avgLatency = metrics.deliveredPackets > 0 
-                ? (metrics.totalLatency / metrics.deliveredPackets).toFixed(1)
-                : '0.0';
-            const loss = metrics.totalPackets > 0 
-                ? Math.min(100, Math.round(100 * (1 - metrics.deliveredPackets / metrics.totalPackets)))
-                : 0;
-            const avgQueue = metrics.queueUpdates > 0 
-                ? (metrics.queueLengthSum / metrics.queueUpdates).toFixed(1)
-                : '0.0';
-            const throughput = metrics.deliveredPackets / (Date.now() - window.simStartTime) * 1000 || 0;
-
-            avgLatencyEl.textContent = avgLatency;
-            packetLossEl.textContent = loss + '%';
-            queueLengthEl.textContent = avgQueue;
-            throughputEl.textContent = throughput.toFixed(1);
-        }
-
-        // Event listeners
-        intervalSlider.addEventListener('input', () => {
-            switchInterval = parseInt(intervalSlider.value);
-            intervalValue.textContent = switchInterval + ' ms';
-        });
-
-        weightSlider.addEventListener('input', () => {
-            priorityWeight = parseInt(weightSlider.value) / 100;
-            weightValue.textContent = priorityWeight.toFixed(2);
-        });
-
-        bufferSlider.addEventListener('input', () => {
-            bufferSize = parseInt(bufferSlider.value);
-            bufferValue.textContent = bufferSize + ' packets';
-        });
-
-        trafficSlider.addEventListener('input', () => {
-            trafficRate = parseInt(trafficSlider.value) / 100;
-            trafficValue.textContent = trafficRate.toFixed(1) + ' packets/s';
-        });
-
-        burstButton.addEventListener('click', () => {
-            window.burstActive = true;
-            window.burstStart = Date.now();
-            burstButton.disabled = true;
-            burstButton.textContent = 'Burst Active...';
-            burstButton.style.opacity = '0.7';
-            
-            setTimeout(() => {
-                window.burstActive = false;
-                burstButton.disabled = false;
-                burstButton.textContent = 'Inject Traffic Burst';
-                burstButton.style.opacity = '1';
-            }, 3000);
-        });
-
-        resetButton.addEventListener('click', () => {
-            initNetwork();
-        });
-
-        // Initialize and start
-        window.simStartTime = Date.now();
-        initNetwork();
-        update();
-        
-        // Handle resize
-        window.addEventListener('resize', draw);
-    </script>
+      }
+    }
+  });
+  updateMetrics();
+}
+function updateMetrics(){
+  const th = metrics.delivered/(simTime/1000) || 0;
+  const avgLat = metrics.delivered?metrics.totalLatency/metrics.delivered:0;
+  const jitter = metrics.delivered?Math.sqrt(metrics.totalLatencySq/metrics.delivered - avgLat*avgLat):0;
+  document.getElementById('throughput').textContent = 'Throughput: '+th.toFixed(2)+' pkt/s';
+  document.getElementById('latency').textContent = 'Avg Latency: '+avgLat.toFixed(1)+' ms';
+  document.getElementById('jitter').textContent = 'Jitter: '+jitter.toFixed(1)+' ms';
+}
+// ---------- Event Listeners ----------
+document.querySelectorAll('.paletteNode').forEach(el=>{
+  el.addEventListener('dragstart', e=>{
+    e.dataTransfer.setData('text/plain', e.target.dataset.type);
+  });
+});
+const canvas = document.getElementById('canvas');
+canvas.addEventListener('dragover', e=>e.preventDefault());
+canvas.addEventListener('drop', e=>{
+  e.preventDefault();
+  const type = e.dataTransfer.getData('text/plain');
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left - 40; // centre offset
+  const y = e.clientY - rect.top - 20;
+  createNode(type,x,y);
+});
+canvas.addEventListener('click', canvasClick);
+window.addEventListener('resize', updateEdgePositions);
+document.getElementById('connectModeBtn').addEventListener('click', toggleConnectMode);
+document.getElementById('startBtn').addEventListener('click', startSimulation);
+document.getElementById('stepBtn').addEventListener('click', stepSimulation);
+document.getElementById('modeToggleBtn').addEventListener('click', toggleMode);
+</script>
 </body>
 </html>
