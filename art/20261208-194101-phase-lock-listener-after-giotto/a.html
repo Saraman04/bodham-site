@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Phase‑Lock Listener (after Giotto)</title>
+<style>
+body{margin:0;background:#2c0f0f;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;}
+#playBtn{font-size:2rem;padding:0.5em 1em;margin:1rem;background:#d9534f;color:#fff;border:none;border-radius:5px;cursor:pointer;}
+canvas{border:2px solid #8b0000;}
+</style>
+</head>
+<body>
+<button id="playBtn">Play</button>
+<canvas id="viz" width="600" height="400"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('viz');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.width, height = canvas.height;
+  let audioCtx = null;
+  let masterGain = null;
+  let oscillators = [];
+  let startTime = null;
+  const PARTIALS = 40;
+  const BASE_LOW = 60;
+  const BASE_HIGH = 120;
+  const TARGET_RATIOS = [1, 3/2, 5/4, 7/4]; // just‑intonation ratios for the golden drone
+
+  const rand = (min, max) => Math.random() * (max - min) + min;
+
+  function createAudio() {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0;
+    masterGain.connect(audioCtx.destination);
+    for (let i = 0; i < PARTIALS; i++) {
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      const baseFreq = rand(BASE_LOW, BASE_HIGH);
+      osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.0015; // low level, keeps the overall level warm
+      osc.connect(gain).connect(masterGain);
+      osc.start();
+      oscillators.push({ osc, gain, baseFreq });
+    }
+  }
+
+  function updateAudio(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = (timestamp - startTime) / 1000; // seconds
+    const progress = Math.min(elapsed / 720, 1); // 12 min = 720 s
+    // Fade the overall level from a soft hum to the golden drone
+    masterGain.gain.setTargetAtTime(0.4 * (1 - progress) + 0.3 * progress, audioCtx.currentTime, 0.5);
+    // Move each partial toward a target just‑intonation frequency
+    for (const o of oscillators) {
+      const drift = (1 - progress) * rand(-0.5, 0.5); // random wandering while unfocused
+      const targetRatio = TARGET_RATIOS[Math.floor(Math.random() * TARGET_RATIOS.length)];
+      const targetFreq = 100 * targetRatio; // centre around 100 Hz (Mayer wave region)
+      const newFreq = o.baseFreq + drift + progress * (targetFreq - o.baseFreq);
+      o.osc.frequency.setTargetAtTime(newFreq, audioCtx.currentTime, 0.1);
+    }
+    if (progress < 1) requestAnimationFrame(updateAudio);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    const now = audioCtx ? audioCtx.currentTime : 0;
+    const prog = startTime ? (now - startTime) / 720 : 0;
+    // colour transition vermilion → gold
+    let r, g, b;
+    if (prog < 0.5) {
+      const t = prog * 2; // 0‑1 over first half
+      r = Math.floor(200 + 55 * t);
+      g = Math.floor(30 + 20 * t);
+      b = 30;
+    } else {
+      const t = (prog - 0.5) * 2; // 0‑1 over second half
+      r = 255;
+      g = Math.floor(215 * (1 - t));
+      b = 0;
+    }
+    const fill = `rgb(${r},${g},${b})`;
+    // draw a rotating field of circles that tighten as coherence grows
+    const circles = 20;
+    for (let i = 0; i < circles; i++) {
+      const angle = now * 0.07 + (i / circles) * Math.PI * 2;
+      const radius = 80 + 120 * prog + 30 * Math.sin(now * 0.5 + i);
+      const x = width / 2 + Math.cos(angle) * radius;
+      const y = height / 2 + Math.sin(angle) * radius;
+      ctx.beginPath();
+      ctx.arc(x, y, 8 + 6 * prog, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+
+  document.getElementById('playBtn').onclick = () => {
+    if (!audioCtx) {
+      createAudio();
+      requestAnimationFrame(updateAudio);
+      requestAnimationFrame(draw);
+    }
+    audioCtx.resume();
+  };
+})();
+</script>
+</body>
+</html>
