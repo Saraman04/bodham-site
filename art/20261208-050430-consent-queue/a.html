@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Consent Queue</title>
+<style>
+body{margin:0;background:#fafafa;font-family:sans-serif;overflow:hidden;}
+#canvas{display:block;}
+.tooltip{
+position:absolute;padding:5px 8px;background:#fff;border:1px solid #ccc;border-radius:4px;font-size:12px;pointer-events:none;display:none;z-index:10;
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="tooltip" id="tooltip"></div>
+<script>
+(() => {
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resize);
+resize();
+
+let requestId=0;
+const weights={income:0.00005,urban:5,rural:2,clicks:0.02};
+const queue=[];
+const dispatches=[];
+const tooltip=document.getElementById('tooltip');
+
+// audio
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+const humGain=audioCtx.createGain();
+humGain.gain.value=0.02;
+humGain.connect(audioCtx.destination);
+const humOsc=audioCtx.createOscillator();
+humOsc.type='sine';
+humOsc.frequency.value=30;
+humOsc.connect(humGain);
+humOsc.start();
+
+function updateHum(){
+const len=queue.length;
+humGain.gain.setTargetAtTime(0.02+len*0.001, audioCtx.currentTime, 0.01);
+}
+function playClick(){
+const osc=audioCtx.createOscillator();
+osc.type='square';
+osc.frequency.value=800;
+const gain=audioCtx.createGain();
+gain.gain.setValueAtTime(0.1,audioCtx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.1);
+osc.connect(gain).connect(audioCtx.destination);
+osc.start();
+osc.stop(audioCtx.currentTime+0.1);
+}
+
+// create random request
+function addRequest(){
+requestId++;
+const income= Math.round(20000+Math.random()*100000);
+const location=Math.random()<0.6?'urban':'rural';
+const clicks=Math.round(Math.random()*500);
+const score=income*weights.income + (location==='urban'?weights.urban:weights.rural) + clicks*weights.clicks;
+queue.push({id:requestId, income, location, clicks, score, created:Date.now()});
+}
+canvas.addEventListener('pointerdown',e=>{
+if(audioCtx.state==='suspended') audioCtx.resume();
+addRequest();
+});
+function dispatch(){
+if(queue.length===0) return;
+let maxIdx=0;
+for(let i=1;i<queue.length;i++){
+if(queue[i].score>queue[maxIdx].score) maxIdx=i;
+}
+const req=queue.splice(maxIdx,1)[0];
+playClick();
+dispatches.push({req, x:20, y:canvas.height/2, progress:0});
+}
+setInterval(dispatch,2000);
+
+// animation loop
+function loop(){
+ctx.clearRect(0,0,canvas.width,canvas.height);
+const barX=20;
+const spacing=8;
+queue.forEach((r,i)=>{
+const barHeight=r.score*5;
+const y=canvas.height - (i+1)*(barHeight+spacing);
+ctx.fillStyle='#4682b4';
+ctx.fillRect(barX, y, 30, barHeight);
+r._drawInfo={x:barX, y:y, w:30, h:barHeight};
+});
+dispatches.forEach(d=>{
+d.progress+=0.02;
+d.x+= (canvas.width - d.x) * d.progress;
+ctx.fillStyle='#d4a017';
+ctx.fillRect(d.x, d.y-20, 30, 40);
+ctx.fillStyle='#333';
+ctx.font='12px sans-serif';
+ctx.fillText(d.req.income>80000?'income > $80k':'income ≤ $80k', d.x, d.y-5);
+ctx.fillText('location: '+d.req.location, d.x, d.y+10);
+ctx.fillText('clicks > 200', d.x, d.y+25);
+});
+dispatches.filter(d=>d.progress>0.99).forEach(d=>{ // keep final annotation static
+d.progress=1;
+});
+requestAnimationFrame(loop);
+updateHum();
+}
+loop();
+
+// tooltip handling
+canvas.addEventListener('pointermove',e=>{
+let found=null;
+for(const r of queue){
+const info=r._drawInfo;
+if(info && e.offsetX>=info.x && e.offsetX<=info.x+info.w && e.offsetY>=info.y && e.offsetY<=info.y+info.h){
+found=r;break;
+}
+}
+if(found){
+tooltip.style.display='block';
+tooltip.style.left=(e.pageX+10)+'px';
+tooltip.style.top=(e.pageY+10)+'px';
+tooltip.innerHTML=`<b>Request #${found.id}</b><br>
+Income: $${found.income}<br>
+Location: ${found.location}<br>
+Clicks: ${found.clicks}<br>
+Score: ${found.score.toFixed(2)}`;
+}else{
+tooltip.style.display='none';
+}
+});
+})();
+</script>
+</body>
+</html>
