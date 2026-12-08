@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tenement Clock: Limited Edition #17</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Georgia', serif;
+            background: #f8f4e9;
+            color: #2c1810;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: #fffcf5;
+            border: 2px solid #8b7355;
+            border-radius: 4px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(43, 34, 26, 0.08);
+            position: relative;
+        }
+        .deed-header {
+            text-align: center;
+            border-bottom: 1px solid #d4b996;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: 2.4rem;
+            font-weight: normal;
+            letter-spacing: 1px;
+            color: #5d4037;
+        }
+        .edition {
+            font-size: 1.2rem;
+            color: #8b7355;
+            margin-top: 5px;
+        }
+        .coordinates {
+            font-family: 'Courier New', monospace;
+            background: #f5efe6;
+            padding: 10px 15px;
+            border-radius: 3px;
+            margin: 15px auto;
+            display: inline-block;
+            border: 1px dashed #bcaaa4;
+        }
+        .layout {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 30px;
+            margin: 40px 0;
+        }
+        .apartment {
+            flex: 1;
+            min-width: 200px;
+            padding: 20px;
+            background: #f9f5f0;
+            border: 1px solid #d7ccc8;
+            border-radius: 6px;
+            text-align: center;
+            transition: transform 0.3s, border-color 0.3s;
+            cursor: pointer;
+        }
+        .apartment:hover {
+            transform: translateY(-4px);
+            border-color: #a1887f;
+        }
+        .apartment.active {
+            border-color: #6d4c41;
+            background: #f1e9e0;
+        }
+        .apartment h3 {
+            font-size: 1.4rem;
+            margin-bottom: 10px;
+            color: #4e342e;
+        }
+        .pattern {
+            font-family: 'Courier New', monospace;
+            font-size: 1.1rem;
+            margin: 15px 0;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .viz {
+            height: 80px;
+            width: 100%;
+            margin-top: 15px;
+            position: relative;
+            overflow: hidden;
+            border-radius: 3px;
+            background: #f5f5f5;
+        }
+        .pulse {
+            position: absolute;
+            bottom: 0;
+            width: 10px;
+            background-color: #6d4c41;
+            border-radius: 2px;
+            opacity: 0.8;
+            transition: height 0.1s;
+        }
+        .control-panel {
+            margin-top: 40px;
+            text-align: center;
+            padding-top: 20px;
+            border-top: 1px solid #d4b996;
+        }
+        .status {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            min-height: 24px;
+            color: #5d4037;
+        }
+        .simulate-btn {
+            background: #8b7355;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1.1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.3s;
+            font-family: 'Georgia', serif;
+            letter-spacing: 0.5px;
+        }
+        .simulate-btn:hover {
+            background: #6d4c41;
+        }
+        .simulate-btn:active {
+            transform: scale(0.98);
+        }
+        .harmony-note {
+            font-style: italic;
+            margin-top: 25px;
+            color: #8b7355;
+            font-size: 0.95rem;
+            text-align: center;
+            line-height: 1.5;
+        }
+        .footer {
+            margin-top: 30px;
+            font-size: 0.85rem;
+            color: #a1887f;
+            text-align: center;
+        }
+        @media (max-width: 600px) {
+            .container { padding: 20px; }
+            h1 { font-size: 1.8rem; }
+            .layout { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="deed-header">
+            <h1>Tenement Clock</h1>
+            <div class="edition">Limited Edition #17</div>
+            <div class="coordinates">32.7765° N, 79.9311° W</div>
+            <p>William Harvey House, 1770 · Meeting & Tradd Streets</p>
+        </div>
+
+        <div class="layout">
+            <div class="apartment" id="east">
+                <h3>East Apartment</h3>
+                <div class="pattern" id="patternEast">♩ ♩ ♩ ♩</div>
+                <div class="viz" id="vizEast"></div>
+            </div>
+            <div class="apartment" id="west">
+                <h3>West Apartment</h3>
+                <div class="pattern" id="patternWest">♬ ♩ ♬ ♩</div>
+                <div class="viz" id="vizWest"></div>
+            </div>
+            <div class="apartment" id="central">
+                <h3>Central Apartment</h3>
+                <div class="pattern" id="patternCentral">♪ ♪</div>
+                <div class="viz" id="vizCentral"></div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <div class="status" id="status">Click an apartment to hear its rhythm. Press Simulate Location to unify the clock.</div>
+            <button class="simulate-btn" id="simulateBtn">Simulate Location: Meeting & Tradd Corner</button>
+        </div>
+
+        <div class="harmony-note" id="harmonyNote">
+            The integrated vibration experience—three historic spaces unified into one temporal mechanism—is accessible exclusively at the coordinates above.<br>
+            This deed grants 30 minutes of harmony per day, in perpetuity.
+        </div>
+
+        <div class="footer">
+            Possession equals exclusive access rights. The harmony persists only at the coordinates.<br>
+            © 1770 / 2026
+        </div>
+    </div>
+
+    <script>
+        const apartments = {
+            east: { pattern: [1,0,0,0], tempo: 200, name: 'Steady ticking', active: false, audioCtx: null, oscillator: null, vizId: 'vizEast' },
+            west: { pattern: [1,0,1,0,0,1,0,0], tempo: 300, name: 'Syncopated thump', active: false, audioCtx: null, oscillator: null, vizId: 'vizWest' },
+            central: { pattern: [1,0,0,0,1,0,0,0], tempo: 600, name: 'Slow pulse', active: false, audioCtx: null, oscillator: null, vizId: 'vizCentral' }
+        };
+        let unifiedClock = false;
+        let intervalIds = [];
+        let audioContext = null;
+
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playPulse(freq, duration, vizElement) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.frequency.value = freq;
+            gain.gain.value = 0.15;
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+            osc.stop(audioContext.currentTime + duration);
+
+            const pulse = document.createElement('div');
+            pulse.className = 'pulse';
+            pulse.style.height = '60px';
+            pulse.style.left = Math.random() * 90 + '%';
+            vizElement.appendChild(pulse);
+            setTimeout(() => pulse.style.height = '10px', 50);
+            setTimeout(() => pulse.remove(), 800);
+        }
+
+        function startApartmentRhythm(apt) {
+            if (apt.active) return;
+            apt.active = true;
+            document.getElementById(apt.vizId).innerHTML = '';
+            const pattern = apt.pattern;
+            let step = 0;
+            const id = setInterval(() => {
+                if (pattern[step % pattern.length]) {
+                    playPulse(apt === apartments.east ? 440 : apt === apartments.west ? 220 : 110, 0.1, document.getElementById(apt.vizId));
+                }
+                step++;
+            }, apt.tempo);
+            apt.intervalId = id;
+            intervalIds.push(id);
+            document.getElementById(apt.vizId).parentElement.classList.add('active');
+        }
+
+        function stopApartmentRhythm(apt) {
+            if (!apt.active) return;
+            apt.active = false;
+            clearInterval(apt.intervalId);
+            document.getElementById(apt.vizId).parentElement.classList.remove('active');
+        }
+
+        function startUnifiedClock() {
+            unifiedClock = true;
+            intervalIds.forEach(id => clearInterval(id));
+            intervalIds = [];
+            Object.values(apartments).forEach(apt => {
+                apt.active = true;
+                document.getElementById(apt.vizId).innerHTML = '';
+                document.getElementById(apt.vizId).parentElement.classList.add('active');
+                const pattern = apt.pattern;
+                let step = 0;
+                const id = setInterval(() => {
+                    if (pattern[step % pattern.length]) {
+                        playPulse(apt === apartments.east ? 440 : apt === apartments.west ? 220 : 110, 0.15, document.getElementById(apt.vizId));
+                    }
+                    step++;
+                }, apt.tempo);
+                apt.intervalId = id;
+                intervalIds.push(id);
+            });
+            status.textContent = 'Harmony active: three rhythms unified at the corner.';
+            harmonyNote.style.color = '#4e342e';
+            harmonyNote.innerHTML = '<strong>Tenement Clock in harmony.</strong> The integrated vibration experience—three historic spaces unified into one temporal mechanism—is now audible.<br>This deed grants 30 minutes of harmony per day, in perpetuity.';
+        }
+
+        function stopAll() {
+            unifiedClock = false;
+            intervalIds.forEach(id => clearInterval(id));
+            intervalIds = [];
+            Object.values(apartments).forEach(apt => {
+                apt.active = false;
+                document.getElementById(apt.vizId).parentElement.classList.remove('active');
+            });
+            status.textContent = 'Click an apartment to hear its rhythm. Press Simulate Location to unify the clock.';
+            harmonyNote.style.color = '#8b7355';
+            harmonyNote.innerHTML = 'The integrated vibration experience—three historic spaces unified into one temporal mechanism—is accessible exclusively at the coordinates above.<br>This deed grants 30 minutes of harmony per day, in perpetuity.';
+        }
+
+        // Event Listeners
+        document.querySelectorAll('.apartment').forEach(el => {
+            el.addEventListener('click', () => {
+                initAudio();
+                const aptId = el.id;
+                const apt = apartments[aptId];
+                if (unifiedClock) stopAll();
+                if (apt.active) {
+                    stopApartmentRhythm(apt);
+                    status.textContent = `Stopped: ${apt.name}.`;
+                } else {
+                    startApartmentRhythm(apt);
+                    status.textContent = `Playing: ${apt.name}.`;
+                }
+            });
+        });
+
+        const simulateBtn = document.getElementById('simulateBtn');
+        const status = document.getElementById('status');
+        const harmonyNote = document.getElementById('harmonyNote');
+
+        simulateBtn.addEventListener('click', () => {
+            initAudio();
+            if (unifiedClock) {
+                stopAll();
+                simulateBtn.textContent = 'Simulate Location: Meeting & Tradd Corner';
+            } else {
+                startUnifiedClock();
+                simulateBtn.textContent = 'Stop Harmony';
+            }
+        });
+
+        // Visual pulse on page interaction
+        document.addEventListener('click', (e) => {
+            if (!e.target.classList.contains('simulate-btn') && !e.target.closest('.apartment')) {
+                const pulse = document.createElement('div');
+                pulse.style.position = 'fixed';
+                pulse.style.width = '10px';
+                pulse.style.height = '10px';
+                pulse.style.backgroundColor = '#8b7355';
+                pulse.style.borderRadius = '50%';
+                pulse.style.left = e.clientX + 'px';
+                pulse.style.top = e.clientY + 'px';
+                pulse.style.pointerEvents = 'none';
+                pulse.style.zIndex = '9999';
+                pulse.style.transform = 'translate(-50%, -50%)';
+                pulse.style.transition = 'width 0.3s, height 0.3s, opacity 0.3s';
+                document.body.appendChild(pulse);
+                setTimeout(() => {
+                    pulse.style.width = '30px';
+                    pulse.style.height = '30px';
+                    pulse.style.opacity = '0';
+                }, 10);
+                setTimeout(() => pulse.remove(), 400);
+            }
+        });
+    </script>
+</body>
+</html>
