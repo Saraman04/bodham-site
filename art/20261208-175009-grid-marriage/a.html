@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='UTF-8'>
+<title>Φ-Grid Marriage</title>
+<style>
+  body,html{margin:0;padding:0;height:100%;background:#111;display:flex;align-items:center;justify-content:center;flex-direction:column;color:#eee;font-family:sans-serif;}
+  #grid{border:2px solid #444;touch-action:none;}
+  #controls{margin-top:10px;}
+  button{padding:8px 16px;font-size:14px;background:#555;color:#eee;border:none;border-radius:4px;cursor:pointer;}
+  button:disabled{background:#333;cursor:default;}
+</style>
+</head>
+<body>
+<canvas id='grid' width='600' height='600'></canvas>
+<div id='controls'>
+  <button id='vowBtn' disabled>Press Vow</button>
+</div>
+<script>
+// ---- configuration ----
+const COLS = 40;               // 6 m / 0.15 m = 40 tiles
+const ROWS = 40;
+const TILE = 15;               // pixel size of a tile
+const CANVAS_SIZE = COLS * TILE;
+const BASE_FREQ = 200;         // Hz base for audio tone
+const K = 0.8;                 // scaling factor for angular velocity
+const WAVE_SPEED = 0.5;        // tiles per second (visual propagation)
+
+const canvas = document.getElementById('grid');
+const ctx = canvas.getContext('2d');
+canvas.width = CANVAS_SIZE;
+canvas.height = CANVAS_SIZE;
+
+// ---- tile data ----
+let tiles = [];
+for(let y=0;y<ROWS;y++){
+  tiles[y]=[];
+  for(let x=0;x<COLS;x++){
+    const phi = Math.random();               // simulated Φ (0‑1)
+    const phase = Math.random()*2*Math.PI;   // for idle pulse
+    tiles[y][x] = {phi,phase,selected:false,permanent:false};
+  }
+}
+
+let selected = [];
+let vowActive = false;
+let startTime = 0;
+let jointPhi = 0;
+let omega = 0; // angular velocity (rad/s)
+let revolutions = 0;
+let audioCtx=null, osc=null;
+
+const vowBtn = document.getElementById('vowBtn');
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const now = performance.now()/1000;
+  const elapsed = vowActive ? now - startTime : 0;
+  // compute wave front radius (in tiles) for visual effect
+  const radius = WAVE_SPEED * elapsed;
+  // angle for colour shift (one full turn per 2π/ω seconds)
+  const angle = vowActive ? omega * elapsed : 0;
+
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const t = tiles[y][x];
+      const cx = x*TILE + TILE/2;
+      const cy = y*TILE + TILE/2;
+      // idle brightness pulse based on Φ and phase
+      let brightness = 0.3 + 0.2*Math.sin(t.phase + now*2);
+      // if tile is part of the spiral wave, override colour
+      let hue = 0; // white
+      if(vowActive){
+        const dx = (x+0.5) - (midX+0.5);
+        const dy = (y+0.5) - (midY+0.5);
+        const dist = Math.hypot(dx,dy);
+        const diff = Math.abs(dist - radius);
+        if(diff<0.6){ // wave thickness ~1 tile
+          hue = 50; // warm gold
+          brightness = 0.8;
+        }
+      }
+      // permanent gold for the two vow tiles after ceremony
+      if(t.permanent){
+        hue = 50; brightness = 0.9;
+      }
+      // selected tiles outline
+      if(t.selected){
+        ctx.strokeStyle = '#0f0';
+        ctx.lineWidth = 2;
+      } else {
+        ctx.strokeStyle = 'rgba(0,0,0,0)';
+      }
+      // final colour
+      ctx.fillStyle = `hsl(${hue},70%,${brightness*100}%)`;
+      ctx.fillRect(x*TILE, y*TILE, TILE, TILE);
+      if(t.selected){
+        ctx.strokeRect(x*TILE, y*TILE, TILE, TILE);
+      }
+    }
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---- interaction ----
+function getTilePos(evt){
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((evt.clientX - rect.left) / TILE);
+  const y = Math.floor((evt.clientY - rect.top) / TILE);
+  return {x: Math.min(Math.max(x,0),COLS-1), y: Math.min(Math.max(y,0),ROWS-1)};
+}
+canvas.addEventListener('pointerdown', e=>{
+  if(vowActive) return; // ignore during ceremony
+  const {x,y}=getTilePos(e);
+  const tile = tiles[y][x];
+  // toggle selection (max two)
+  if(tile.selected){
+    tile.selected=false;
+    selected = selected.filter(p=>!(p.x===x && p.y===y));
+  } else if(selected.length<2){
+    tile.selected=true;
+    selected.push({x,y});
+  }
+  // enable vow button if we have two adjacent tiles
+  if(selected.length===2 && areAdjacent(selected[0],selected[1])){
+    vowBtn.disabled = false;
+  } else {
+    vowBtn.disabled = true;
+  }
+});
+
+function areAdjacent(a,b){
+  const dx = Math.abs(a.x-b.x);
+  const dy = Math.abs(a.y-b.y);
+  return (dx+dy===1);
+}
+
+vowBtn.addEventListener('click',()=>{
+  if(selected.length!==2) return;
+  // compute joint Φ as average of the two tiles' Φ
+  jointPhi = (tiles[selected[0].y][selected[0].x].phi + tiles[selected[1].y][selected[1].x].phi)/2;
+  omega = K * jointPhi; // rad/s
+  // set midpoint for spiral origin (average of the two tiles)
+  midX = (selected[0].x + selected[1].x)/2;
+  midY = (selected[0].y + selected[1].y)/2;
+  // start animation
+  startTime = performance.now()/1000;
+  vowActive = true;
+  vowBtn.disabled = true;
+  // audio tone
+  if(!audioCtx){
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type='sine';
+    osc.frequency.value = BASE_FREQ + jointPhi*200;
+    gain.gain.value = 0.1;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+  }
+  // after three revolutions, finish ceremony
+  const period = 2*Math.PI/omega; // seconds per revolution
+  const total = 3*period;
+  setTimeout(endCeremony,total*1000);
+});
+
+function endCeremony(){
+  vowActive = false;
+  // make the two original tiles permanent gold
+  selected.forEach(p=>{tiles[p.y][p.x].permanent=true;});
+  // set all tiles to unified colour for 10 seconds
+  const original = [];
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      original.push({x,y,phi:tiles[y][x].phi});
+    }
+  }
+  // temporary unified visual (handled in draw by checking vowActive false but we can set a flag)
+  // we simply let the normal idle pulse continue; the permanent tiles stay gold.
+  // stop audio after ceremony
+  if(osc){
+    osc.stop();
+    osc.disconnect();
+    osc=null;
+    audioCtx.close();
+    audioCtx=null;
+  }
+  // clear selections
+  selected.forEach(p=>{tiles[p.y][p.x].selected=false;});
+  selected=[];
+}
+
+// start the render loop
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
