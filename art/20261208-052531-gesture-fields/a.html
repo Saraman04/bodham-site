@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gesture Fields</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a0a14;
+            color: #e0e0ff;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        
+        #container {
+            position: relative;
+            width: min(95vw, 95vh);
+            height: min(95vw, 95vh);
+            max-width: 800px;
+            max-height: 800px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #title {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 1.2rem;
+            font-weight: 300;
+            letter-spacing: 0.1em;
+            color: rgba(224, 224, 255, 0.7);
+            z-index: 100;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            font-size: 0.85rem;
+            line-height: 1.4;
+            color: rgba(224, 224, 255, 0.5);
+            text-align: center;
+            max-width: 500px;
+            margin: 0 auto;
+            z-index: 100;
+        }
+        
+        #cameraStatus {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 0.8rem;
+            color: rgba(224, 224, 255, 0.5);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        #cameraIndicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ff4444;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        #gestureList {
+            position: absolute;
+            bottom: 60px;
+            right: 20px;
+            background: rgba(10, 10, 20, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 0.75rem;
+            color: rgba(224, 224, 255, 0.7);
+            line-height: 1.6;
+            max-width: 200px;
+            backdrop-filter: blur(5px);
+            z-index: 100;
+        }
+        
+        #gestureList h3 {
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: rgba(224, 224, 255, 0.9);
+        }
+    </style>
+</head>
+<body>
+    <div id="title">GESTURE FIELDS</div>
+    
+    <div id="cameraStatus">
+        <div id="cameraIndicator"></div>
+        <span id="cameraText">Camera active</span>
+    </div>
+    
+    <div id="container">
+        <canvas id="mainCanvas"></canvas>
+    </div>
+    
+    <div id="gestureList">
+        <h3>Try these gestures:</h3>
+        ✋ Open hand<br>
+        👉 Pointing<br>
+        ✌️ Peace sign<br>
+        👍 Thumbs up<br>
+        ✊ Fist<br>
+        🤙 Call me<br>
+        👌 OK sign
+    </div>
+    
+    <div id="instructions">
+        Make hand gestures toward the camera. The grid responds to your presence, blurring and swapping cells where gestures match.<br>
+        The more you gesture, the more the underlying lattice reveals its fluid nature.
+    </div>
+    
+    <audio id="humSound" loop>
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-low-hum-117.mp3" type="audio/mpeg">
+    </audio>
+    
+    <audio id="blurSound">
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-sci-fi-robot-glitch-908.mp3" type="audio/mpeg">
+    </audio>
+    
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('container');
+        const cameraText = document.getElementById('cameraText');
+        const cameraIndicator = document.getElementById('cameraIndicator');
+        const humSound = document.getElementById('humSound');
+        const blurSound = document.getElementById('blurSound');
+        
+        // Set canvas size
+        function resizeCanvas() {
+            const size = Math.min(container.clientWidth, container.clientHeight);
+            canvas.width = size;
+            canvas.height = size;
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        // Grid parameters
+        const GRID_SIZE = 8;
+        const CELL_PADDING = 0.1;
+        
+        // Gesture icons (simplified vector paths)
+        const GESTURES = [
+            // Open hand
+            {name: 'open', path: [
+                {type: 'line', points: [[0.3,0.3], [0.7,0.3], [0.7,0.7], [0.3,0.7], [0.3,0.3]]},
+                {type: 'line', points: [[0.4,0.7], [0.4,0.9]]},
+                {type: 'line', points: [[0.5,0.7], [0.5,0.9]]},
+                {type: 'line', points: [[0.6,0.7], [0.6,0.9]]}
+            ]},
+            // Pointing
+            {name: 'point', path: [
+                {type: 'line', points: [[0.3,0.3], [0.7,0.3], [0.7,0.7], [0.3,0.7], [0.3,0.3]]},
+                {type: 'line', points: [[0.5,0.7], [0.5,0.9]]},
+                {type: 'circle', center: [0.5, 0.25], radius: 0.1}
+            ]},
+            // Peace sign
+            {name: 'peace', path: [
+                {type: 'line', points: [[0.3,0.3], [0.7,0.3], [0.7,0.7], [0.3,0.7], [0.3,0.3]]},
+                {type: 'line', points: [[0.4,0.7], [0.4,0.85]]},
+                {type: 'line', points: [[0.6,0.7], [0.6,0.85]]},
+                {type: 'arc', center: [0.5, 0.6], radius: 0.15, start: Math.PI, end: 2*Math.PI}
+            ]},
+            // Thumbs up
+            {name: 'thumb', path: [
+                {type: 'line', points: [[0.3,0.3], [0.7,0.3], [0.7,0.7], [0.3,0.7], [0.3,0.3]]},
+                {type: 'line', points: [[0.7,0.5], [0.9,0.3]]},
+                {type: 'circle', center: [0.8, 0.2], radius: 0.08}
+            ]},
+            // Fist
+            {name: 'fist', path: [
+                {type: 'circle', center: [0.5, 0.5], radius: 0.25},
+                {type: 'line', points: [[0.35,0.5], [0.65,0.5]]}
+            ]},
+            // Call me
+            {name: 'call', path: [
+                {type: 'line', points: [[0.3,0.3], [0.7,0.3], [0.7,0.7], [0.3,0.7], [0.3,0.3]]},
+                {type: 'line', points: [[0.4,0.5], [0.6,0.3]]},
+                {type: 'line', points: [[0.6,0.5], [0.4,0.7]]}
+            ]},
+            // OK sign
+            {name: 'ok', path: [
+                {type: 'circle', center: [0.5, 0.5], radius: 0.2},
+                {type: 'circle', center: [0.5, 0.5], radius: 0.08}
+            ]}
+        ];
+        
+        // Cell state
+        class Cell {
+            constructor(row, col) {
+                this.row = row;
+                this.col = col;
+                this.gestureIndex = Math.floor(Math.random() * GESTURES.length);
+                this.normalState = true;
+                this.blurProgress = 0;
+                this.blurDirection = 0; // 0 = blurring out, 1 = blurring in
+                this.swapTarget = null;
+                this.heat = 0;
+                this.pulsePhase = 0;
+            }
+            
+            getGesture() {
+                return GESTURES[this.gestureIndex];
+            }
+            
+            triggerBlur(targetCell) {
+                if (this.blurProgress > 0) return;
+                this.normalState = false;
+                this.blurProgress = 0.01;
+                this.blurDirection = 0;
+                this.swapTarget = targetCell;
+                this.heat = 1.0;
+                
+                // Trigger sound
+                blurSound.currentTime = 0;
+                blurSound.play().catch(e => console.log("Audio error:", e));
+            }
+            
+            update(deltaTime) {
+                // Update blur animation
+                if (!this.normalState) {
+                    const speed = this.blurDirection === 0 ? 2.5 : 1.5;
+                    this.blurProgress += deltaTime * speed;
+                    
+                    if (this.blurProgress >= 1) {
+                        if (this.blurDirection === 0) {
+                            // Finished blurring out, swap and blur back in
+                            if (this.swapTarget) {
+                                const temp = this.gestureIndex;
+                                this.gestureIndex = this.swapTarget.gestureIndex;
+                                this.swapTarget.gestureIndex = temp;
+                            }
+                            this.blurDirection = 1;
+                            this.blurProgress = 0;
+                        } else {
+                            // Finished blurring in
+                            this.normalState = true;
+                            this.blurProgress = 0;
+                            this.swapTarget = null;
+                        }
+                    }
+                }
+                
+                // Cool down heat
+                this.heat = Math.max(0, this.heat - deltaTime * 0.3);
+                
+                // Update pulse
+                this.pulsePhase += deltaTime * (0.5 + this.heat * 2);
+                if (this.pulsePhase > Math.PI * 2) this.pulsePhase -= Math.PI * 2;
+            }
+            
+            draw(x, y, size) {
+                const cellCtx = ctx;
+                const padding = size * CELL_PADDING;
+                const innerSize = size - padding * 2;
+                const centerX = x + size/2;
+                const centerY = y + size/2;
+                
+                // Draw cell background
+                cellCtx.save();
+                
+                // Heat glow
+                if (this.heat > 0) {
+                    const glow = this.heat * 30;
+                    cellCtx.shadowColor = `rgba(255, 50, 50, ${this.heat * 0.5})`;
+                    cellCtx.shadowBlur = glow;
+                }
+                
+                cellCtx.strokeStyle = this.normalState ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.05)';
+                cellCtx.lineWidth = 1;
+                cellCtx.strokeRect(x + padding, y + padding, innerSize, innerSize);
+                
+                cellCtx.restore();
+                
+                // Draw gesture or blur
+                cellCtx.save();
+                cellCtx.translate(centerX, centerY);
+                
+                if (this.normalState || this.blurDirection === 1) {
+                    // Draw normal gesture or returning from blur
+                    const alpha = this.blurDirection === 1 ? this.blurProgress : 1;
+                    cellCtx.globalAlpha = alpha;
+                    this.drawGesture(cellCtx, innerSize * 0.8);
+                } else {
+                    // Draw blur effect
+                    this.drawBlur(cellCtx, innerSize * 0.8);
+                }
+                
+                cellCtx.restore();
+            }
+            
+            drawGesture(cellCtx, size) {
+                const gesture = this.getGesture();
+                cellCtx.strokeStyle = `rgba(255, 255, 255, ${0.9 + 0.1 * Math.sin(this.pulsePhase)})`;
+                cellCtx.lineWidth = size * 0.05;
+                cellCtx.lineCap = 'round';
+                cellCtx.lineJoin = 'round';
+                
+                for (const element of gesture.path) {
+                    cellCtx.beginPath();
+                    
+                    if (element.type === 'line') {
+                        const points = element.points;
+                        cellCtx.moveTo(points[0][0] * size - size/2, points[0][1] * size - size/2);
+                        for (let i = 1; i < points.length; i++) {
+                            cellCtx.lineTo(points[i][0] * size - size/2, points[i][1] * size - size/2);
+                        }
+                    } else if (element.type === 'circle') {
+                        cellCtx.arc(
+                            element.center[0] * size - size/2,
+                            element.center[1] * size - size/2,
+                            element.radius * size,
+                            0, Math.PI * 2
+                        );
+                    } else if (element.type === 'arc') {
+                        cellCtx.arc(
+                            element.center[0] * size - size/2,
+                            element.center[1] * size - size/2,
+                            element.radius * size,
+                            element.start, element.end
+                        );
+                    }
+                    
+                    cellCtx.stroke();
+                }
+            }
+            
+            drawBlur(cellCtx, size) {
+                const blurRadius = this.blurProgress * size * 1.5;
+                const segments = 12;
+                
+                for (let i = 0; i < segments; i++) {
+                    const angle = (i / segments) * Math.PI * 2 + this.blurProgress * 5;
+                    const segmentRadius = blurRadius * (0.7 + 0.3 * Math.sin(i * 0.5));
+                    
+                    cellCtx.beginPath();
+                    cellCtx.moveTo(0, 0);
+                    cellCtx.lineTo(
+                        Math.cos(angle) * segmentRadius,
+                        Math.sin(angle) * segmentRadius
+                    );
+                    
+                    cellCtx.strokeStyle = `rgba(255, 255, 255, ${0.3 * (1 - this.blurProgress)})`;
+                    cellCtx.lineWidth = size * 0.03;
+                    cellCtx.stroke();
+                }
+            }
+        }
+        
+        // Grid
+        const grid = [];
+        
+        // Initialize grid
+        for (let row = 0; row < GRID_SIZE; row++) {
+            grid[row] = [];
+            for (let col = 0; col < GRID_SIZE; col++) {
+                grid[row][col] = new Cell(row, col);
+            }
+        }
+        
+        // Animation
+        let lastTime = 0;
+        
+        function animate(timestamp) {
+            const deltaTime = Math.min((timestamp - lastTime) / 1000, 0.1);
+            lastTime = timestamp;
+            
+            // Update cells
+            for (let row = 0; row < GRID_SIZE; row++) {
+                for (let col = 0; col < GRID_SIZE; col++) {
+                    grid[row][col].update(deltaTime);
+                }
+            }
+            
+            // Draw
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const cellSize = canvas.width / GRID_SIZE;
+            for (let row = 0; row < GRID_SIZE; row++) {
+                for (let col = 0; col < GRID_SIZE; col++) {
+                    grid[row][col].draw(col * cellSize, row * cellSize, cellSize);
+                }
+            }
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Simulate gesture detection (for demo without camera)
+        function simulateGestureDetection() {
+            // Randomly trigger a cell blur with a neighbor
+            if (Math.random() < 0.02) {
+                const row = Math.floor(Math.random() * (GRID_SIZE - 1));
+                const col = Math.floor(Math.random() * (GRID_SIZE - 1));
+                
+                const dir = Math.floor(Math.random() * 2);
+                const targetRow = row + (dir === 0 ? 1 : 0);
+                const targetCol = col + (dir === 1 ? 1 : 0);
+                
+                if (grid[row][col].normalState && grid[targetRow][targetCol].normalState) {
+                    grid[row][col].triggerBlur(grid[targetRow][targetCol]);
+                }
+            }
+        }
+        
+        // Start animation and simulation
+        requestAnimationFrame(animate);
+        setInterval(simulateGestureDetection, 500);
+        
+        // Start ambient sound
+        humSound.volume = 0.2;
+        humSound.play().catch(e => console.log("Audio error:", e));
+    </script>
+</body>
+</html>
