@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Central Defender's Φ</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #0a1a0a; 
+  min-height: 100vh; 
+  display: flex; 
+  flex-direction: column; 
+  align-items: center; 
+  justify-content: center; 
+  font-family: system-ui, sans-serif; 
+  overflow: hidden;
+  touch-action: none;
+}
+#canvas { 
+  display: block; 
+  max-width: 100vw; 
+  max-height: 90vh; 
+  box-shadow: 0 0 60px rgba(0,0,0,0.8), inset 0 0 200px rgba(0,30,0,0.3);
+  border: 2px solid #1a3a1a;
+  border-radius: 4px;
+}
+#glyph {
+  position: fixed;
+  pointer-events: none;
+  width: 60px;
+  height: 52px;
+  transform: translate(-50%, -50%);
+  display: none;
+  z-index: 10;
+}
+#glyph svg { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  #canvas { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="glyph"><svg viewBox="0 0 60 52"><polygon id="tri" points="30,2 58,50 2,50" fill="none" stroke="#fff" stroke-width="1.5"/><circle class="v" cx="30" cy="2" r="6"/><circle class="v" cx="58" cy="50" r="6"/><circle class="v" cx="2" cy="50" r="6"/></svg></div>
+<script>
+const PITCH_W = 105, PITCH_H = 68;
+const COL_INT = [0, 51, 102];      // #003366
+const COL_SEG = [232, 168, 56];    // #E8A838
+const COL_BAK = [192, 57, 43];     // #C0392B
+const GRASS = '#0d2b0d';
+const CHALK = 'rgba(255,255,255,0.85)';
+const CYCLE_MS = 500;
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const glyph = document.getElementById('glyph');
+const triVerts = glyph.querySelectorAll('.v');
+
+let W, H, scale, ox, oy;
+let tCycle = 0, phase = 0; // 0=scan, 1=decide, 2=commit
+let frozen = false, freezeX = 0, freezeY = 0;
+let lastTick = 0;
+
+// Attackers (ghosted) - positions in pitch meters
+let attackers = [
+  {x: 85, y: 20, vx: -0.3, vy: 0.1},
+  {x: 88, y: 48, vx: -0.2, vy: -0.15},
+  {x: 70, y: 34, vx: 0.1, vy: 0.2},
+  {x: 92, y: 34, vx: -0.4, vy: 0},
+];
+// Defenders (our structure) - fixed positions for field computation
+const defenders = [
+  {x: 88, y: 18}, {x: 88, y: 50}, // fullbacks
+  {x: 72, y: 24}, {x: 72, y: 44}, // center backs
+  {x: 58, y: 34}, // holding mid
+  {x: 40, y: 20}, {x: 40, y: 48}, // midfield line
+];
+
+// Audio
+let audioCtx = null;
+let masterGain = null;
+let subOsc = null, subGain = null;
+let choirOsc = [], choirGain = null;
+let woodblockBuf = null;
+let crackOsc = null, crackGain = null, crackPan = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(audioCtx.destination);
+
+  // Sub-bass 2Hz pulse (sine at 40Hz, amplitude modulated at 2Hz)
+  subOsc = audioCtx.createOscillator();
+  subOsc.type = 'sine';
+  subOsc.frequency.value = 40;
+  subGain = audioCtx.createGain();
+  subGain.gain.value = 0;
+  subOsc.connect(subGain).connect(masterGain);
+  subOsc.start();
+  const subLFO = audioCtx.createOscillator();
+  subLFO.type = 'square';
+  subLFO.frequency.value = 2;
+  const subLFOGain = audioCtx.createGain();
+  subLFOGain.gain.value = 0.5;
+  subLFO.connect(subLFOGain).connect(subGain.gain);
+  subLFO.start();
+
+  // Integration choir - low harmonics
+  choirGain = audioCtx.createGain();
+  choirGain.gain.value = 0;
+  choirGain.connect(masterGain);
+  [80, 120, 160, 200].forEach(f => {
+    const o = audioCtx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f;
+    o.connect(choirGain);
+    o.start();
+    choirOsc.push(o);
+  });
+
+  // Segregation woodblock - synthesized
+  const wbCtx = new OfflineAudioContext(1, audioCtx.sampleRate * 0.15, audioCtx.sampleRate);
+  const wbOsc = wbCtx.createOscillator();
+  wbOsc.type = 'square';
+  wbOsc.frequency.value = 800;
+  const wbGain = wbCtx.createGain();
+  wbGain.gain.setValueAtTime(1, 0);
+  wbGain.gain.exponentialRampToValueAtTime(0.001, 0.15);
+  wbOsc.connect(wbGain).connect(wbCtx.destination);
+  wbOsc.start(0); wbOsc.stop(0.15);
+  wbCtx.startRendering().then(buf => woodblockBuf = buf);
+
+  // Backdoor crack - high freq noise burst
+  crackOsc = audioCtx.createOscillator();
+  crackOsc.type = 'sawtooth';
+  crackOsc.frequency.value = 2200;
+  crackGain = audioCtx.createGain();
+  crackGain.gain.value = 0;
+  crackPan = audioCtx.createStereoPanner();
+  crackPan.pan.value = 0;
+  crackOsc.connect(crackGain).connect(crackPan).connect(masterGain);
+  crackOsc.start();
+  const crackLFO = audioCtx.createOscillator();
+  crackLFO.type = 'sawtooth';
+  crackLFO.frequency.value = 30;
+  const crackLFOGain = audioCtx.createGain();
+  crackLFOGain.gain.value = 0;
+  crackLFO.connect(crackLFOGain).connect(crackOsc.frequency);
+  crackLFO.start();
+}
+
+function resize() {
+  const maxW = window.innerWidth * 0.98;
+  const maxH = window.innerHeight * 0.9;
+  scale = Math.min(maxW / PITCH_W, maxH / PITCH_H);
+  W = PITCH_W * scale;
+  H = PITCH_H * scale;
+  ox = (window.innerWidth - W) / 2;
+  oy = (window.innerHeight - H) / 2;
+  canvas.width = W * devicePixelRatio;
+  canvas.height = H * devicePixelRatio;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+}
+
+function pitchToScreen(px, py) {
+  return [px * scale, py * scale];
+}
+
+function drawPitch() {
+  ctx.fillStyle = GRASS;
+  ctx.fillRect(0, 0, W, H);
+  // Grass texture
+  ctx.fillStyle = 'rgba(255,255,255,0.015)';
+  for (let i=0;i<300;i++) {
+    ctx.fillRect(Math.random()*W, Math.random()*H, 1, 1);
+  }
+  ctx.strokeStyle = CHALK;
+  ctx.lineWidth = 2 / scale;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Outline
+  ctx.strokeRect(0, 0, W, H);
+  // Halfway
+  ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H); ctx.stroke();
+  // Center circle
+  ctx.beginPath(); ctx.arc(W/2, H/2, 9.15*scale, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W/2, H/2, 2*scale, 0, Math.PI*2); ctx.fill();
+  // Penalty areas
+  const paW = 16.5*scale, paH = 40.32*scale;
+  ctx.strokeRect(0, (H-paH)/2, paW, paH);
+  ctx.strokeRect(W-paW, (H-paH)/2, paW, paH);
+  // 6-yard boxes
+  const gbW = 5.5*scale, gbH = 18.32*scale;
+  ctx.strokeRect(0, (H-gbH)/2, gbW, gbH);
+  ctx.strokeRect(W-gbW, (H-gbH)/2, gbW, gbH);
+  // Penalty spots
+  ctx.beginPath(); ctx.arc(11*scale, H/2, 0.3*scale, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(W-11*scale, H/2, 0.3*scale, 0, Math.PI*2); ctx.fill();
+  // Arcs
+  ctx.beginPath(); ctx.arc(11*scale, H/2, 9.15*scale, -0.5*Math.PI, 0.5*Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W-11*scale, H/2, 9.15*scale, 0.5*Math.PI, 1.5*Math.PI); ctx.stroke();
+}
+
+// Compute three fields at pitch coordinates (meters)
+function computeFields(px, py, attackers, defenders) {
+  let integration = 0, segregation = 0, backdoor = 0;
+  
+  // Integration: defensive compactness - inverse of avg distance to defenders
+  let dSum = 0;
+  for (const d of defenders) {
+    const dx = px - d.x, dy = py - d.y;
+    dSum += Math.sqrt(dx*dx + dy*dy);
+  }
+  const avgD = dSum / defenders.length;
+  integration = Math.exp(-avgD / 18);
+  
+  // Segregation: how cleanly zones are owned - max of (1 - normalized distance to nearest defender)
+  let minD = Infinity;
+  for (const d of defenders) {
+    const dx = px - d.x, dy = py - d.y;
+    const d2 = Math.sqrt(dx*dx + dy*dy);
+    if (d2 < minD) minD = d2;
+  }
+  segregation = Math.max(0, 1 - minD / 12);
+  
+  // Backdoor: vulnerability to through-balls - based on passing lanes between attackers
+  // and gaps between defenders
+  let maxThreat = 0;
+  for (let i=0;i<attackers.length;i++) {
+    for (let j=i+1;j<attackers.length;j++) {
+      const a1 = attackers[i], a2 = attackers[j];
+      // Distance from point to line segment a1-a2
+      const lx = a2.x - a1.x, ly = a2.y - a1.y;
+      const len2 = lx*lx + ly*ly;
+      if (len2 < 1) continue;
+      let t = ((px-a1.x)*lx + (py-a1.y)*ly) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const projX = a1.x + t*lx, projY = a1.y + t*ly;
+      const dLine = Math.sqrt((px-projX)**2 + (py-projY)**2);
+      // Threat higher near passing lane, modulated by defender coverage
+      let cover = 0;
+      for (const d of defenders) {
+        const dd = Math.sqrt((projX-d.x)**2 + (projY-d.y)**2);
+        cover += Math.exp(-dd/8);
+      }
+      cover = Math.min(1, cover/2);
+      const threat = Math.exp(-dLine/5) * (1 - cover);
+      if (threat > maxThreat) maxThreat = threat;
+    }
+  }
+  // Also check direct through-ball to goal from attackers
+  for (const a of attackers) {
+    // Threat line from attacker to goal center (0, 34) or (105, 34)
+    const goalX = a.x < 52.5 ? 0 : PITCH_W;
+    const gx = goalX, gy = PITCH_H/2;
+    const lx = gx - a.x, ly = gy - a.y;
+    const len2 = lx*lx + ly*ly;
+    let t = ((px-a.x)*lx + (py-a.y)*ly) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const projX = a.x + t*lx, projY = a.y + t*ly;
+    const dLine = Math.sqrt((px-projX)**2 + (py-projY)**2);
+    let cover = 0;
+    for (const d of defenders) {
+      const dd = Math.sqrt((projX-d.x)**2 + (projY-d.y)**2);
+      cover += Math.exp(-dd/6);
+    }
+    cover = Math.min(1, cover/2);
+    const threat = Math.exp(-dLine/4) * (1 - cover) * 0.7;
+    if (threat > maxThreat) maxThreat = threat;
+  }
+  backdoor = Math.min(1, maxThreat);
+  
+  // Boost backdoor near six-yard box
+  if (px < 5.5 && py > 24.84 && py < 43.16) backdoor = Math.max(backdoor, 0.6);
+  if (px > 99.5 && py > 24.84 && py < 43.16) backdoor = Math.max(backdoor, 0.6);
+  
+  return { integration, segregation, backdoor };
+}
+
+function blendColor(intV, segV, bakV) {
+  const r = Math.round(COL_INT[0]*intV + COL_SEG[0]*segV + COL_BAK[0]*bakV);
+  const g = Math.round(COL_INT[1]*intV + COL_SEG[1]*segV + COL_BAK[1]*bakV);
+  const b = Math.round(COL_INT[2]*intV + COL_SEG[2]*segV + COL_BAK[2]*bakV);
+  return `rgb(${r},${g},${b})`;
+}
+
+let fieldCache = null;
+const GRID_STEP = 1.5; // meters per sample
+
+function rebuildField() {
+  const wSteps = Math.ceil(PITCH_W / GRID_STEP);
+  const hSteps = Math.ceil(PITCH_H / GRID_STEP);
+  fieldCache = new Float32Array(wSteps * hSteps * 3);
+  for (let gy=0; gy<hSteps; gy++) {
+    for (let gx=0; gx<wSteps; gx++) {
+      const px = gx * GRID_STEP;
+      const py = gy * GRID_STEP;
+      const f = computeFields(px, py, attackers, defenders);
+      const idx = (gy * wSteps + gx) * 3;
+      fieldCache[idx] = f.integration;
+      fieldCache[idx+1] = f.segregation;
+      fieldCache[idx+2] = f.backdoor;
+    }
+  }
+}
+
+function drawField(alpha) {
+  if (!fieldCache) return;
+  const wSteps = Math.ceil(PITCH_W / GRID_STEP);
+  const hSteps = Math.ceil(PITCH_H / GRID_STEP);
+  const cellW = GRID_STEP * scale;
+  const cellH = GRID_STEP * scale;
+  
+  for (let gy=0; gy<hSteps; gy++) {
+    for (let gx=0; gx<wSteps; gx++) {
+      const idx = (gy * wSteps + gx) * 3;
+      const intV = fieldCache[idx];
+      const segV = fieldCache[idx+1];
+      const bakV = fieldCache[idx+2];
+      if (intV < 0.02 && segV < 0.02 && bakV < 0.02) continue;
+      const color = blendColor(intV, segV, bakV);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = alpha * Math.max(intV, segV, bakV);
+      ctx.fillRect(gx*cellW, gy*cellH, cellW+1, cellH+1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawAttackers(alpha) {
+  ctx.fillStyle = `rgba(255,255,255,${0.15*alpha})`;
+  for (const a of attackers) {
+    const [sx, sy] = pitchToScreen(a.x, a.y);
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6*scale, 0, Math.PI*2);
+    ctx.fill();
+    // Passing lanes
+    ctx.strokeStyle = `rgba(255,255,255,${0.08*alpha})`;
+    ctx.lineWidth = 1/scale;
+    for (const b of attackers) {
+      if (a === b) continue;
+      const [bx, by] = pitchToScreen(b.x, b.y);
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(bx, by); ctx.stroke();
+    }
+  }
+}
+
+function drawGlyph(px, py) {
+  // px, py in pitch meters
+  const wSteps = Math.ceil(PITCH_W / GRID_STEP);
+  const hSteps = Math.ceil(PITCH_H / GRID_STEP);
+  const gx = Math.floor(px / GRID_STEP);
+  const gy = Math.floor(py / GRID_STEP);
+  if (gx < 0 || gx >= wSteps || gy < 0 || gy >= hSteps) return;
+  const idx = (gy * wSteps + gx) * 3;
+  const intV = fieldCache[idx];
+  const segV = fieldCache[idx+1];
+  const bakV = fieldCache[idx+2];
+  const sum = intV + segV + bakV;
+  if (sum < 0.01) return;
+  const ni = intV/sum, ns = segV/sum, nb = bakV/sum;
+  
+  // Color vertices
+  triVerts[0].style.fill = `rgb(${COL_INT.join(',')})`;
+  triVerts[1].style.fill = `rgb(${COL_SEG.join(',')})`;
+  triVerts[2].style.fill = `rgb(${COL_BAK.join(',')})`;
+  
+  // Scale vertices by component strength
+  const baseR = 6;
+  triVerts[0].setAttribute('r', baseR * (0.5 + ni));
+  triVerts[1].setAttribute('r', baseR * (0.5 + ns));
+  triVerts[2].setAttribute('r', baseR * (0.5 + nb));
+  
+  const [sx, sy] = pitchToScreen(px, py);
+  glyph.style.left = (ox + sx) + 'px';
+  glyph.style.top = (oy + sy) + 'px';
+  glyph.style.display = 'block';
+}
+
+function playCycleSound(intAvg, segAvg, bakAvg) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  // Sub pulse already running
+  // Choir swell
+  choirGain.gain.cancelScheduledValues(now);
+  choirGain.gain.setValueAtTime(0, now);
+  choirGain.gain.linearRampToValueAtTime(0.15 * intAvg, now + 0.1);
+  choirGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  // Woodblock
+  if (segAvg > 0.3 && woodblockBuf) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = woodblockBuf;
+    const g = audioCtx.createGain();
+    g.gain.value = 0.4 * segAvg;
+    src.connect(g).connect(masterGain);
+    src.start(now);
+  }
+  // Crack
+  crackGain.gain.cancelScheduledValues(now);
+  crackGain.gain.setValueAtTime(0, now);
+  crackGain.gain.linearRampToValueAtTime(0.12 * bakAvg, now + 0.02);
+  crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  // Pan crack based on backdoor location (left/right)
+  // Find peak backdoor x
+  let bakX = 0, bakMax = 0;
+  const wSteps = Math.ceil(PITCH_W / GRID_STEP);
+  const hSteps = Math.ceil(PITCH_H / GRID_STEP);
+  for (let gy=0; gy<hSteps; gy++) {
+    for (let gx=0; gx<wSteps; gx++) {
+      const idx = (gy * wSteps + gx) * 3;
+      if (fieldCache[idx+2] > bakMax) {
+        bakMax = fieldCache[idx+2];
+        bakX = gx * GRID_STEP;
+      }
+    }
+  }
+  crackPan.pan.linearRampToValueAtTime((bakX - PITCH_W/2) / (PITCH_W/2) * 0.8, now + 0.05);
+  crackLFOGain.gain.value = bakAvg * 200;
+}
+
+function updateAttackers(dt) {
+  for (const a of attackers) {
+    a.x += a.vx * dt * 30;
+    a.y += a.vy * dt * 30;
+    // Bounce in attacking half
+    if (a.x < 52.5) a.x = 52.5, a.vx *= -1;
+    if (a.x > 103) a.x = 103, a.vx *= -1;
+    if (a.y < 5) a.y = 5, a.vy *= -1;
+    if (a.y > 63) a.y = 63, a.vy *= -1;
+    // Random drift
+    if (Math.random() < 0.005) a.vx += (Math.random()-0.5)*0.5;
+    if (Math.random() < 0.005) a.vy += (Math.random()-0.5)*0.5;
+    a.vx *= 0.995; a.vy *= 0.995;
+  }
+}
+
+function frame(now) {
+  if (!lastTick) lastTick = now;
+  const dt = (now - lastTick) / 1000;
+  lastTick = now;
+  
+  if (!frozen) {
+    tCycle += dt * 1000;
+    updateAttackers(dt);
+    
+    if (tCycle >= CYCLE_MS) {
+      tCycle = 0;
+      phase = 0;
+      rebuildField();
+      // Compute averages for sound
+      let intSum=0, segSum=0, bakSum=0, count=0;
+      for (let i=0;i<fieldCache.length;i+=3) {
+        intSum += fieldCache[i];
+        segSum += fieldCache[i+1];
+        bakSum += fieldCache[i+2];
+        count++;
+      }
+      playCycleSound(intSum/count, segSum/count, bakSum/count);
+    } else if (tCycle >= 350) {
+      phase = 2; // commit
+    } else if (tCycle >= 100) {
+      phase = 1; // decide
+    } else {
+      phase = 0; // scan
+    }
+  }
+  
+  // Render
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  drawPitch();
+  
+  if (phase === 0) {
+    // SCAN - show attackers faintly
+    drawAttackers(1 - tCycle/100);
+  } else if (phase === 1) {
+    // DECIDE - fields blooming
+    const bloom = (tCycle - 100) / 250;
+    drawField(bloom);
+  } else {
+    // COMMIT - hold
+    const hold = 1 - (tCycle - 350) / 150;
+    drawField(hold);
+  }
+  
+  // Draw pitch lines on top
+  drawPitch();
+  
+  requestAnimationFrame(frame);
+}
+
+function getPitchCoords(clientX, clientY) {
+  const px = (clientX - ox) / scale;
+  const py = (clientY - oy) / scale;
+  return [px, py];
+}
+
+function handlePointer(e) {
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const [px, py] = getPitchCoords(clientX, clientY);
+  if (px >= 0 && px <= PITCH_W && py >= 0 && py <= PITCH_H) {
+    frozen = true;
+    freezeX = px; freezeY = py;
+    drawGlyph(px, py);
+  } else {
+    frozen = false;
+    glyph.style.display = 'none';
+  }
+}
+
+function handleLeave() {
+  frozen = false;
+  glyph.style.display = 'none';
+}
+
+function handleClick(e) {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  // Tap on mobile: toggle freeze at that point
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const [px, py] = getPitchCoords(clientX, clientY);
+  if (px >= 0 && px <= PITCH_W && py >= 0 && py <= PITCH_H) {
+    frozen = !frozen;
+    if (frozen) {
+      freezeX = px; freezeY = py;
+      drawGlyph(px, py);
+    } else {
+      glyph.style.display = 'none';
+    }
+  }
+}
+
+window.addEventListener('resize', resize);
+canvas.addEventListener('mousemove', handlePointer);
+canvas.addEventListener('mouseleave', handleLeave);
+canvas.addEventListener('touchmove', e => { e.preventDefault(); handlePointer(e); }, {passive:false});
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handleClick(e); }, {passive:false});
+canvas.addEventListener('click', handleClick);
+window.addEventListener('click', () => { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); });
+
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
