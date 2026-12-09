@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sonic Waste Audit Score</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'IBM Plex Mono', 'SF Mono', 'Fira Code', monospace;
+      background: #faf8f5;
+      color: #2d2a26;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+      overflow-x: hidden;
+    }
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&display=swap');
+    
+    h1 {
+      font-size: clamp(1.5rem, 4vw, 2.5rem);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.5rem;
+      text-align: center;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: #6b6760;
+      margin-bottom: 2rem;
+      text-align: center;
+      max-width: 600px;
+      line-height: 1.5;
+    }
+    
+    .container {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    
+    .play-button {
+      align-self: center;
+      padding: 1rem 2.5rem;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: #2d2a26;
+      color: #faf8f5;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .play-button:hover:not(:disabled) { background: #433f3a; }
+    .play-button:active:not(:disabled) { transform: scale(0.98); }
+    .play-button:disabled {
+      background: #c9c5bf;
+      color: #9a9690;
+      cursor: not-allowed;
+    }
+    .play-button.playing { background: #b84a3a; }
+    .play-button.playing:hover { background: #a03d30; }
+    
+    .ledger {
+      background: #fff;
+      border: 1px solid #e8e4df;
+      border-radius: 4px;
+      padding: 1.25rem;
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+    .ledger-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid #e8e4df;
+    }
+    .ledger-title { font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.7rem; color: #6b6760; }
+    .budget-total {
+      font-size: 2rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #2d2a26;
+      transition: color 0.3s;
+    }
+    .budget-total.critical { color: #b84a3a; }
+    .budget-total.warning { color: #c47a2a; }
+    .budget-label { font-size: 0.65rem; color: #6b6760; text-transform: uppercase; letter-spacing: 0.08em; margin-left: 0.5rem; }
+    
+    .ledger-rows {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.5rem;
+    }
+    .ledger-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 0.5rem;
+      background: #f5f2ee;
+      border-radius: 3px;
+      transition: background 0.2s;
+    }
+    .ledger-row.active { background: #efeae3; }
+    .row-header { display: flex; justify-content: space-between; align-items: baseline; }
+    .row-band { font-weight: 500; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .row-budget { font-variant-numeric: tabular-nums; font-weight: 500; }
+    .row-bar { height: 6px; background: #e8e4df; border-radius: 3px; overflow: hidden; }
+    .row-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.1s linear, background 0.3s;
+      transform-origin: left;
+    }
+    .row-status { font-size: 0.6rem; color: #6b6760; text-transform: uppercase; letter-spacing: 0.05em; }
+    
+    .grid-visual {
+      background: #fff;
+      border: 1px solid #e8e4df;
+      border-radius: 4px;
+      overflow: hidden;
+      aspect-ratio: 16 / 5;
+      min-height: 120px;
+      position: relative;
+    }
+    .grid-canvas { display: block; width: 100%; height: 100%; }
+    
+    .status-line {
+      font-size: 0.75rem;
+      color: #6b6760;
+      text-align: center;
+      min-height: 1.2em;
+      letter-spacing: 0.02em;
+    }
+    .status-line.final { color: #b84a3a; font-weight: 500; }
+    
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1rem 2rem;
+      font-size: 0.65rem;
+      color: #6b6760;
+      padding-top: 0.5rem;
+    }
+    .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+    .legend-swatch { width: 14px; height: 14px; border-radius: 2px; }
+    
+    @media (prefers-reduced-motion: reduce) {
+      .row-bar-fill { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Sonic Waste Audit Score</h1>
+  <p class="subtitle">A weekly sound allowance spent in real time. Each frequency band draws from a shared budget; decay tails reserve future allowance. When the counter reaches zero, only landfill remains—then silence.</p>
+  
+  <div class="container">
+    <button class="play-button" id="playBtn" aria-label="Start audit">Begin Audit</button>
+    
+    <div class="ledger" aria-live="polite">
+      <div class="ledger-header">
+        <span class="ledger-title">Remaining Allowance</span>
+        <div>
+          <span class="budget-total" id="budgetTotal">10000</span><span class="budget-label"> units</span>
+        </div>
+      </div>
+      <div class="ledger-rows" id="ledgerRows"></div>
+    </div>
+    
+    <div class="grid-visual">
+      <canvas class="grid-canvas" id="gridCanvas" aria-hidden="true"></canvas>
+    </div>
+    
+    <div class="legend" id="legend"></div>
+    
+    <p class="status-line" id="statusLine" aria-live="assertive">Press "Begin Audit" to start.</p>
+  </div>
+
+  <script>
+// ===== CONFIG =====
+const CONFIG = {
+  totalBudget: 10000,
+  bands: [
+    { id: 'sub', label: 'SUB 20-80Hz', freqRange: [20, 80], color: '#3d5a6b', voice: 'click' },
+    { id: 'low', label: 'LOW 80-320Hz', freqRange: [80, 320], color: '#5a7d5a', voice: 'pad' },
+    { id: 'mid', label: 'MID 320-1280Hz', freqRange: [320, 1280], color: '#c47a2a', voice: 'bell' },
+    { id: 'high', label: 'HIGH 1.28-5.12kHz', freqRange: [1280, 5120], color: '#b84a3a', voice: 'bell' },
+    { id: 'air', label: 'AIR 5.12-20kHz', freqRange: [5120, 20000], color: '#7a5a7a', voice: 'bell' }
+  ],
+  // Pink noise floor (landfill)
+  pinkFloorLevel: 0.003, // very low
+  // Voice parameters
+  voices: {
+    click: { minInterval: 1.5, maxInterval: 4.0, decayRange: [0.05, 0.25], gainRange: [0.15, 0.35] },
+    pad: { minInterval: 3.0, maxInterval: 8.0, decayRange: [1.5, 4.0], gainRange: [0.08, 0.18] },
+    bell: { minInterval: 0.8, maxInterval: 2.5, decayRange: [0.8, 2.5], gainRange: [0.1, 0.25] }
+  },
+  // Cost calculation: cost per second per unit gain (SPL-time integral approximation)
+  // Higher frequencies cost more per unit energy
+  baseCostPerSec: 8,
+  freqCostMultiplier: [1.0, 1.3, 1.8, 2.5, 3.5], // per band
+  decayCostFactor: 12, // cost per second of decay tail
+  pinkNoiseCostPerSec: 0.5,
+  // Visual
+  barUpdateInterval: 50 // ms
+};
+
+// ===== STATE =====
+let audioCtx = null;
+let masterGain = null;
+let pinkNoiseNode = null;
+let pinkGain = null;
+let isPlaying = false;
+let animationId = null;
+let budget = CONFIG.totalBudget;
+let bandBudgets = [];
+let activeVoices = []; // { bandIdx, voiceType, stopTime, decayEndTime, gain, costRate }
+let nextEventTimes = [];
+let startTime = 0;
+let phase = 'running'; // 'running', 'landfill', 'silence'
+let landfillStartTime = 0;
+
+// ===== DOM =====
+const playBtn = document.getElementById('playBtn');
+const budgetTotalEl = document.getElementById('budgetTotal');
+const ledgerRowsEl = document.getElementById('ledgerRows');
+const gridCanvas = document.getElementById('gridCanvas');
+const gridCtx = gridCanvas.getContext('2d');
+const legendEl = document.getElementById('legend');
+const statusLineEl = document.getElementById('statusLine');
+
+// ===== INIT LEDGER & LEGEND =====
+function initLedger() {
+  ledgerRowsEl.innerHTML = '';
+  legendEl.innerHTML = '';
+  bandBudgets = [];
+  const perBand = CONFIG.totalBudget / CONFIG.bands.length;
+  
+  CONFIG.bands.forEach((band, i) => {
+    bandBudgets[i] = perBand;
+    
+    // Ledger row
+    const row = document.createElement('div');
+    row.className = 'ledger-row';
+    row.id = `row-${band.id}`;
+    row.innerHTML = `
+      <div class="row-header">
+        <span class="row-band">${band.label}</span>
+        <span class="row-budget" id="budget-${band.id}">${perBand.toFixed(0)}</span>
+      </div>
+      <div class="row-bar"><div class="row-bar-fill" id="bar-${band.id}" style="width: 100%; background: ${band.color}"></div></div>
+      <span class="row-status" id="status-${band.id}">IDLE</span>
+    `;
+    ledgerRowsEl.appendChild(row);
+    
+    // Legend
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="legend-swatch" style="background: ${band.color}"></span>${band.label}`;
+    legendEl.appendChild(item);
+  });
+}
+
+// ===== PINK NOISE GENERATION =====
+function createPinkNoise(context) {
+  const bufferSize = 4096;
+  const node = context.createScriptProcessor(bufferSize, 1, 1);
+  const b0 = new Float32Array(bufferSize);
+  const b1 = new Float32Array(bufferSize);
+  const b2 = new Float32Array(bufferSize);
+  const b3 = new Float32Array(bufferSize);
+  const b4 = new Float32Array(bufferSize);
+  const b5 = new Float32Array(bufferSize);
+  const b6 = new Float32Array(bufferSize);
+  
+  node.onaudioprocess = (e) => {
+    const output = e.outputBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0[i] = 0.99886 * (i ? b0[i-1] : 0) + white * 0.0555179;
+      b1[i] = 0.99332 * (i ? b1[i-1] : 0) + white * 0.0750759;
+      b2[i] = 0.96900 * (i ? b2[i-1] : 0) + white * 0.1538520;
+      b3[i] = 0.86650 * (i ? b3[i-1] : 0) + white * 0.3104856;
+      b4[i] = 0.55000 * (i ? b4[i-1] : 0) + white * 0.5329522;
+      b5[i] = -0.7616 * (i ? b5[i-1] : 0) - white * 0.0168980;
+      output[i] = b0[i] + b1[i] + b2[i] + b3[i] + b4[i] + b5[i] + b6[i] + white * 0.5362;
+      output[i] *= 0.11; // normalize
+      b6[i] = white * 0.115926;
+    }
+  };
+  return node;
+}
+
+// ===== VOICE SYNTHESIS =====
+function triggerVoice(bandIdx, voiceType, now) {
+  const band = CONFIG.bands[bandIdx];
+  const voiceCfg = CONFIG.voices[voiceType];
+  
+  // Frequency within band
+  const [fMin, fMax] = band.freqRange;
+  const freq = fMin * Math.pow(fMax / fMin, Math.random());
+  
+  // Gain & decay
+  const gain = voiceCfg.gainRange[0] + Math.random() * (voiceCfg.gainRange[1] - voiceCfg.gainRange[0]);
+  const decay = voiceCfg.decayRange[0] + Math.random() * (voiceCfg.decayRange[1] - voiceCfg.decayRange[0]);
+  
+  // Cost rate (per second)
+  const freqMult = CONFIG.freqCostMultiplier[bandIdx];
+  const costRate = gain * CONFIG.baseCostPerSec * freqMult;
+  const decayCost = decay * CONFIG.decayCostFactor * freqMult;
+  
+  // Create oscillator + envelope
+  const osc = audioCtx.createOscillator();
+  const vca = audioCtx.createGain();
+  const bandFilter = audioCtx.createBiquadFilter();
+  
+  bandFilter.type = 'bandpass';
+  bandFilter.frequency.value = freq;
+  bandFilter.Q.value = voiceType === 'pad' ? 0.7 : 2.5;
+  
+  osc.type = voiceType === 'pad' ? 'sawtooth' : (voiceType === 'bell' ? 'sine' : 'square');
+  osc.frequency.value = freq;
+  
+  // Envelope
+  vca.gain.setValueAtTime(0, now);
+  vca.gain.linearRampToValueAtTime(gain, now + 0.01);
+  vca.gain.exponentialRampToValueAtTime(0.001, now + decay);
+  
+  osc.connect(vca).connect(bandFilter).connect(masterGain);
+  osc.start(now);
+  osc.stop(now + decay + 0.02);
+  
+  // Schedule next event for this band
+  const interval = voiceCfg.minInterval + Math.random() * (voiceCfg.maxInterval - voiceCfg.minInterval);
+  nextEventTimes[bandIdx] = now + interval;
+  
+  // Track active voice for budget accounting
+  activeVoices.push({
+    bandIdx,
+    voiceType,
+    gain,
+    decay,
+    costRate,
+    decayCost,
+    startTime: now,
+    stopTime: now + decay,
+    decayEndTime: now + decay,
+    osc,
+    vca
+  });
+  
+  // Update row status
+  const row = document.getElementById(`row-${band.id}`);
+  if (row) row.classList.add('active');
+}
+
+// ===== BUDGET ACCOUNTING =====
+function updateBudget(deltaTime) {
+  if (phase !== 'running') return;
+  
+  let totalCost = 0;
+  
+  // Pink noise floor cost
+  totalCost += CONFIG.pinkNoiseCostPerSec * deltaTime;
+  
+  // Active voices cost
+  activeVoices.forEach(v => {
+    if (v.stopTime > audioCtx.currentTime) {
+      // Active sustain/release phase
+      totalCost += v.costRate * deltaTime;
+    } else if (v.decayEndTime > audioCtx.currentTime) {
+      // Decay tail - reserved future budget being consumed
+      totalCost += (v.decayCost / v.decay) * deltaTime;
+    }
+  });
+  
+  // Distribute cost to bands proportionally
+  activeVoices.forEach(v => {
+    let voiceCost = 0;
+    if (v.stopTime > audioCtx.currentTime) {
+      voiceCost = v.costRate * deltaTime;
+    } else if (v.decayEndTime > audioCtx.currentTime) {
+      voiceCost = (v.decayCost / v.decay) * deltaTime;
+    }
+    if (voiceCost > 0) {
+      bandBudgets[v.bandIdx] = Math.max(0, bandBudgets[v.bandIdx] - voiceCost);
+    }
+  });
+  
+  // Pink noise cost distributed evenly
+  const pinkPerBand = (CONFIG.pinkNoiseCostPerSec * deltaTime) / CONFIG.bands.length;
+  bandBudgets.forEach((_, i) => {
+    bandBudgets[i] = Math.max(0, bandBudgets[i] - pinkPerBand);
+  });
+  
+  budget = Math.max(0, budget - totalCost);
+  
+  // Check for budget exhaustion
+  if (budget <= 0 && phase === 'running') {
+    enterLandfillPhase();
+  }
+}
+
+function enterLandfillPhase() {
+  phase = 'landfill';
+  landfillStartTime = audioCtx.currentTime;
+  
+  // Stop scheduling new voices
+  nextEventTimes.fill(Infinity);
+  
+  // Fade out active voices quickly, leave only pink noise
+  activeVoices.forEach(v => {
+    if (v.vca) {
+      v.vca.gain.cancelScheduledValues(audioCtx.currentTime);
+      v.vca.gain.setValueAtTime(v.vca.gain.value, audioCtx.currentTime);
+      v.vca.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    }
+  });
+  
+  // Fade pink noise up slightly as "landfill exposed"
+  if (pinkGain) {
+    pinkGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    pinkGain.gain.setValueAtTime(pinkGain.gain.value, audioCtx.currentTime);
+    pinkGain.gain.linearRampToValueAtTime(0.02, audioCtx.currentTime + 2);
+  }
+  
+  statusLineEl.textContent = 'BUDGET EXHAUSTED. LANDFILL EXPOSED.';
+  statusLineEl.classList.add('final');
+  budgetTotalEl.classList.add('critical');
+}
+
+function enterSilencePhase() {
+  phase = 'silence';
+  
+  // Fade everything to silence
+  if (masterGain) {
+    masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, audioCtx.currentTime);
+    masterGain.gain.linearRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
+  }
+  
+  statusLineEl.textContent = 'SILENCE. ALLOWANCE SPENT.';
+  
+  // Stop audio after fade
+  setTimeout(() => {
+    stopAudio();
+  }, 2000);
+}
+
+// ===== AUDIO LOOP =====
+function scheduleVoices() {
+  if (phase !== 'running') return;
+  
+  const now = audioCtx.currentTime;
+  
+  CONFIG.bands.forEach((band, i) => {
+    if (nextEventTimes[i] <= now + 0.1) {
+      triggerVoice(i, band.voice, Math.max(now, nextEventTimes[i]));
+    }
+  });
+  
+  // Clean up finished voices
+  activeVoices = activeVoices.filter(v => v.decayEndTime > now);
+  
+  // Update row active states
+  CONFIG.bands.forEach((band, i) => {
+    const row = document.getElementById(`row-${band.id}`);
+    const hasActive = activeVoices.some(v => v.bandIdx === i && v.stopTime > now);
+    if (row) row.classList.toggle('active', hasActive);
+    const statusEl = document.getElementById(`status-${band.id}`);
+    if (statusEl) {
+      if (hasActive) statusEl.textContent = 'ACTIVE';
+      else if (bandBudgets[i] <= 0) statusEl.textContent = 'DEPLETED';
+      else statusEl.textContent = 'IDLE';
+    }
+  });
+}
+
+// ===== VISUAL RENDER =====
+function resizeCanvas() {
+  const rect = gridCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  gridCanvas.width = rect.width * dpr;
+  gridCanvas.height = rect.height * dpr;
+  gridCtx.scale(dpr, dpr);
+  gridCanvas.style.width = rect.width + 'px';
+  gridCanvas.style.height = rect.height + 'px';
+}
+
+function renderGrid() {
+  const width = gridCanvas.width / (window.devicePixelRatio || 1);
+  const height = gridCanvas.height / (window.devicePixelRatio || 1);
+  
+  gridCtx.clearRect(0, 0, width, height);
+  
+  const nBands = CONFIG.bands.length;
+  const colWidth = width / nBands;
+  const padding = 8;
+  const barMaxHeight = height - padding * 2;
+  
+  CONFIG.bands.forEach((band, i) => {
+    const x = i * colWidth;
+    const budgetRatio = bandBudgets[i] / (CONFIG.totalBudget / nBands);
+    const barHeight = barMaxHeight * Math.max(0, budgetRatio);
+    const y = height - padding - barHeight;
+    
+    // Background track
+    gridCtx.fillStyle = '#f0ebe3';
+    gridCtx.fillRect(x + padding, padding, colWidth - padding * 2, barMaxHeight);
+    
+    // Budget bar
+    const grad = gridCtx.createLinearGradient(0, height - padding, 0, padding);
+    grad.addColorStop(0, band.color);
+    grad.addColorStop(1, lightenColor(band.color, 0.3));
+    gridCtx.fillStyle = grad;
+    gridCtx.fillRect(x + padding, y, colWidth - padding * 2, barHeight);
+    
+    // Band label at bottom
+    gridCtx.fillStyle = '#9a9690';
+    gridCtx.font = '10px IBM Plex Mono';
+    gridCtx.textAlign = 'center';
+    gridCtx.fillText(band.label.split(' ')[0], x + colWidth / 2, height - 2);
+    
+    // Depletion indicator
+    if (budgetRatio <= 0) {
+      gridCtx.fillStyle = 'rgba(184, 74, 58, 0.4)';
+      gridCtx.fillRect(x + padding, padding, colWidth - padding * 2, barMaxHeight);
+      gridCtx.fillStyle = '#b84a3a';
+      gridCtx.font = 'bold 11px IBM Plex Mono';
+      gridCtx.fillText('Ø', x + colWidth / 2, height / 2 + 4);
+    }
+  });
+  
+  // Phase overlay
+  if (phase === 'landfill') {
+    const t = (audioCtx.currentTime - landfillStartTime) / 8; // 8 sec landfill phase
+    if (t < 1) {
+      gridCtx.fillStyle = `rgba(61, 90, 107, ${0.15 * (1 - t)})`;
+      gridCtx.fillRect(0, 0, width, height);
+      gridCtx.fillStyle = '#3d5a6b';
+      gridCtx.font = '14px IBM Plex Mono';
+      gridCtx.textAlign = 'center';
+      gridCtx.fillText('LANDFILL', width / 2, height / 2 + 5);
+    }
+  } else if (phase === 'silence') {
+    gridCtx.fillStyle = 'rgba(45, 42, 38, 0.9)';
+    gridCtx.fillRect(0, 0, width, height);
+    gridCtx.fillStyle = '#faf8f5';
+    gridCtx.font = '14px IBM Plex Mono';
+    gridCtx.textAlign = 'center';
+    gridCtx.fillText('SILENCE', width / 2, height / 2 + 5);
+  }
+}
+
+function lightenColor(hex, amount) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, (num >> 16) + amount * 255);
+  const g = Math.min(255, ((num >> 8) & 0xFF) + amount * 255);
+  const b = Math.min(255, (num & 0xFF) + amount * 255);
+  return `rgb(${r|0}, ${g|0}, ${b|0})`;
+}
+
+// ===== MAIN LOOP =====
+let lastVisualUpdate = 0;
+function mainLoop() {
+  if (!isPlaying) return;
+  
+  const now = audioCtx.currentTime;
+  const deltaTime = now - (lastVisualUpdate / 1000);
+  
+  scheduleVoices();
+  updateBudget(deltaTime);
+  
+  // Update DOM budget displays
+  budgetTotalEl.textContent = Math.max(0, budget).toFixed(0);
+  budgetTotalEl.classList.toggle('warning', budget < CONFIG.totalBudget * 0.3 && budget > 0);
+  budgetTotalEl.classList.toggle('critical', budget <= CONFIG.totalBudget * 0.1 && budget > 0);
+  
+  CONFIG.bands.forEach((band, i) => {
+    const budgetEl = document.getElementById(`budget-${band.id}`);
+    const barEl = document.getElementById(`bar-${band.id}`);
+    const perBand = CONFIG.totalBudget / CONFIG.bands.length;
+    const ratio = Math.max(0, bandBudgets[i] / perBand);
+    if (budgetEl) budgetEl.textContent = Math.max(0, bandBudgets[i]).toFixed(0);
+    if (barEl) barEl.style.width = (ratio * 100) + '%';
+  });
+  
+  // Visual grid at limited frame rate
+  const nowMs = performance.now();
+  if (nowMs - lastVisualUpdate >= CONFIG.barUpdateInterval) {
+    renderGrid();
+    lastVisualUpdate = nowMs;
+  }
+  
+  // Phase transitions
+  if (phase === 'landfill' && audioCtx.currentTime - landfillStartTime > 8) {
+    enterSilencePhase();
+  }
+  
+  animationId = requestAnimationFrame(mainLoop);
+}
+
+// ===== AUDIO SETUP / TEARDOWN =====
+function startAudio() {
+  if (audioCtx) return;
+  
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(audioCtx.destination);
+  
+  // Pink noise floor
+  pinkNoiseNode = createPinkNoise(audioCtx);
+  pinkGain = audioCtx.createGain();
+  pinkGain.gain.value = CONFIG.pinkFloorLevel;
+  pinkNoiseNode.connect(pinkGain).connect(masterGain);
+  
+  // Initialize scheduling
+  nextEventTimes = CONFIG.bands.map(() => audioCtx.currentTime + 0.5);
+  activeVoices = [];
+  startTime = audioCtx.currentTime;
+  phase = 'running';
+  budget = CONFIG.totalBudget;
+  const perBand = CONFIG.totalBudget / CONFIG.bands.length;
+  bandBudgets = CONFIG.bands.map(() => perBand);
+  
+  lastVisualUpdate = performance.now();
+  animationId = requestAnimationFrame(mainLoop);
+  
+  statusLineEl.textContent = 'AUDIT IN PROGRESS. ALLOWANCE DEPLETING.';
+  statusLineEl.classList.remove('final');
+  budgetTotalEl.classList.remove('critical', 'warning');
+}
+
+function stopAudio() {
+  isPlaying = false;
+  playBtn.textContent = 'BEGIN AUDIT';
+  playBtn.classList.remove('playing');
+  playBtn.disabled = false;
+  
+  if (animationId) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+  
+  if (audioCtx) {
+    // Stop all sources
+    if (pinkNoiseNode) {
+      pinkNoiseNode.disconnect();
+      pinkNoiseNode = null;
+    }
+    activeVoices.forEach(v => {
+      try { v.osc.stop(); } catch (e) {}
+    });
+    activeVoices = [];
+    
+    audioCtx.close();
+    audioCtx = null;
+    masterGain = null;
+    pinkGain = null;
+  }
+  
+  // Reset visuals
+  initLedger();
+  renderGrid();
+  budgetTotalEl.textContent = CONFIG.totalBudget;
+  statusLineEl.textContent = 'PRESS "BEGIN AUDIT" TO START.';
+  statusLineEl.classList.remove('final');
+  budgetTotalEl.classList.remove('critical', 'warning');
+}
+
+// ===== EVENT HANDLERS =====
+playBtn.addEventListener('click', () => {
+  if (isPlaying) {
+    stopAudio();
+  } else {
+    isPlaying = true;
+    playBtn.textContent = 'STOP AUDIT';
+    playBtn.classList.add('playing');
+    startAudio();
+  }
+});
+
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  renderGrid();
+});
+
+// ===== INIT =====
+initLedger();
+resizeCanvas();
+renderGrid();
+
+  </script>
+</body>
+</html>

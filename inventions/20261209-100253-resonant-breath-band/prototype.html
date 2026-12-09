@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Resonant Breath Band — Prototype</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --fg: #e8eaf0;
+      --muted: #6b7280;
+      --accent: #22d3ee;
+      --accent-dim: #0891b2;
+      --warn: #f59e0b;
+      --card: #11141a;
+      --border: #1f2937;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(17,20,26,0.9);
+      backdrop-filter: blur(8px);
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: 0.3px; }
+    header p { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    main { flex: 1; padding: 16px; display: grid; gap: 16px; }
+    @media (min-width: 768px) { main { grid-template-columns: 1fr 380px; padding: 24px; gap: 24px; } }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .panel h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 12px; font-weight: 600; }
+    .breath-area { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280px; position: relative; }
+    .breath-ring {
+      width: 200px; height: 200px;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      position: relative;
+      transition: transform 0.1s linear, border-color 0.1s linear, box-shadow 0.1s linear;
+      transform-origin: center;
+    }
+    .breath-ring::before {
+      content: '';
+      position: absolute; inset: -6px;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, var(--accent), transparent 60%);
+      opacity: 0;
+      filter: blur(8px);
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+    .breath-ring.active::before { opacity: 0.4; }
+    .breath-ring.haptic-on { border-color: var(--accent); box-shadow: 0 0 32px rgba(34,211,238,0.3); }
+    .breath-ring.visual-on { border-color: var(--accent); }
+    .breath-ring.combined { border-color: var(--accent); box-shadow: 0 0 48px rgba(34,211,238,0.5); }
+    .breath-label { margin-top: 16px; font-size: 0.9rem; color: var(--muted); text-align: center; }
+    .breath-label strong { color: var(--fg); font-size: 1.1rem; }
+    .phase-display { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
+    .mode-toggle { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .mode-btn {
+      flex: 1; min-width: 80px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      border-radius: 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mode-btn:hover { border-color: var(--accent-dim); }
+    .mode-btn.active { background: var(--accent); color: #001014; border-color: var(--accent); font-weight: 600; }
+    .control-row { display: grid; gap: 16px; margin-bottom: 16px; }
+    @media (min-width: 480px) { .control-row { grid-template-columns: 1fr 1fr; } }
+    .control-group label { display: block; font-size: 0.7rem; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px; }
+    .control-group input[type=range] { width: 100%; accent-color: var(--accent); }
+    .control-group select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); border-radius: 10px; font-size: 0.85rem; cursor: pointer; }
+    .control-group .value { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; color: var(--accent); font-size: 0.9rem; margin-top: 4px; }
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+    .btn {
+      flex: 1; min-width: 100px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.05s, opacity 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #001014; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-secondary { background: var(--border); color: var(--fg); border: 1px solid var(--border); }
+    .btn-danger { background: #7f1d1d; color: #fecaca; }
+    .status { font-size: 0.75rem; color: var(--muted); margin-top: 12px; text-align: center; }
+    .status.connected { color: var(--accent); }
+    .status.recording { color: #f87171; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .chart-area { position: relative; height: 200px; margin-top: 8px; }
+    canvas { width: 100%; height: 100%; display: block; }
+    .legend { display: flex; gap: 16px; justify-content: center; font-size: 0.65rem; margin-top: 8px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend-color { width: 16px; height: 3px; border-radius: 2px; }
+    .instructions {
+      font-size: 0.75rem;
+      line-height: 1.6;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .instructions strong { color: var(--fg); }
+    .instructions ul { margin: 8px 0 0 18px; }
+    .instructions li { margin: 4px 0; }
+    .footnote { font-size: 0.65rem; color: var(--muted); text-align: center; padding: 16px; }
+    .footnote a { color: var(--accent); text-decoration: none; }
+    .footnote a:hover { text-decoration: underline; }
+    .mic-indicator { display: inline-flex; align-items: center; gap: 6px; font-size: 0.7rem; color: var(--muted); }
+    .mic-indicator.active { color: #f87171; }
+    .mic-indicator .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background 0.15s; }
+    .mic-indicator.active .dot { background: #f87171; box-shadow: 0 0 8px #f87171; }
+    .haptic-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(34,211,238,0.1); border: 1px solid var(--accent-dim); border-radius: 999px; font-size: 0.65rem; color: var(--accent); margin-bottom: 12px; }
+    .haptic-badge.unavailable { background: rgba(245,158,11,0.1); border-color: var(--warn); color: var(--warn); }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Resonant Breath Band — Prototype</h1>
+    <p>Test the 0.1 Hz haptic envelope (5 s rise / 5 s fall) from Bouny 2023</p>
+  </header>
+  <main>
+    <section class="panel" aria-labelledby="breath-title">
+      <h2 id="breath-title">Breathing Guide</h2>
+      <div class="haptic-badge" id="hapticBadge">
+        <span id="hapticIcon">⏳</span>
+        <span id="hapticText">Checking Vibration API…</span>
+      </div>
+      <div class="breath-area">
+        <div class="breath-ring" id="breathRing" role="img" aria-label="Breathing guide ring"></div>
+        <div class="breath-label">
+          Target: <strong class="phase-display" id="targetPhase">0.00</strong> rad
+          <span id="userPhaseContainer" style="display:none; margin-left:16px;">| Your: <strong class="phase-display" id="userPhase">0.00</strong> rad</span>
+          <span id="errorContainer" style="display:none; margin-left:16px;">| Error: <strong class="phase-display" id="phaseError">0.00</strong> rad</span>
+        </div>
+      </div>
+      <div class="mode-toggle" role="radiogroup" aria-label="Feedback mode">
+        <button class="mode-btn" data-mode="visual" role="radio" aria-checked="true">Visual only</button>
+        <button class="mode-btn" data-mode="haptic" role="radio" aria-checked="false">Haptic only</button>
+        <button class="mode-btn active" data-mode="combined" role="radio" aria-checked="true">Combined</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="startBtn" aria-label="Start session">Start</button>
+        <button class="btn btn-secondary" id="pauseBtn" disabled aria-label="Pause session">Pause</button>
+        <button class="btn btn-danger" id="stopBtn" disabled aria-label="Stop and export">Stop & Export CSV</button>
+      </div>
+      <div class="status" id="status" aria-live="polite">Ready. Press Start to begin.</div>
+    </section>
+    <aside>
+      <section class="panel" aria-labelledby="controls-title">
+        <h2 id="controls-title">Parameters</h2>
+        <div class="control-row">
+          <div class="control-group">
+            <label for="freqRange">Frequency (Hz)</label>
+            <input type="range" id="freqRange" min="0.05" max="0.2" step="0.01" value="0.1" aria-describedby="freqVal">
+            <div class="value" id="freqVal">0.10 Hz</div>
+          </div>
+          <div class="control-group">
+            <label for="waveformSelect">Waveform</label>
+            <select id="waveformSelect" aria-describedby="waveformVal">
+              <option value="sinusoid">Sinusoid</option>
+              <option value="linear">Linear ramp</option>
+              <option value="exponential">Exponential</option>
+            </select>
+            <div class="value" id="waveformVal">Sinusoid</div>
+          </div>
+        </div>
+        <div class="control-row">
+          <div class="control-group">
+            <label for="dutyRange">Duty cycle (rise fraction)</label>
+            <input type="range" id="dutyRange" min="0.1" max="0.9" step="0.05" value="0.5" aria-describedby="dutyVal">
+            <div class="value" id="dutyVal">0.50 (50% rise)</div>
+          </div>
+          <div class="control-group">
+            <label for="inputSelect">User input</label>
+            <select id="inputSelect" aria-describedby="inputVal">
+              <option value="space">Spacebar</option>
+              <option value="mic">Microphone</option>
+              <option value="none">None (target only)</option>
+            </select>
+            <div class="value" id="inputVal">Spacebar</div>
+          </div>
+        </div>
+        <div class="mic-indicator" id="micIndicator" style="display:none;">
+          <span class="dot"></span>
+          <span>Microphone level: <strong id="micLevel">0</strong>%</span>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="chart-title">
+        <h2 id="chart-title">Entrainment Trace</h2>
+        <div class="chart-area" id="chartArea">
+          <canvas id="chart" aria-label="Real-time phase plot: target (cyan) vs user (orange)"></canvas>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-color" style="background:#22d3ee"></span> Target phase</div>
+          <div class="legend-item"><span class="legend-color" style="background:#f97316"></span> User phase</div>
+          <div class="legend-item"><span class="legend-color" style="background:#f87171"></span> Phase error</div>
+        </div>
+      </section>
+      <section class="panel instructions" aria-labelledby="instructions-title">
+        <h2 id="instructions-title" style="margin-bottom:8px; color:var(--fg); font-size:0.85rem;">Quick Start</h2>
+        <ol style="margin-left:18px; line-height:1.8;">
+          <li><strong>Choose mode:</strong> Visual shows the ring; Haptic vibrates your phone; Combined does both.</li>
+          <li><strong>Set frequency:</strong> 0.10 Hz = 10 s cycle (5 s in, 5 s out). Range 0.05–0.2 Hz.</li>
+          <li><strong>Pick waveform:</strong> Sinusoid (smooth), Linear (constant rate), Exponential (slow start/end).</li>
+          <li><strong>Select input:</strong> Spacebar (tap each breath), Microphone (blow gently), or None.</li>
+          <li><strong>Press Start.</strong> Breathe with the ring. Tap spacebar at each inhale start.</li>
+          <li><strong>Stop & Export</strong> downloads a CSV with timestamps, target phase, user phase, and error.</li>
+        </ol>
+        <p style="margin-top:12px; font-size:0.7rem;">Wellness tool only — not medical advice. Based on Bouny et al. 2023 (Sensors 23:4494) 0.1 Hz haptic envelope.</p>
+      </section>
+    </aside>
+  </main>
+  <footer class="footnote">
+    Prototype for exploring resonant breathing entrainment. <a href="https://doi.org/10.3390/s23104494" target="_blank" rel="noopener">Bouny 2023</a> • Vibration API • No data leaves this page.
+  </footer>
+  <script>
+    // ============ State ============
+    const state = {
+      running: false,
+      paused: false,
+      mode: 'combined', // visual, haptic, combined
+      frequency: 0.1, // Hz
+      waveform: 'sinusoid',
+      duty: 0.5,
+      inputMode: 'space',
+      startTime: 0,
+      pauseOffset: 0,
+      animationId: null,
+      vibrationTimer: null,
+      lastVibrationTime: 0,
+      vibrationPattern: [],
+      vibrationIndex: 0,
+      userBreaths: [], // {time, phase}
+      targetPhases: [], // for chart
+      userPhases: [],
+      errors: [],
+      micStream: null,
+      audioContext: null,
+      analyser: null,
+      dataArray: null,
+      lastMicPeak: 0,
+      micThreshold: 0.15,
+      micCooldown: 0,
+      chartWidth: 0,
+      chartHeight: 0,
+      chartTimeWindow: 60, // seconds shown
+    };
+
+    // ============ DOM ============
+    const breathRing = document.getElementById('breathRing');
+    const targetPhaseEl = document.getElementById('targetPhase');
+    const userPhaseEl = document.getElementById('userPhase');
+    const userPhaseContainer = document.getElementById('userPhaseContainer');
+    const phaseErrorEl = document.getElementById('phaseError');
+    const errorContainer = document.getElementById('errorContainer');
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const freqRange = document.getElementById('freqRange');
+    const freqVal = document.getElementById('freqVal');
+    const waveformSelect = document.getElementById('waveformSelect');
+    const waveformVal = document.getElementById('waveformVal');
+    const dutyRange = document.getElementById('dutyRange');
+    const dutyVal = document.getElementById('dutyVal');
+    const inputSelect = document.getElementById('inputSelect');
+    const inputVal = document.getElementById('inputVal');
+    const micIndicator = document.getElementById('micIndicator');
+    const micLevel = document.getElementById('micLevel');
+    const modeBtns = document.querySelectorAll('.mode-btn');
+    const hapticBadge = document.getElementById('hapticBadge');
+    const hapticIcon = document.getElementById('hapticIcon');
+    const hapticText = document.getElementById('hapticText');
+    const chart = document.getElementById('chart');
+    const ctx = chart.getContext('2d');
+
+    // ============ Vibration API Check ============
+    const hasVibration = 'vibrate' in navigator;
+    if (hasVibration) {
+      hapticBadge.classList.remove('unavailable');
+      hapticIcon.textContent = '📳';
+      hapticText.textContent = 'Vibration API available';n    } else {
+      hapticBadge.classList.add('unavailable');
+      hapticIcon.textContent = '⚠️';
+      hapticText.textContent = 'Vibration API not supported — visual only';n      // Disable haptic modes
+      modeBtns.forEach(btn => {
+        if (btn.dataset.mode === 'haptic' || btn.dataset.mode === 'combined') {
+          btn.disabled = true;
+          btn.style.opacity = '0.5';
+        }
+      });
+      state.mode = 'visual';
+      updateModeUI();
+    }
+
+    // ============ Waveform Functions ============
+    function getPhaseProgress(t) {
+      // t in [0,1) over one cycle
+      const d = state.duty;
+      switch (state.waveform) {
+        case 'sinusoid':
+          return (1 - Math.cos(t * 2 * Math.PI)) / 2; // 0 to 1
+        case 'linear':
+          if (t < d) return t / d; // rise
+          return 1 - (t - d) / (1 - d); // fall
+        case 'exponential':
+          if (t < d) return 1 - Math.exp(-4 * t / d);
+          return Math.exp(-4 * (t - d) / (1 - d));
+        default:
+          return (1 - Math.cos(t * 2 * Math.PI)) / 2;
+      }
+    }
+
+    function getTargetPhase(elapsed) {
+      const period = 1 / state.frequency;
+      const cyclePos = (elapsed % period) / period;
+      return getPhaseProgress(cyclePos) * 2 * Math.PI;
+    }
+
+    function getRingScale(phase) {
+      // phase 0 to 2π -> scale 0.6 to 1.4
+      return 0.6 + (phase / (2 * Math.PI)) * 0.8;
+    }
+
+    // ============ Vibration Pattern Generation ============
+    function generateVibrationPattern() {
+      const periodMs = 1000 / state.frequency;
+      const riseMs = periodMs * state.duty;
+      const fallMs = periodMs * (1 - state.duty);
+      const steps = 20; // vibration intensity steps per half-cycle
+      const pattern = [];
+      let lastIntensity = 0;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const intensity = Math.round(getPhaseProgress(t) * 255);
+        const duration = Math.round(riseMs / steps);
+        if (intensity !== lastIntensity) {
+          pattern.push(intensity - lastIntensity > 0 ? intensity - lastIntensity : 0);
+          pattern.push(duration);
+        } else {
+          pattern[pattern.length - 1] += duration;
+        }
+        lastIntensity = intensity;
+      }
+      // Fall
+      lastIntensity = 255;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const intensity = Math.round((1 - getPhaseProgress(t)) * 255);
+        const duration = Math.round(fallMs / steps);
+        if (intensity !== lastIntensity) {
+          pattern.push(lastIntensity - intensity > 0 ? lastIntensity - intensity : 0);
+          pattern.push(duration);
+        } else {
+          pattern[pattern.length - 1] += duration;
+        }
+        lastIntensity = intensity;
+      }
+      // Vibration API expects [vibrate, pause, vibrate, pause...] in ms
+      // But we can't do variable intensity. We'll use a simpler approach:
+      // vibrate during rise, pause during fall, or use a pulsing pattern.
+      // Actually, Vibration API only does on/off. We'll simulate envelope with pulsing.
+      return { riseMs, fallMs, periodMs };
+    }
+
+    function startVibrationLoop() {
+      if (!hasVibration || (state.mode !== 'haptic' && state.mode !== 'combined')) return;
+      const { riseMs, fallMs, periodMs } = generateVibrationPattern();
+      // Simple pattern: vibrate for riseMs, pause for fallMs
+      // But Vibration API takes a pattern array. We'll use a repeating pattern.
+      // Navigator.vibrate doesn't repeat automatically. We'll use setInterval.
+      let inRise = true;
+      function vibrateStep() {
+        if (!state.running || state.paused) return;
+        if (inRise) {
+          navigator.vibrate(Math.min(riseMs, 5000)); // cap at 5s
+          inRise = false;
+          state.vibrationTimer = setTimeout(vibrateStep, riseMs);
+        } else {
+          inRise = true;
+          state.vibrationTimer = setTimeout(vibrateStep, fallMs);
+        }
+      }
+      vibrateStep();
+    }
+
+    function stopVibration() {
+      if (state.vibrationTimer) {
+        clearTimeout(state.vibrationTimer);
+        state.vibrationTimer = null;
+      }
+      if (hasVibration) navigator.vibrate(0);
+    }
+
+    // ============ Microphone Input ============
+    async function initMicrophone() {
+      try {
+        state.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const source = state.audioContext.createMediaStreamSource(state.micStream);
+        state.analyser = state.audioContext.createAnalyser();
+        state.analyser.fftSize = 2048;
+        state.analyser.smoothingTimeConstant = 0.3;
+        source.connect(state.analyser);
+        state.dataArray = new Uint8Array(state.analyser.frequencyBinCount);
+        micIndicator.style.display = 'inline-flex';
+        analyzeMic();
+      } catch (e) {
+        console.warn('Mic access denied:', e);
+        state.inputMode = 'space';
+        inputSelect.value = 'space';
+        updateInputUI();
+        alert('Microphone access denied. Falling back to spacebar.');
+      }
+    }
+
+    function analyzeMic() {
+      if (!state.analyser || !state.running || state.paused) {
+        if (state.running && !state.paused) requestAnimationFrame(analyzeMic);
+        return;
+      }
+      state.analyser.getByteFrequencyData(state.dataArray);
+      // Sum low frequencies (0-500 Hz approx)
+      let sum = 0;
+      const bins = Math.min(50, state.dataArray.length);
+      for (let i = 0; i < bins; i++) sum += state.dataArray[i];
+      const avg = sum / bins / 255; // 0-1
+      micLevel.textContent = Math.round(avg * 100);
+      micIndicator.classList.toggle('active', avg > state.micThreshold);
+      
+      // Detect breath peak (blow)
+      if (avg > state.micThreshold && state.micCooldown <= 0) {
+        registerUserBreath();
+        state.micCooldown = 2000; // 2s cooldown
+      }
+      if (state.micCooldown > 0) state.micCooldown -= 50;
+      
+      requestAnimationFrame(analyzeMic);
+    }
+
+    function stopMicrophone() {
+      if (state.micStream) {
+        state.micStream.getTracks().forEach(t => t.stop());
+        state.micStream = null;
+      }
+      if (state.audioContext) {
+        state.audioContext.close();
+        state.audioContext = null;
+      }
+      micIndicator.style.display = 'none';
+    }
+
+    // ============ User Breath Registration ============
+    function registerUserBreath() {
+      const now = performance.now();
+      const elapsed = (now - state.startTime - state.pauseOffset) / 1000;
+      const targetPhase = getTargetPhase(elapsed);
+      // User phase is 0 at inhale start (we define inhale start as phase 0)
+      // But we need to map user's press to a phase. Let's say press = inhale start = phase 0.
+      // So user phase = 0, target phase = current target phase.
+      // Error = minimal angular difference.
+      let error = targetPhase - 0;
+      while (error > Math.PI) error -= 2 * Math.PI;
+      while (error < -Math.PI) error += 2 * Math.PI;
+      
+      state.userBreaths.push({ time: now, targetPhase, userPhase: 0, error });
+      
+      // For chart: we'll interpolate user phase between breaths
+      // Store the breath event
+    }
+
+    // ============ Animation Loop ============
+    function animate(timestamp) {
+      if (!state.running) return;
+      if (state.paused) {
+        state.animationId = requestAnimationFrame(animate);
+        return;
+      }
+      
+      const elapsed = (timestamp - state.startTime - state.pauseOffset) / 1000;
+      const targetPhase = getTargetPhase(elapsed);
+      const scale = getRingScale(targetPhase);
+      
+      // Update ring
+      breathRing.style.transform = `scale(${scale})`;
+      targetPhaseEl.textContent = targetPhase.toFixed(2);
+      
+      // Update user phase display (interpolated since last breath)
+      if (state.inputMode !== 'none' && state.userBreaths.length > 0) {
+        userPhaseContainer.style.display = 'inline';
+        errorContainer.style.display = 'inline';
+        const lastBreath = state.userBreaths[state.userBreaths.length - 1];
+        const timeSinceBreath = (timestamp - lastBreath.time) / 1000;
+        const userFreq = state.frequency; // assume user tries to match
+        const userPhase = (timeSinceBreath * userFreq * 2 * Math.PI) % (2 * Math.PI);
+        userPhaseEl.textContent = userPhase.toFixed(2);
+        let error = targetPhase - userPhase;
+        while (error > Math.PI) error -= 2 * Math.PI;
+        while (error < -Math.PI) error += 2 * Math.PI;
+        phaseErrorEl.textContent = error.toFixed(2);
+        phaseErrorEl.style.color = Math.abs(error) < 0.5 ? '#22c55e' : (Math.abs(error) < 1.0 ? '#f59e0b' : '#ef4444');
+      } else {
+        userPhaseContainer.style.display = 'none';
+        errorContainer.style.display = 'none';
+      }
+      
+      // Record for chart (every frame ~60fps, but we'll downsample)
+      if (Math.floor(timestamp) % 3 === 0) { // ~20fps
+        state.targetPhases.push({ time: timestamp, phase: targetPhase });
+        if (state.userBreaths.length > 0) {
+          const lastBreath = state.userBreaths[state.userBreaths.length - 1];
+          const timeSinceBreath = (timestamp - lastBreath.time) / 1000;
+          const userPhase = (timeSinceBreath * state.frequency * 2 * Math.PI) % (2 * Math.PI);
+          state.userPhases.push({ time: timestamp, phase: userPhase });
+          let error = targetPhase - userPhase;
+          while (error > Math.PI) error -= 2 * Math.PI;
+          while (error < -Math.PI) error += 2 * Math.PI;
+          state.errors.push({ time: timestamp, error });
+        } else {
+          state.userPhases.push({ time: timestamp, phase: null });
+          state.errors.push({ time: timestamp, error: null });
+        }
+        // Trim old data (> chartTimeWindow seconds)
+        const cutoff = timestamp - state.chartTimeWindow * 1000;
+        state.targetPhases = state.targetPhases.filter(d => d.time > cutoff);
+        state.userPhases = state.userPhases.filter(d => d.time > cutoff);
+        state.errors = state.errors.filter(d => d.time > cutoff);
+      }
+      
+      drawChart();
+      state.animationId = requestAnimationFrame(animate);
+    }
+
+    // ============ Chart Drawing ============
+    function resizeChart() {
+      const rect = chart.parentElement.getBoundingClientRect();
+      state.chartWidth = rect.width;
+      state.chartHeight = rect.height;
+      chart.width = state.chartWidth * devicePixelRatio;
+      chart.height = state.chartHeight * devicePixelRatio;
+      ctx.scale(devicePixelRatio, devicePixelRatio);
+    }
+
+    function drawChart() {
+      if (state.chartWidth === 0) resizeChart();
+      const w = state.chartWidth;
+      const h = state.chartHeight;
+      ctx.clearRect(0, 0, w, h);
+      
+      // Grid
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = h * i / 4;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      for (let i = 1; i < 6; i++) {
+        const x = w * i / 6;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      
+      // Time axis: rightmost = now, leftmost = now - chartTimeWindow
+      const now = performance.now();
+      const timeStart = now - state.chartTimeWindow * 1000;
+      const timeToX = t => w * (t - timeStart) / (state.chartTimeWindow * 1000);
+      const phaseToY = p => h - (p / (2 * Math.PI)) * h;
+      const errorToY = e => h/2 - (e / Math.PI) * (h/2);
+      
+      // Target phase (cyan)
+      if (state.targetPhases.length > 1) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        state.targetPhases.forEach((d, i) => {
+          const x = timeToX(d.time);
+          const y = phaseToY(d.phase);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      
+      // User phase (orange)
+      const validUser = state.userPhases.filter(d => d.phase !== null);
+      if (validUser.length > 1) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2;
+        validUser.forEach((d, i) => {
+          const x = timeToX(d.time);
+          const y = phaseToY(d.phase);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      
+      // Error (red)
+      const validError = state.errors.filter(d => d.error !== null);
+      if (validError.length > 1) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        validError.forEach((d, i) => {
+          const x = timeToX(d.time);
+          const y = errorToY(d.error);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      
+      // Zero error line
+      ctx.beginPath();
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 1;
+      ctx.moveTo(0, h/2);
+      ctx.lineTo(w, h/2);
+      ctx.stroke();
+    }
+
+    // ============ CSV Export ============
+    function exportCSV() {
+      if (state.userBreaths.length === 0) {
+        alert('No breath data recorded yet.');
+        return;
+      }
+      const rows = [['timestamp_ms', 'elapsed_s', 'target_phase_rad', 'user_phase_rad', 'phase_error_rad']];
+      state.userBreaths.forEach(b => {
+        const elapsed = (b.time - state.startTime - state.pauseOffset) / 1000;
+        rows.push([b.time.toFixed(0), elapsed.toFixed(3), b.targetPhase.toFixed(4), b.userPhase.toFixed(4), b.error.toFixed(4)]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `breath-session-${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ============ UI Updates ============
+    function updateModeUI() {
+      modeBtns.forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active);
+      });
+      breathRing.classList.remove('visual-on', 'haptic-on', 'combined', 'active');
+      if (state.running && !state.paused) {
+        breathRing.classList.add('active');
+        if (state.mode === 'visual') breathRing.classList.add('visual-on');
+        else if (state.mode === 'haptic') breathRing.classList.add('haptic-on');
+        else breathRing.classList.add('combined');
+      }
+    }
+
+    function updateInputUI() {
+      inputVal.textContent = inputSelect.options[inputSelect.selectedIndex].text;
+      state.inputMode = inputSelect.value;
+      if (state.inputMode === 'mic') {
+        initMicrophone();
+      } else {
+        stopMicrophone();
+      }
+    }
+
+    function setStatus(text, className = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status ' + className;
+    }
+
+    // ============ Controls ============
+    freqRange.addEventListener('input', () => {
+      state.frequency = parseFloat(freqRange.value);
+      freqVal.textContent = state.frequency.toFixed(2) + ' Hz';
+    });
+    waveformSelect.addEventListener('change', () => {
+      state.waveform = waveformSelect.value;
+      waveformVal.textContent = waveformSelect.options[waveformSelect.selectedIndex].text;
+    });
+    dutyRange.addEventListener('input', () => {
+      state.duty = parseFloat(dutyRange.value);
+      dutyVal.textContent = state.duty.toFixed(2) + ' (' + Math.round(state.duty * 100) + '% rise)';
+    });
+    inputSelect.addEventListener('change', updateInputUI);
+    
+    modeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        state.mode = btn.dataset.mode;
+        updateModeUI();
+        if (state.running && !state.paused) {
+          stopVibration();
+          startVibrationLoop();
+        }
+      });
+    });
+
+    // Spacebar input
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && state.running && !state.paused && state.inputMode === 'space') {
+        e.preventDefault();
+        registerUserBreath();
+      }
+    });
+
+    // Touch on ring also registers breath (mobile friendly)
+    breathRing.addEventListener('click', () => {
+      if (state.running && !state.paused && state.inputMode === 'space') {
+        registerUserBreath();
+      }
+    });
+
+    // Start/Pause/Stop
+    startBtn.addEventListener('click', () => {
+      if (state.running && state.paused) {
+        // Resume
+        state.paused = false;
+        state.pauseOffset += performance.now() - state.resumeTime;
+        startBtn.textContent = 'Start';
+        pauseBtn.disabled = false;
+        stopBtn.disabled = false;
+        setStatus('Running…', 'recording');
+        startVibrationLoop();
+        if (state.inputMode === 'mic' && !state.analyser) initMicrophone();
+        state.animationId = requestAnimationFrame(animate);
+        updateModeUI();
+      } else if (!state.running) {
+        // Fresh start
+        state.running = true;
+        state.paused = false;
+        state.startTime = performance.now();
+        state.pauseOffset = 0;
+        state.userBreaths = [];
+        state.targetPhases = [];
+        state.userPhases = [];
+        state.errors = [];
+        startBtn.textContent = 'Restart';
+        pauseBtn.disabled = false;
+        stopBtn.disabled = false;
+        freqRange.disabled = true;
+        waveformSelect.disabled = true;
+        dutyRange.disabled = true;
+        inputSelect.disabled = true;
+        modeBtns.forEach(b => b.disabled = true);
+        setStatus('Running…', 'recording');
+        startVibrationLoop();
+        if (state.inputMode === 'mic') initMicrophone();
+        state.animationId = requestAnimationFrame(animate);
+        updateModeUI();
+      }
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      if (state.running && !state.paused) {
+        state.paused = true;
+        state.resumeTime = performance.now();
+        stopVibration();
+        if (state.inputMode === 'mic') stopMicrophone();
+        pauseBtn.textContent = 'Resume';
+        setStatus('Paused', '');
+        updateModeUI();
+      } else if (state.running && state.paused) {
+        // Handled by startBtn
+        startBtn.click();
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      state.running = false;
+      state.paused = false;
+      if (state.animationId) cancelAnimationFrame(state.animationId);
+      stopVibration();
+      stopMicrophone();
+      startBtn.textContent = 'Start';
+      pauseBtn.textContent = 'Pause';
+      pauseBtn.disabled = true;
+      stopBtn.disabled = true;
+      freqRange.disabled = false;
+      waveformSelect.disabled = false;
+      dutyRange.disabled = false;
+      inputSelect.disabled = false;
+      modeBtns.forEach(b => b.disabled = false);
+      if (!hasVibration) {
+        modeBtns.forEach(btn => {
+          if (btn.dataset.mode === 'haptic' || btn.dataset.mode === 'combined') btn.disabled = true;
+        });
+      }
+      setStatus('Stopped. Data ready for export.', '');
+      updateModeUI();
+      exportCSV();
+    });
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      state.chartWidth = 0; // force resize
+      drawChart();
+    });
+
+    // Initial draw
+    resizeChart();
+    drawChart();
+    updateModeUI();
+    updateInputUI();
+  </script>
+</body>
+</html>
