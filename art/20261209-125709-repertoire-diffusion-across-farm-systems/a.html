@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Repertoire Diffusion Across Farm Systems</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a0a0c; 
+    color: #e8e8ec; 
+    font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace; 
+    overflow-x: hidden; 
+    line-height: 1.4;
+  }
+  #canvas-container { 
+    position: relative; 
+    width: 100vw; 
+    height: 100vh; 
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .ui-layer { 
+    position: fixed; 
+    top: 0; left: 0; 
+    width: 100%; height: 100%; 
+    pointer-events: none; 
+    z-index: 10; 
+  }
+  .team-label { 
+    position: absolute; 
+    left: 2rem; 
+    padding: 0.5rem 1rem; 
+    font-size: 0.7rem; 
+    letter-spacing: 0.15em; 
+    text-transform: uppercase; 
+    opacity: 0.7; 
+    transition: opacity 0.3s; 
+    pointer-events: auto; 
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 2px;
+  }
+  .team-label:hover { opacity: 1; border-color: currentColor; }
+  .team-label.active { opacity: 1; border-color: currentColor; box-shadow: 0 0 20px currentColor; }
+  .oakland-label { top: 12%; color: #003831; background: #efb21e; }
+  .twins-label { top: 45%; color: #002b5c; background: #d31145; }
+  .guardians-label { top: 78%; color: #002b5c; background: #e31937; }
+  .title-block { 
+    position: absolute; 
+    top: 2rem; 
+    right: 2rem; 
+    text-align: right; 
+    max-width: 350px;
+    pointer-events: auto;
+  }
+  .title-block h1 { 
+    font-size: clamp(1.2rem, 3vw, 1.8rem); 
+    font-weight: 300; 
+    letter-spacing: -0.02em; 
+    line-height: 1.2; 
+    margin-bottom: 0.5rem; 
+    color: #fff; 
+  }
+  .title-block .subtitle { 
+    font-size: 0.7rem; 
+    color: #888; 
+    letter-spacing: 0.05em; 
+    line-height: 1.6;
+  }
+  .title-block .subtitle strong { color: #aaa; }
+  .legend { 
+    position: absolute; 
+    bottom: 120px; 
+    right: 2rem; 
+    display: flex; 
+    flex-direction: column; 
+    gap: 0.4rem; 
+    font-size: 0.65rem; 
+    opacity: 0.7;
+    pointer-events: auto;
+  }
+  .legend-item { 
+    display: flex; 
+    align-items: center; 
+    gap: 0.5rem; 
+    cursor: pointer; 
+    transition: opacity 0.2s;
+  }
+  .legend-item:hover { opacity: 1; }
+  .legend-item.dimmed { opacity: 0.2; }
+  .legend-swatch { 
+    width: 12px; height: 12px; 
+    border-radius: 50%; 
+    box-shadow: 0 0 8px currentColor;
+  }
+  .legend-item span { text-transform: capitalize; }
+  .timeline-container { 
+    position: fixed; 
+    bottom: 0; left: 0; 
+    width: 100%; 
+    height: 100px; 
+    background: linear-gradient(180deg, transparent, #0a0a0cee 20%, #0a0a0c); 
+    pointer-events: auto; 
+    z-index: 20; 
+    border-top: 1px solid #222;
+  }
+  .timeline-canvas { width: 100%; height: 100%; display: block; }
+  .tooltip { 
+    position: fixed; 
+    pointer-events: none; 
+    z-index: 30; 
+    background: rgba(10,10,12,0.95); 
+    border: 1px solid #333; 
+    padding: 0.75rem 1rem; 
+    font-size: 0.65rem; 
+    border-radius: 4px; 
+    opacity: 0; 
+    transition: opacity 0.15s; 
+    max-width: 220px; 
+    line-height: 1.5;
+  }
+  .tooltip.visible { opacity: 1; }
+  .tooltip strong { color: #efb21e; display: block; margin-bottom: 0.25rem; }
+  .tooltip .pitch-type { color: #d31145; }
+  .tooltip .spin-info { color: #00d4aa; font-family: monospace; }
+  .audio-toggle { 
+    position: fixed; 
+    bottom: 110px; 
+    left: 2rem; 
+    z-index: 25; 
+    padding: 0.5rem 1rem; 
+    background: #1a1a1d; 
+    border: 1px solid #333; 
+    color: #888; 
+    font-size: 0.65rem; 
+    cursor: pointer; 
+    border-radius: 4px; 
+    pointer-events: auto; 
+    transition: all 0.2s;
+  }
+  .audio-toggle:hover, .audio-toggle.active { 
+    border-color: #00d4aa; 
+    color: #00d4aa; 
+    background: #0f1a17;
+  }
+  .scroll-hint { 
+    position: fixed; 
+    bottom: 110px; 
+    right: 2rem; 
+    z-index: 25; 
+    font-size: 0.6rem; 
+    color: #555; 
+    letter-spacing: 0.1em; 
+    text-transform: uppercase; 
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+  .focus-indicator { 
+    position: fixed; 
+    top: 50%; left: 50%; 
+    transform: translate(-50%, -50%); 
+    pointer-events: none; 
+    z-index: 15; 
+    opacity: 0; 
+    transition: opacity 0.3s;
+  }
+  .focus-indicator.visible { opacity: 1; }
+  .focus-ring { 
+    width: 120px; height: 120px; 
+    border: 2px solid #00d4aa; 
+    border-radius: 50%; 
+    box-shadow: 0 0 30px #00d4aa, inset 0 0 30px rgba(0,212,170,0.1);
+    animation: breathe 3s infinite;
+  }
+  @keyframes breathe { 0%,100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.15); opacity: 1; } }
+  .focus-text { 
+    text-align: center; 
+    margin-top: 1rem; 
+    font-size: 0.7rem; 
+    color: #00d4aa; 
+    letter-spacing: 0.1em;
+  }
+  @media (max-width: 768px) { 
+    .title-block { top: 1rem; right: 1rem; left: 1rem; text-align: left; max-width: none; }
+    .team-label { left: 1rem; padding: 0.4rem 0.75rem; font-size: 0.6rem; }
+    .oakland-label { top: 10%; }
+    .twins-label { top: 42%; }
+    .guardians-label { top: 74%; }
+    .legend { bottom: 110px; right: 1rem; }
+    .audio-toggle { bottom: 110px; left: 1rem; }
+    .scroll-hint { bottom: 110px; right: 1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { 
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container"><canvas id="main-canvas"></canvas></div>
+<div class="ui-layer">
+  <div class="team-label oakland-label" data-team="0">Oakland Athletics · 1983–1986</div>
+  <div class="team-label twins-label" data-team="1">Minnesota Twins · 1987</div>
+  <div class="team-label guardians-label" data-team="2">Cleveland Indians · 1988–1989</div>
+  <div class="title-block">
+    <h1>Repertoire Diffusion Across Farm Systems</h1>
+    <div class="subtitle">Keith Atherton's six-year latent traverse. Three fine-tuning epochs. <strong>Scroll to diffuse.</strong></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <button class="audio-toggle" id="audio-toggle" aria-label="Toggle audio">Audio: Off</button>
+  <div class="scroll-hint">Scroll ↓</div>
+  <div class="focus-indicator" id="focus-indicator">
+    <div class="focus-ring"></div>
+    <div class="focus-text">Click band to isolate fine-tuning field</div>
+  </div>
+</div>
+<div class="timeline-container">
+  <canvas class="timeline-canvas" id="timeline-canvas"></canvas>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<script>
+// ============ DATA & CONFIG ============
+const TEAMS = [
+  {
+    id: 'oakland',
+    name: 'Oakland Athletics',
+    years: '1983–1986',
+    colors: { primary: '#003831', accent: '#efb21e', bg: '#003831', bgLight: '#004d44' },
+    crowd: { baseFreq: 80, density: 0.3, metallic: true, dome: false },
+    fieldType: 'analytic', // Moneyball: suppress walks, optimize K/BB
+    fieldStrength: 0.018,
+    eraData: [
+      { year: 1983, era: 4.52, fip: 4.18, xfip: 4.05, ip: 49.2 },
+      { year: 1984, era: 3.89, fip: 3.92, xfip: 3.88, ip: 85.1 },
+      { year: 1985, era: 3.42, fip: 3.61, xfip: 3.55, ip: 102.2 },
+      { year: 1986, era: 4.11, fip: 3.87, xfip: 3.79, ip: 98.0 }
+    ]
+  },
+  {
+    id: 'twins',
+    name: 'Minnesota Twins',
+    years: '1987',
+    colors: { primary: '#002b5c', accent: '#d31145', bg: '#002b5c', bgLight: '#003d7a' },
+    crowd: { baseFreq: 120, density: 0.6, metallic: false, dome: true },
+    fieldType: 'contact', // Contact suppression: induce weak contact
+    fieldStrength: 0.022,
+    eraData: [
+      { year: 1987, era: 4.73, fip: 4.31, xfip: 4.12, ip: 68.2 }
+    ]
+  },
+  {
+    id: 'guardians',
+    name: 'Cleveland Indians',
+    years: '1988–1989',
+    colors: { primary: '#002b5c', accent: '#e31937', bg: '#002b5c', bgLight: '#003d7a' },
+    crowd: { baseFreq: 100, density: 0.8, metallic: false, dome: false, wind: true },
+    fieldType: 'spin', // Spin efficiency: maximize useful spin
+    fieldStrength: 0.025,
+    eraData: [
+      { year: 1988, era: 3.98, fip: 3.85, xfip: 3.78, ip: 74.1 },
+      { year: 1989, era: 4.45, fip: 4.12, xfip: 4.01, ip: 62.0 }
+    ]
+  }
+];
+
+const PITCH_TYPES = [
+  { id: 'fastball', name: 'Fastball', color: '#ff4444', baseSpin: 2200, baseGyro: 15, baseVel: 92, cluster: { x: 0.25, y: 0.5 } },
+  { id: 'slider', name: 'Slider', color: '#44ff88', baseSpin: 2600, baseGyro: 65, baseVel: 83, cluster: { x: 0.5, y: 0.3 } },
+  { id: 'changeup', name: 'Changeup', color: '#4488ff', baseSpin: 1600, baseGyro: 25, baseVel: 81, cluster: { x: 0.75, y: 0.5 } },
+  { id: 'sinker', name: 'Sinker', color: '#ffaa00', baseSpin: 2000, baseGyro: 10, baseVel: 90, cluster: { x: 0.5, y: 0.7 } }
+];
+
+// ============ STATE ============
+let audioCtx = null;
+let masterGain = null;
+let crowdSources = [];
+let crowdFilters = [];
+let crowdGains = [];
+let audioEnabled = false;
+let animationId = null;
+
+const canvas = document.getElementById('main-canvas');
+const ctx = canvas.getContext('2d');
+const timelineCanvas = document.getElementById('timeline-canvas');
+const timelineCtx = timelineCanvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+const audioToggle = document.getElementById('audio-toggle');
+const focusIndicator = document.getElementById('focus-indicator');
+const teamLabels = document.querySelectorAll('.team-label');
+const legendContainer = document.getElementById('legend');
+
+let width = 0, height = 0;
+let scrollY = 0;
+let maxScroll = 0;
+let particles = [];
+let hoveredParticle = null;
+let activeTeam = null; // null = all, 0/1/2 = isolated
+let mouseX = -1, mouseY = -1;
+let temperature = 1.0;
+let targetTemperature = 1.0;
+let time = 0;
+let dpr = Math.min(window.devicePixelRatio, 2);
+
+// Band geometry
+const BAND_COUNT = 3;
+let bandHeight = 0;
+let bandPadding = 0;
+let contentTop = 0;
+let contentHeight = 0;
+
+// ============ AUDIO ENGINE ============
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(audioCtx.destination);
+
+  // Crowd noise per team
+  TEAMS.forEach((team, i) => {
+    const bufferSize = audioCtx.sampleRate * 4;
+    const buffer = audioCtx.createBuffer(2, bufferSize, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      for (let j = 0; j < bufferSize; j++) {
+        // Layered noise
+        let sample = (Math.random() * 2 - 1) * 0.5;
+        sample += (Math.random() * 2 - 1) * 0.25;
+        sample += (Math.random() * 2 - 1) * 0.125;
+        // Metallic resonance for Oakland
+        if (team.crowd.metallic) {
+          sample += Math.sin(j * 0.01) * 0.1 * Math.random();
+        }
+        // Dome resonance for Twins
+        if (team.crowd.dome) {
+          sample += Math.sin(j * 0.005) * 0.15;
+          sample += Math.sin(j * 0.008) * 0.1;
+        }
+        // Wind modulation for Cleveland
+        if (team.crowd.wind) {
+          sample += Math.sin(j * 0.0002) * 0.2 * (Math.random() * 0.5 + 0.5);
+        }
+        data[j] = sample * team.crowd.density;
+      }
+    }
+    const source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = team.crowd.baseFreq;
+    filter.Q.value = team.crowd.dome ? 3 : 1.5;
+    
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0;
+    
+    source.connect(filter).connect(gain).connect(masterGain);
+    source.start(0);
+    
+    crowdSources.push(source);
+    crowdFilters.push(filter);
+    crowdGains.push(gain);
+  });
+
+  audioEnabled = true;
+  audioToggle.textContent = 'Audio: On';
+  audioToggle.classList.add('active');
+}
+
+function updateCrowdAudio(scrollProgress) {
+  if (!audioEnabled) return;
+  
+  TEAMS.forEach((team, i) => {
+    const bandProgress = scrollProgress * BAND_COUNT - i;
+    const inBand = bandProgress > -0.5 && bandProgress < 1.5;
+    
+    if (inBand) {
+      // Crossfade in/out
+      const centerDist = Math.abs(bandProgress - 0.5);
+      let gain = Math.max(0, 1 - centerDist * 2);
+      gain = gain * gain * (3 - 2 * gain); // Smoothstep
+      
+      // Modulate by temperature (crowd loudness -> diffusion temp)
+      const crowdLevel = gain * temperature;
+      crowdGains[i].gain.setTargetAtTime(crowdLevel * 0.4, audioCtx.currentTime, 0.1);
+      
+      // Spectral centroid shifts with temperature
+      const baseFreq = team.crowd.baseFreq;
+      const freqShift = baseFreq * (0.5 + temperature * 1.5);
+      crowdFilters[i].frequency.setTargetAtTime(freqShift, audioCtx.currentTime, 0.2);
+      
+      // Q factor changes with dome/wind
+      if (team.crowd.dome) {
+        crowdFilters[i].Q.setTargetAtTime(2 + temperature * 3, audioCtx.currentTime, 0.2);
+      } else if (team.crowd.wind) {
+        crowdFilters[i].Q.setTargetAtTime(0.8 + temperature * 1.5, audioCtx.currentTime, 0.2);
+      }
+    } else {
+      crowdGains[i].gain.setTargetAtTime(0, audioCtx.currentTime, 0.3);
+    }
+  });
+}
+
+function playPitchSonification(pitch) {
+  if (!audioEnabled) return;
+  const now = audioCtx.currentTime;
+  
+  // Fundamental = spin rate mapped to audible range
+  // 1500-3000 RPM -> 150-300 Hz
+  const freq = 50 + (pitch.spinRate / 3000) * 400;
+  
+  // Timbre from gyro degree: more gyro = more harmonic content
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  
+  osc.type = pitch.gyroDegree > 50 ? 'square' : pitch.gyroDegree > 25 ? 'sawtooth' : 'sine';
+  osc.frequency.value = freq;
+  
+  filter.type = 'lowpass';
+  filter.frequency.value = 800 + pitch.gyroDegree * 20;
+  filter.Q.value = 2;
+  
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+  
+  osc.connect(filter).connect(gain).connect(masterGain);
+  osc.start(now);
+  osc.stop(now + 1.3);
+}
+
+// ============ PARTICLE SYSTEM ============
+class Particle {
+  constructor(pitchType, teamIndex, bandRect) {
+    this.pitchType = pitchType;
+    this.teamIndex = teamIndex;
+    this.team = TEAMS[teamIndex];
+    
+    // Initial position from cluster center with noise
+    const cluster = pitchType.cluster;
+    this.baseX = bandRect.left + cluster.x * bandRect.width;
+    this.baseY = bandRect.top + cluster.y * bandRect.height;
+    
+    this.x = this.baseX + (Math.random() - 0.5) * 40;
+    this.y = this.baseY + (Math.random() - 0.5) * 40;
+    
+    this.vx = 0;
+    this.vy = 0;
+    
+    // Pitch properties (evolve over time)
+    this.spinRate = pitchType.baseSpin + (Math.random() - 0.5) * 200;
+    this.gyroDegree = Math.max(0, Math.min(90, pitchType.baseGyro + (Math.random() - 0.5) * 30));
+    this.releaseHeight = 5.8 + (Math.random() - 0.5) * 0.4;
+    this.gripPressure = 50 + (Math.random() - 0.5) * 20;
+    this.velo = pitchType.baseVel + (Math.random() - 0.5) * 3;
+    
+    // Target properties (what the coaching field pulls toward)
+    this.targetSpin = this.spinRate;
+    this.targetGyro = this.gyroDegree;
+    this.targetHeight = this.releaseHeight;
+    this.targetGrip = this.gripPressure;
+    this.targetVelo = this.velo;
+    
+    this.life = 0;
+    this.maxLife = 2000 + Math.random() * 1000;
+    this.size = 2.5 + Math.random() * 1.5;
+    this.alpha = 0.3 + Math.random() * 0.4;
+    
+    // Trail
+    this.trail = [];
+    this.maxTrail = 15;
+  }
+
+  updateField(bandRect, dt, temp, isActiveTeam) {
+    if (!isActiveTeam && activeTeam !== null) return; // Frozen if not active
+    
+    const team = this.team;
+    const fieldStrength = team.fieldStrength * (0.5 + temp * 1.5);
+    
+    // Coaching vector field
+    let fx = 0, fy = 0;
+    
+    // Position relative to band
+    const relX = (this.x - bandRect.left) / bandRect.width;
+    const relY = (this.y - bandRect.top) / bandRect.height;
+    
+    switch (team.fieldType) {
+      case 'analytic': // Oakland: pull toward high K/BB zone (upper-left: high spin, high velo)
+        fx = (0.15 - relX) * fieldStrength * 2;
+        fy = (0.3 - relY) * fieldStrength * 2;
+        this.targetSpin = 2400;
+        this.targetGyro = 20;
+        this.targetVelo = 94;
+        this.targetHeight = 5.9;
+        break;
+      case 'contact': // Minnesota: suppress contact -> pull toward movement zone (right: high gyro, lower velo)
+        fx = (0.7 - relX) * fieldStrength * 1.5;
+        fy = (0.6 - relY) * fieldStrength * 1.5;
+        this.targetSpin = 2500;
+        this.targetGyro = 55;
+        this.targetVelo = 82;
+        this.targetHeight = 5.6;
+        break;
+      case 'spin': // Cleveland: spin efficiency -> pull toward high useful spin (center-top: high spin, low gyro)
+        fx = (0.5 - relX) * fieldStrength;
+        fy = (0.25 - relY) * fieldStrength * 2;
+        this.targetSpin = 2700;
+        this.targetGyro = 12;
+        this.targetVelo = 91;
+        this.targetHeight = 6.0;
+        break;
+    }
+    
+    // Add turbulence from crowd noise (temperature)
+    const noiseScale = temp * 0.8;
+    fx += (Math.random() - 0.5) * noiseScale;
+    fy += (Math.random() - 0.5) * noiseScale;
+    
+    // Apply forces
+    this.vx += fx * dt;
+    this.vy += fy * dt;
+    
+    // Damping
+    this.vx *= 0.98;
+    this.vy *= 0.98;
+    
+    // Update position
+    this.x += this.vx * dt * 60;
+    this.y += this.vy * dt * 60;
+    
+    // Constrain to band
+    const margin = 30;
+    this.x = Math.max(bandRect.left + margin, Math.min(bandRect.right - margin, this.x));
+    this.y = Math.max(bandRect.top + margin, Math.min(bandRect.bottom - margin, this.y));
+    
+    // Evolve pitch properties toward targets
+    const adaptRate = 0.0005 * (0.5 + temp);
+    this.spinRate += (this.targetSpin - this.spinRate) * adaptRate;
+    this.gyroDegree += (this.targetGyro - this.gyroDegree) * adaptRate;
+    this.velo += (this.targetVelo - this.velo) * adaptRate;
+    this.releaseHeight += (this.targetHeight - this.releaseHeight) * adaptRate;
+    this.gripPressure += (this.targetGrip - this.gripPressure) * adaptRate;
+    
+    // Clamp gyro
+    this.gyroDegree = Math.max(0, Math.min(90, this.gyroDegree));
+    
+    // Trail
+    this.trail.push({ x: this.x, y: this.y, alpha: this.alpha });
+    if (this.trail.length > this.maxTrail) this.trail.shift();
+    
+    this.life += dt * 60;
+    if (this.life > this.maxLife) {
+      // Respawn near cluster
+      this.x = this.baseX + (Math.random() - 0.5) * 40;
+      this.y = this.baseY + (Math.random() - 0.5) * 40;
+      this.vx = this.vy = 0;
+      this.life = 0;
+      this.trail = [];
+    }
+  }
+
+  draw(context, bandRect, isActiveTeam) {
+    if (!isActiveTeam && activeTeam !== null) {
+      // Draw faded
+      context.globalAlpha = 0.1;
+    }
+    
+    // Trail
+    if (this.trail.length > 1) {
+      context.beginPath();
+      context.moveTo(this.trail[0].x, this.trail[0].y);
+      for (let i = 1; i < this.trail.length; i++) {
+        context.lineTo(this.trail[i].x, this.trail[i].y);
+      }
+      context.strokeStyle = this.pitchType.color;
+      context.lineWidth = 1;
+      context.globalAlpha = 0.15 * (isActiveTeam || activeTeam === null ? 1 : 0.2);
+      context.stroke();
+    }
+    
+    // Particle
+    context.beginPath();
+    context.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    context.fillStyle = this.pitchType.color;
+    context.shadowColor = this.pitchType.color;
+    context.shadowBlur = 8;
+    context.globalAlpha = this.alpha * (isActiveTeam || activeTeam === null ? 1 : 0.15);
+    context.fill();
+    context.shadowBlur = 0;
+    
+    context.globalAlpha = 1;
+  }
+
+  checkHover(mx, my) {
+    const dx = this.x - mx;
+    const dy = this.y - my;
+    return dx * dx + dy * dy < (this.size + 8) ** 2;
+  }
+}
+
+function createParticles() {
+  particles = [];
+  const particlesPerTypePerBand = 35;
+  
+  TEAMS.forEach((team, ti) => {
+    const bandRect = getBandRect(ti);
+    PITCH_TYPES.forEach(pt => {
+      for (let i = 0; i < particlesPerTypePerBand; i++) {
+        particles.push(new Particle(pt, ti, bandRect));
+      }
+    });
+  });
+}
+
+function getBandRect(index) {
+  return {
+    left: bandPadding,
+    right: width - bandPadding,
+    top: contentTop + index * (bandHeight + 2) + 1,
+    bottom: contentTop + (index + 1) * (bandHeight + 2) - 1,
+    width: width - 2 * bandPadding,
+    height: bandHeight
+  };
+}
+
+// ============ RENDERING ============
+function resize() {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  dpr = Math.min(window.devicePixelRatio, 2);
+  
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.scale(dpr, dpr);
+  
+  timelineCanvas.width = width * dpr;
+  timelineCanvas.height = 100 * dpr;
+  timelineCanvas.style.width = width + 'px';
+  timelineCanvas.style.height = '100px';
+  timelineCtx.scale(dpr, dpr);
+  
+  // Layout
+  const timelineHeight = 100;
+  const availableHeight = height - timelineHeight;
+  bandPadding = Math.max(40, width * 0.06);
+  bandHeight = (availableHeight - 4) / BAND_COUNT;
+  contentTop = 0;
+  contentHeight = availableHeight;
+  
+  maxScroll = contentHeight * 0.5; // Scroll through half the content height
+  
+  createParticles();
+  drawLegend();
+  drawTimeline();
+}
+
+function drawLegend() {
+  legendContainer.innerHTML = '';
+  PITCH_TYPES.forEach((pt, i) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.dataset.pitch = pt.id;
+    item.innerHTML = `<div class="legend-swatch" style="background:${pt.color}"></div><span>${pt.name}</span>`;
+    item.addEventListener('click', () => {
+      item.classList.toggle('dimmed');
+      particles.forEach(p => { if (p.pitchType.id === pt.id) p.hidden = item.classList.contains('dimmed'); });
+    });
+    legendContainer.appendChild(item);
+  });
+}
+
+function drawTimeline() {
+  const tw = width;
+  const th = 100;
+  timelineCtx.clearRect(0, 0, tw, th);
+  
+  // Background
+  const grad = timelineCtx.createLinearGradient(0, 0, 0, th);
+  grad.addColorStop(0, 'rgba(255,255,255,0.02)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.3)');
+  timelineCtx.fillStyle = grad;
+  timelineCtx.fillRect(0, 0, tw, th);
+  
+  // Grid lines
+  timelineCtx.strokeStyle = 'rgba(255,255,255,0.03)';
+  timelineCtx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = (i / 4) * th;
+    timelineCtx.beginPath();
+    timelineCtx.moveTo(0, y);
+    timelineCtx.lineTo(tw, y);
+    timelineCtx.stroke();
+  }
+  
+  // ERA scale: 2.5 - 5.5
+  const eraMin = 2.5, eraMax = 5.5;
+  const eraToY = (era) => th - ((era - eraMin) / (eraMax - eraMin)) * th * 0.8 - th * 0.1;
+  
+  // Team bands on timeline
+  let xOffset = 60;
+  const bandWidth = (tw - 120) / 6; // 6 years total
+  
+  TEAMS.forEach((team, ti) => {
+    const teamColor = team.colors.accent;
+    const data = team.eraData;
+    
+    // Band background
+    timelineCtx.fillStyle = team.colors.bg + '40';
+    timelineCtx.fillRect(xOffset, 0, data.length * bandWidth, th);
+    
+    // Team label
+    timelineCtx.fillStyle = teamColor;
+    timelineCtx.font = '10px monospace';
+    timelineCtx.textAlign = 'center';
+    timelineCtx.fillText(team.id.toUpperCase(), xOffset + data.length * bandWidth / 2, 14);
+    
+    // Plot ERA/FIP/xFIP
+    const metrics = [
+      { key: 'era', color: '#fff', width: 2, label: 'ERA' },
+      { key: 'fip', color: teamColor, width: 1.5, label: 'FIP' },
+      { key: 'xfip', color: teamColor + '80', width: 1, label: 'xFIP' }
+    ];
+    
+    metrics.forEach(m => {
+      timelineCtx.beginPath();
+      timelineCtx.strokeStyle = m.color;
+      timelineCtx.lineWidth = m.width;
+      data.forEach((d, di) => {
+        const x = xOffset + (di + 0.5) * bandWidth;
+        const y = eraToY(d[m.key]);
+        if (di === 0) timelineCtx.moveTo(x, y);
+        else timelineCtx.lineTo(x, y);
+      });
+      timelineCtx.stroke();
+      
+      // Points
+      data.forEach((d, di) => {
+        const x = xOffset + (di + 0.5) * bandWidth;
+        const y = eraToY(d[m.key]);
+        timelineCtx.beginPath();
+        timelineCtx.arc(x, y, 3, 0, Math.PI * 2);
+        timelineCtx.fillStyle = m.color;
+        timelineCtx.fill();
+      });
+    });
+    
+    xOffset += data.length * bandWidth;
+  });
+  
+  // Axis labels
+  timelineCtx.fillStyle = '#666';
+  timelineCtx.font = '9px monospace';
+  timelineCtx.textAlign = 'right';
+  timelineCtx.fillText('ERA/FIP/xFIP', 55, 14);
+  timelineCtx.fillText('5.50', 55, eraToY(5.5) + 3);
+  timelineCtx.fillText('2.50', 55, eraToY(2.5) + 3);
+}
+
+function drawBandBackground(bandRect, team) {
+  // Subtle gradient background per team
+  const grad = ctx.createLinearGradient(bandRect.left, bandRect.top, bandRect.left, bandRect.bottom);
+  grad.addColorStop(0, team.colors.bg + '20');
+  grad.addColorStop(0.5, 'transparent');
+  grad.addColorStop(1, team.colors.bg + '10');
+  ctx.fillStyle = grad;
+  ctx.fillRect(bandRect.left, bandRect.top, bandRect.width, bandRect.height);
+  
+  // Field visualization when active
+  if (activeTeam === TEAMS.indexOf(team)) {
+    drawFieldContours(bandRect, team);
+  }
+}
+
+function drawFieldContours(bandRect, team) {
+  // Draw loss landscape contours
+  const steps = 20;
+  ctx.strokeStyle = team.colors.accent + '40';
+  ctx.lineWidth = 0.5;
+  
+  for (let level = 0; level < 5; level++) {
+    ctx.beginPath();
+    let started = false;
+    for (let iy = 0; iy <= steps; iy++) {
+      for (let ix = 0; ix <= steps; ix++) {
+        const x = bandRect.left + (ix / steps) * bandRect.width;
+        const y = bandRect.top + (iy / steps) * bandRect.height;
+        const relX = ix / steps;
+        const relY = iy / steps;
+        
+        let loss = 0;
+        switch (team.fieldType) {
+          case 'analytic':
+            loss = Math.pow(relX - 0.15, 2) + Math.pow(relY - 0.3, 2);
+            break;
+          case 'contact':
+            loss = Math.pow(relX - 0.7, 2) + Math.pow(relY - 0.6, 2);
+            break;
+          case 'spin':
+            loss = Math.pow(relX - 0.5, 2) + Math.pow(relY - 0.25, 2);
+            break;
+        }
+        
+        const threshold = level * 0.04;
+        if (Math.abs(loss - threshold) < 0.015) {
+          if (!started) { ctx.moveTo(x, y); started = true; }
+          else { ctx.lineTo(x, y); }
+        }
+      }
+    }
+    ctx.stroke();
+  }
+  
+  // Optimum marker
+  let optX, optY;
+  switch (team.fieldType) {
+    case 'analytic': optX = 0.15; optY = 0.3; break;
+    case 'contact': optX = 0.7; optY = 0.6; break;
+    case 'spin': optX = 0.5; optY = 0.25; break;
+  }
+  ctx.beginPath();
+  ctx.arc(bandRect.left + optX * bandRect.width, bandRect.top + optY * bandRect.height, 8, 0, Math.PI * 2);
+  ctx.strokeStyle = team.colors.accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  
+  // Label
+  ctx.fillStyle = team.colors.accent;
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'center';
+  const labels = { analytic: 'ANALYTIC OPTIMUM', contact: 'CONTACT SUPPRESSION', spin: 'SPIN EFFICIENCY' };
+  ctx.fillText(labels[team.fieldType], bandRect.left + optX * bandRect.width, bandRect.top + optY * bandRect.height - 16);
+}
+
+function drawFlowField(bandRect, team) {
+  if (activeTeam !== null && activeTeam !== TEAMS.indexOf(team)) return;
+  
+  const gridSize = 24;
+  const arrowLen = 12;
+  ctx.strokeStyle = team.colors.accent + '30';
+  ctx.lineWidth = 0.5;
+  
+  for (let iy = 0; iy < gridSize; iy++) {
+    for (let ix = 0; ix < gridSize; ix++) {
+      const x = bandRect.left + (ix + 0.5) * (bandRect.width / gridSize);
+      const y = bandRect.top + (iy + 0.5) * (bandRect.height / gridSize);
+      const relX = (ix + 0.5) / gridSize;
+      const relY = (iy + 0.5) / gridSize;
+      
+      let fx = 0, fy = 0;
+      switch (team.fieldType) {
+        case 'analytic':
+          fx = (0.15 - relX) * 0.5;
+          fy = (0.3 - relY) * 0.5;
+          break;
+        case 'contact':
+          fx = (0.7 - relX) * 0.5;
+          fy = (0.6 - relY) * 0.5;
+          break;
+        case 'spin':
+          fx = (0.5 - relX) * 0.3;
+          fy = (0.25 - relY) * 0.5;
+          break;
+      }
+      
+      const mag = Math.sqrt(fx * fx + fy * fy);
+      if (mag > 0.01) {
+        fx = fx / mag * arrowLen;
+        fy = fy / mag * arrowLen;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + fx, y + fy);
+        ctx.stroke();
+        // Arrowhead
+        const angle = Math.atan2(fy, fx);
+        ctx.beginPath();
+        ctx.moveTo(x + fx, y + fy);
+        ctx.lineTo(x + fx - 3 * Math.cos(angle - 0.5), y + fy - 3 * Math.sin(angle - 0.5));
+        ctx.lineTo(x + fx - 3 * Math.cos(angle + 0.5), y + fy - 3 * Math.sin(angle + 0.5));
+        ctx.fillStyle = team.colors.accent + '30';
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawClusterCenters(bandRect, team) {
+  PITCH_TYPES.forEach(pt => {
+    const cx = bandRect.left + pt.cluster.x * bandRect.width;
+    const cy = bandRect.top + pt.cluster.y * bandRect.height;
+    
+    // Cluster glow
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+    grad.addColorStop(0, pt.color + '30');
+    grad.addColorStop(1, pt.color + '00');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 60, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Label
+    ctx.fillStyle = pt.color;
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(pt.name.toUpperCase(), cx, cy - 45);
+  });
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  
+  // Draw bands
+  TEAMS.forEach((team, ti) => {
+    const bandRect = getBandRect(ti);
+    
+    // Clip to band
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bandRect.left, bandRect.top, bandRect.width, bandRect.height);
+    ctx.clip();
+    
+    drawBandBackground(bandRect, team);
+    drawFlowField(bandRect, team);
+    drawClusterCenters(bandRect, team);
+    
+    // Particles
+    const isActive = activeTeam === null || activeTeam === ti;
+    particles.forEach(p => {
+      if (p.teamIndex === ti && !p.hidden) {
+        p.draw(ctx, bandRect, isActive);
+      }
+    });
+    
+    ctx.restore();
+  });
+  
+  // Scroll progress indicator
+  const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(0, height - 100, width * progress, 2);
+}
+
+// ============ ANIMATION LOOP ============
+function animate(timestamp) {
+  const dt = Math.min(0.05, (timestamp - time) / 1000);
+  time = timestamp;
+  
+  // Smooth temperature
+  temperature += (targetTemperature - temperature) * 0.02;
+  
+  // Update particles
+  TEAMS.forEach((team, ti) => {
+    const bandRect = getBandRect(ti);
+    const isActive = activeTeam === null || activeTeam === ti;
+    particles.forEach(p => {
+      if (p.teamIndex === ti && !p.hidden) {
+        p.updateField(bandRect, dt, temperature, isActive);
+      }
+    });
+  });
+  
+  render();
+  animationId = requestAnimationFrame(animate);
+}
+
+// ============ INTERACTION ============
+function onScroll() {
+  scrollY = window.scrollY;
+  const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
+  
+  // Temperature from crowd noise (spectral centroid proxy)
+  // Louder crowd -> higher temp
+  let bandActivity = 0;
+  TEAMS.forEach((team, i) => {
+    const bandProgress = progress * BAND_COUNT - i;
+    if (bandProgress > -0.5 && bandProgress < 1.5) {
+      const centerDist = Math.abs(bandProgress - 0.5);
+      bandActivity = Math.max(bandActivity, 1 - centerDist * 2);
+    }
+  });
+  targetTemperature = 0.5 + bandActivity * 2.5;
+  
+  updateCrowdAudio(progress);
+  
+  // Update team label opacity based on scroll position
+  teamLabels.forEach((label, i) => {
+    const bandProgress = progress * BAND_COUNT - i;
+    const inView = bandProgress > -0.5 && bandProgress < 1.5;
+    label.style.opacity = inView ? '0.9' : '0.4';
+  });
+  
+  // Hide scroll hint after scrolling
+  if (scrollY > 100) {
+    document.querySelector('.scroll-hint').style.opacity = '0';
+  }
+}
+
+function onMouseMove(e) {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  
+  // Check hover
+  let found = null;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    if (!p.hidden && p.checkHover(mouseX, mouseY)) {
+      found = p;
+      break;
+    }
+  }
+  
+  if (found !== hoveredParticle) {
+    hoveredParticle = found;
+    updateTooltip();
+    if (found) playPitchSonification(found);
+  }
+  
+  if (hoveredParticle) updateTooltipPosition();
+}
+
+function updateTooltip() {
+  if (!hoveredParticle) {
+    tooltip.classList.remove('visible');
+    return;
+  }
+  const p = hoveredParticle;
+  tooltip.classList.add('visible');
+  tooltip.innerHTML = `
+    <strong>${p.pitchType.name}</strong>
+    <span class="pitch-type">${TEAMS[p.teamIndex].name}</span>
+    <div class="spin-info">Spin: ${Math.round(p.spinRate)} RPM · Gyro: ${Math.round(p.gyroDegree)}°</div>
+    <div class="spin-info">Velo: ${p.velo.toFixed(1)} mph · Release: ${p.releaseHeight.toFixed(1)} ft</div>
+    <div class="spin-info">Grip: ${Math.round(p.gripPressure)} · Temp: ${temperature.toFixed(2)}x</div>
+  `;
+  updateTooltipPosition();
+}
+
+function updateTooltipPosition() {
+  if (!hoveredParticle) return;
+  const x = hoveredParticle.x + 20;
+  const y = hoveredParticle.y - 10;
+  tooltip.style.left = Math.min(x, width - 240) + 'px';
+  tooltip.style.top = Math.max(y, 20) + 'px';
+}
+
+function onClick(e) {
+  // Check team label clicks
+  const label = e.target.closest('.team-label');
+  if (label) {
+    const teamIdx = parseInt(label.dataset.team);
+    if (activeTeam === teamIdx) {
+      activeTeam = null;
+      label.classList.remove('active');
+      focusIndicator.classList.remove('visible');
+      teamLabels.forEach(l => l.classList.remove('active'));
+    } else {
+      activeTeam = teamIdx;
+      teamLabels.forEach(l => l.classList.remove('active'));
+      label.classList.add('active');
+      focusIndicator.classList.add('visible');
+    }
+    return;
+  }
+  
+  // Click on band to isolate
+  const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
+  TEAMS.forEach((team, i) => {
+    const bandProgress = progress * BAND_COUNT - i;
+    const bandRect = getBandRect(i);
+    if (bandProgress > -0.5 && bandProgress < 1.5 && 
+        mouseX >= bandRect.left && mouseX <= bandRect.right &&
+        mouseY >= bandRect.top && mouseY <= bandRect.bottom) {
+      if (activeTeam === i) {
+        activeTeam = null;
+        teamLabels.forEach(l => l.classList.remove('active'));
+        focusIndicator.classList.remove('visible');
+      } else {
+        activeTeam = i;
+        teamLabels.forEach(l => l.classList.remove('active'));
+        teamLabels[i].classList.add('active');
+        focusIndicator.classList.add('visible');
+      }
+    }
+  });
+}
+
+function onAudioToggle() {
+  if (!audioEnabled) {
+    initAudio();
+  } else {
+    if (audioCtx.state === 'running') {
+      audioCtx.suspend();
+      audioToggle.textContent = 'Audio: Paused';
+      audioToggle.classList.remove('active');
+    } else {
+      audioCtx.resume();
+      audioToggle.textContent = 'Audio: On';
+      audioToggle.classList.add('active');
+    }
+  }
+}
+
+function onResize() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  timelineCtx.setTransform(1, 0, 0, 1, 0, 0);
+  resize();
+}
+
+// ============ INIT ============
+function init() {
+  resize();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('mousemove', onMouseMove, { passive: true });
+  window.addEventListener('click', onClick);
+  window.addEventListener('resize', onResize);
+  audioToggle.addEventListener('click', onAudioToggle);
+  
+  // Touch support
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches[0]) {
+      onMouseMove({ clientX: e.touches[0].clientX, clientY: e.touches[0].clientY });
+    }
+  }, { passive: true });
+  
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches[0]) {
+      onClick({ target: document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY), clientX: e.touches[0].clientX, clientY: e.touches[0].clientY });
+    }
+  }, { passive: true });
+  
+  // Initial scroll position
+  onScroll();
+  
+  animate(performance.now());
+}
+
+// Start when DOM ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+// Cleanup on unload
+window.addEventListener('beforeunload', () => {
+  if (animationId) cancelAnimationFrame(animationId);
+  if (audioCtx) audioCtx.close();
+});
+</script>
+</body>
+</html>
