@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A Thousand Trails (Kidder's Decay)</title>
+  <style>
+    :root {
+      --amber: #C99A4A;
+      --amber-dim: #A67C3A;
+      --rust: #B7410E;
+      --rust-dim: #8B320B;
+      --cream: #F5F0E1;
+      --cream-dim: #E8E0D0;
+      --charcoal: #1A1A18;
+      --charcoal-light: #2D2D28;
+      --wax: #E8D5A3;
+      --ink: #1C1C1A;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--charcoal);
+      color: var(--cream);
+      font-family: 'Georgia', serif;
+      min-height: 100vh;
+      overflow: hidden;
+      position: relative;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(201,154,74,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 50% 100%, rgba(183,65,14,0.06) 0%, transparent 50%),
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+    #app { position: relative; z-index: 1; width: 100%; height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 1.5rem 2rem; display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; }
+    .title-block { text-align: left; }
+    h1 { font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 400; letter-spacing: 0.02em; color: var(--cream); line-height: 1.2; }
+    h1 span { display: block; font-size: 0.55em; font-style: italic; color: var(--amber-dim); margin-top: 0.2em; font-weight: 300; }
+    .meta { font-size: 0.75rem; color: var(--rust-dim); letter-spacing: 0.08em; text-transform: uppercase; margin-top: 0.5rem; }
+    .play-btn {
+      background: transparent;
+      border: 1.5px solid var(--amber);
+      color: var(--amber);
+      padding: 0.85rem 2.5rem;
+      font-size: 0.85rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .play-btn::before { content: ''; position: absolute; inset: 0; background: var(--amber); transform: translateX(-101%); transition: transform 0.3s ease; z-index: -1; }
+    .play-btn:hover, .play-btn.active { color: var(--charcoal); border-color: var(--amber); }
+    .play-btn:hover::before, .play-btn.active::before { transform: translateX(0); }
+    .play-btn:focus-visible { outline: 2px solid var(--cream); outline-offset: 3px; }
+    .play-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; position: relative; padding: 0 2rem 2rem; }
+    .corridor {
+      position: relative;
+      width: 100%;
+      max-width: 1200px;
+      height: 60vh;
+      min-height: 400px;
+      border: 1px solid rgba(201,154,74,0.2);
+      background: linear-gradient(180deg, var(--charcoal-light) 0%, var(--ink) 100%);
+      box-shadow:
+        inset 0 0 200px rgba(0,0,0,0.8),
+        0 0 80px rgba(183,65,14,0.1);
+      overflow: hidden;
+    }
+    .corridor::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(201,154,74,0.015) 40px, rgba(201,154,74,0.015) 80px);
+      pointer-events: none;
+    }
+    .corridor::after {
+      content: '';
+      position: absolute; bottom: 0; left: 0; right: 0; height: 120px;
+      background: linear-gradient(0deg, var(--ink) 0%, transparent 100%);
+      pointer-events: none;
+    }
+    svg { display: block; width: 100%; height: 100%; }
+    .trail {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 0 8px currentColor);
+      transition: stroke-width 0.1s, opacity 0.1s;
+    }
+    .trail.living { stroke: var(--amber); }
+    .trail.forgotten { stroke: var(--rust); }
+    .trail.ghost { stroke: var(--cream-dim); stroke-dasharray: 4 8; opacity: 0.3; }
+    .footfall {
+      pointer-events: none;
+      transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.6s, r 0.6s;
+    }
+    .footfall.ring { fill: none; stroke-width: 1.5; }
+    .footfall.particle { fill: currentColor; }
+    .hymn-text { font-size: 0.7rem; letter-spacing: 0.1em; fill: var(--cream-dim); opacity: 0; transition: opacity 2s; font-style: italic; pointer-events: none; }
+    .hymn-text.visible { opacity: 0.6; }
+    .decay-indicator { position: absolute; bottom: 2rem; left: 50%; transform: translateX(-50%); display: flex; gap: 1.5rem; font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rust-dim); z-index: 5; }
+    .decay-indicator span { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+    .decay-bar { width: 60px; height: 4px; background: rgba(201,154,74,0.2); border-radius: 2px; overflow: hidden; position: relative; }
+    .decay-bar::after { content: ''; position: absolute; top: 0; left: 0; height: 100%; background: var(--amber); width: 0%; transition: width 0.3s, background 0.3s; }
+    .decay-bar.forgotten::after { background: var(--rust); }
+    .legend { position: absolute; bottom: 1.5rem; right: 2rem; font-size: 0.6rem; color: var(--rust-dim); letter-spacing: 0.1em; text-align: right; line-height: 1.8; z-index: 5; }
+    .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .legend-mark { width: 18px; height: 2px; border-radius: 1px; }
+    .legend-mark.living { background: linear-gradient(90deg, var(--amber), var(--wax)); }
+    .legend-mark.forgotten { background: linear-gradient(90deg, var(--rust), var(--rust-dim)); }
+    .legend-mark.ghost { background: repeating-linear-gradient(90deg, var(--cream-dim), var(--cream-dim) 4px, transparent 4px, transparent 8px); }
+    @media (max-width: 768px) {
+      header { padding: 1rem; flex-direction: column; gap: 1rem; align-items: stretch; }
+      .play-btn { width: 100%; }
+      main { padding: 0 1rem 1.5rem; }
+      .corridor { height: 55vh; min-height: 350px; }
+      .legend { bottom: 1rem; right: 1rem; font-size: 0.55rem; }
+      .decay-indicator { gap: 1rem; font-size: 0.6rem; }
+      .decay-bar { width: 45px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="title-block">
+        <h1>A Thousand Trails <span>Kidder's Decay</span></h1>
+        <div class="meta">Integer decay law · Web Audio synthesis · No samples</div>
+      </div>
+      <button class="play-btn" id="playBtn" aria-label="Start the installation">Begin</button>
+    </header>
+    <main>
+      <div class="corridor" id="corridor" role="graphics-document" aria-label="Corridor visualization with pheromone trails responding to footfalls">
+        <svg id="svg" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="decay-indicator" aria-live="polite" aria-atomic="true">
+        <span><span>Living Trail</span><div class="decay-bar" id="barLiving"></div></span>
+        <span><span>Forgotten</span><div class="decay-bar forgotten" id="barForgotten"></div></span>
+        <span><span>0.1 Hz Pulse</span><div class="decay-bar" id="barPulse"></div></span>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><span class="legend-mark living"></span>Living hymn (n⁻¹)</span><br>
+        <span><span class="legend-mark forgotten"></span>Forgotten (1…12 Hz)</span><br>
+        <span><span class="legend-mark ghost"></span>Ghost residue</span>
+      </div>
+    </main>
+  </div>
+  <script>
+    // ============ AUDIO ENGINE ============
+    const AudioEngine = (() => {
+      let ctx = null;
+      let masterGain = null;
+      let pulseOsc = null;
+      let pulseGain = null;
+      let pulseTimer = null;
+      let trails = []; // each: { id, n, type: 'living'|'forgotten', lastTrigger, nodes: [] }
+      let hymnFragments = []; // overhead fragments
+      let isRunning = false;
+      let pulsePhase = 0;
+      let nextPulseTime = 0;
+      
+      // Kidder-inspired melodic residues (scale degrees, relative frequencies)
+      const HYMN_INTERVALS = [1, 9/8, 5/4, 4/3, 3/2, 5/3, 15/8, 2, 9/4, 5/2]; // just intonation-ish
+      const BASE_FREQ = 55; // A1 - sub-bass territory
+      
+      function init() {
+        if (ctx) return;
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = ctx.createGain();
+        masterGain.gain.value = 0.35;
+        masterGain.connect(ctx.destination);
+        
+        // 0.1 Hz sub-bass pulse (infrasound felt, not heard)
+        pulseGain = ctx.createGain();
+        pulseGain.gain.value = 0;
+        pulseGain.connect(masterGain);
+        
+        // Schedule pulse loop
+        schedulePulseLoop();
+        
+        // Create trail voices (8 trails across corridor)
+        for (let i = 0; i < 8; i++) {
+          const n = i + 1; // days since last sung = trail index + 1
+          const type = n <= 4 ? 'living' : 'forgotten';
+          trails.push({ id: i, n, type, lastTrigger: 0, nodes: [] });
+          createTrailVoice(trails[i]);
+        }
+        
+        // Overhead hymn fragments
+        createHymnFragments();
+        
+        isRunning = true;
+        requestAnimationFrame(audioUpdate);
+      }
+      
+      function createTrailVoice(trail) {
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(masterGain);
+        
+        if (trail.type === 'living') {
+          // Spectral residue: multiple detuned partials stretched thin
+          const partials = [0, 1, 2, 3, 4, 7].map(p => {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            const interval = HYMN_INTERVALS[p % HYMN_INTERVALS.length];
+            const detune = (Math.random() - 0.5) * 12; // ±6 cents
+            osc.frequency.value = BASE_FREQ * interval * Math.pow(2, trail.id * 0.15);
+            osc.detune.value = detune;
+            const pg = ctx.createGain();
+            pg.gain.value = 0.08 / (p + 1);
+            osc.connect(pg).connect(gain);
+            osc.start();
+            return { osc, gain: pg };
+          });
+          // n⁻¹ amplitude envelope
+          trail.envelope = { gain, partials, targetGain: 0, currentGain: 0 };
+        } else {
+          // Forgotten: noise bursts at integer ratios 1-12 Hz
+          const noise = ctx.createBufferSource();
+          const bufferSize = ctx.sampleRate * 2;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+          noise.buffer = buffer;
+          noise.loop = true;
+          
+          // Bandpass filters for each integer frequency
+          const filters = [];
+          for (let hz = 1; hz <= 12; hz++) {
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.value = hz;
+            bp.Q.value = 8;
+            const fg = ctx.createGain();
+            fg.gain.value = 0;
+            bp.connect(fg).connect(gain);
+            filters.push({ filter: bp, gain: fg, hz, active: false, endTime: 0 });
+          }
+          noise.connect(ctx.createGain()); // dummy to allow fan-out
+          // Actually connect noise to all filters
+          filters.forEach(f => noise.connect(f.filter));
+          noise.start();
+          trail.noise = { source: noise, filters, gain, nextBurst: 0 };
+        }
+        trail.nodes.push(gain);
+      }
+      
+      function createHymnFragments() {
+        // 6 overhead fragments, each with own decay rate
+        for (let i = 0; i < 6; i++) {
+          const n = i + 1;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          gain.connect(masterGain);
+          
+          // Formant-like filter for vowel quality
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = 400 + i * 300;
+          filter.Q.value = 4;
+          
+          // Noise source for breath/syllable texture
+          const noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+          const nd = noiseBuffer.getChannelData(0);
+          for (let j = 0; j < noiseBuffer.length; j++) nd[j] = (Math.random() - 0.5) * 0.5;
+          const noise = ctx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          noise.loop = true;
+          const noiseGain = ctx.createGain();
+          noiseGain.gain.value = 0;
+          noise.connect(noiseGain).connect(filter).connect(gain);
+          noise.start();
+          
+          // Tonal sine for pitch center
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = BASE_FREQ * HYMN_INTERVALS[i % HYMN_INTERVALS.length] * 4;
+          const oscGain = ctx.createGain();
+          oscGain.gain.value = 0;
+          osc.connect(oscGain).connect(filter).connect(gain);
+          osc.start();
+          
+          hymnFragments.push({
+            id: i, n, gain, noiseGain, oscGain, filter,
+            state: 'idle', // idle, attack, decay
+            level: 0, targetLevel: 0,
+            nextTrigger: ctx.currentTime + Math.random() * 30 + 10
+          });
+        }
+      }
+      
+      function schedulePulseLoop() {
+        if (!isRunning) return;
+        const now = ctx.currentTime;
+        if (nextPulseTime === 0) nextPulseTime = now + 0.5;
+        
+        // Schedule next few pulses
+        while (nextPulseTime < now + 20) {
+          createPulse(nextPulseTime);
+          nextPulseTime += 10; // 0.1 Hz = 10 second period
+        }
+        pulseTimer = setTimeout(schedulePulseLoop, 5000);
+      }
+      
+      function createPulse(time) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 0.1; // 0.1 Hz - infrasound
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime(0.15, time + 0.5);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 8);
+        osc.connect(gain).connect(pulseGain);
+        osc.start(time);
+        osc.stop(time + 10);
+      }
+      
+      function triggerTrail(trailId, intensity = 1) {
+        if (!isRunning) return;
+        const trail = trails[trailId];
+        if (!trail) return;
+        trail.lastTrigger = ctx.currentTime;
+        
+        if (trail.type === 'living') {
+          // Boost spectral residue with n⁻¹ decay
+          const targetGain = 0.12 * intensity / trail.n;
+          trail.envelope.targetGain = Math.min(targetGain, 0.25);
+          // Brief formant shift
+          trail.envelope.partials.forEach((p, idx) => {
+            const drift = (Math.random() - 0.5) * 30;
+            p.osc.frequency.exponentialRampToValueAtTime(
+              p.osc.frequency.value * Math.pow(2, drift / 1200),
+              ctx.currentTime + 0.1
+            );
+            p.osc.frequency.exponentialRampToValueAtTime(
+              p.osc.frequency.value,
+              ctx.currentTime + 3
+            );
+          });
+        } else {
+          // Forgotten: trigger integer-ratio noise bursts
+          // Each burst lasts n seconds, frequencies 1..12 Hz
+          const now = ctx.currentTime;
+          trail.noise.filters.forEach((f, idx) => {
+            if (Math.random() < 0.7) { // 70% chance per harmonic
+              f.gain.gain.setValueAtTime(0, now);
+              f.gain.gain.linearRampToValueAtTime(0.08 / (idx + 1), now + 0.05);
+              f.gain.gain.exponentialRampToValueAtTime(0.0001, now + trail.n);
+              f.active = true;
+              f.endTime = now + trail.n;
+            }
+          });
+        }
+      }
+      
+      function audioUpdate() {
+        if (!isRunning) return;
+        const now = ctx.currentTime;
+        
+        // Update living trail envelopes (n⁻¹ decay)
+        trails.forEach(trail => {
+          if (trail.type === 'living' && trail.envelope) {
+            const dt = 1/60;
+            const decayRate = 0.15 / trail.n; // n⁻¹ decay
+            if (trail.envelope.currentGain < trail.envelope.targetGain) {
+              trail.envelope.currentGain += (trail.envelope.targetGain - trail.envelope.currentGain) * 0.3;
+            } else {
+              trail.envelope.currentGain *= Math.exp(-decayRate * dt);
+            }
+            trail.envelope.currentGain = Math.max(0, Math.min(0.3, trail.envelope.currentGain));
+            trail.envelope.gain.gain.value = trail.envelope.currentGain;
+          }
+          
+          // Update forgotten bursts
+          if (trail.type === 'forgotten' && trail.noise) {
+            trail.noise.filters.forEach(f => {
+              if (f.active && now > f.endTime) {
+                f.active = false;
+                f.gain.gain.value = 0;
+              }
+            });
+          }
+        });
+        
+        // Update overhead hymn fragments
+        hymnFragments.forEach(frag => {
+          if (now >= frag.nextTrigger && frag.state === 'idle') {
+            frag.state = 'attack';
+            frag.targetLevel = 0.04 + Math.random() * 0.06;
+            // Random vowel shift
+            frag.filter.frequency.exponentialRampToValueAtTime(300 + Math.random() * 1200, now + 0.5);
+          }
+          
+          const dt = 1/60;
+          const decayRate = 0.08 * frag.n; // integer decay
+          
+          if (frag.state === 'attack') {
+            frag.level += (frag.targetLevel - frag.level) * 0.15;
+            frag.noiseGain.gain.value = frag.level * 0.6;
+            frag.oscGain.gain.value = frag.level * 0.4;
+            if (frag.level > frag.targetLevel * 0.95) frag.state = 'decay';
+          } else if (frag.state === 'decay') {
+            frag.level *= Math.exp(-decayRate * dt);
+            frag.noiseGain.gain.value = frag.level * 0.6;
+            frag.oscGain.gain.value = frag.level * 0.4;
+            if (frag.level < 0.001) {
+              frag.state = 'idle';
+              frag.level = 0;
+              frag.noiseGain.gain.value = 0;
+              frag.oscGain.gain.value = 0;
+              frag.nextTrigger = now + Math.random() * 40 + 20;
+            }
+          }
+        });
+        
+        // Update pulse indicator
+        const pulseCycle = (now - (nextPulseTime - 10)) % 10;
+        pulsePhase = pulseCycle / 10;
+        
+        requestAnimationFrame(audioUpdate);
+      }
+      
+      function resume() {
+        if (ctx && ctx.state === 'suspended') ctx.resume();
+      }
+      
+      function getTrails() { return trails; }
+      function getPulsePhase() { return pulsePhase; }
+      
+      return { init, resume, triggerTrail, getTrails, getPulsePhase };
+    })();
+    
+    // ============ VISUAL ENGINE ============
+    const VisualEngine = (() => {
+      let svg = null;
+      let trails = [];
+      let footfalls = [];
+      let hymnTexts = [];
+      let animationId = null;
+      let corridorRect = null;
+      const TRAIL_COUNT = 8;
+      const HYMN_LINES = [
+        "Awake, my soul, and with the sun",
+        "Thy daily course of duty run",
+        "Shine forth, thou burning spirit, shine",
+        "And make the darkness light divine",
+        "A thousand trails in dust converge",
+        "Where faith and memory intertwine",
+        "The echo fades, the path remains",
+        "Until the singer sings again"
+      ];
+      
+      function init() {
+        svg = document.getElementById('svg');
+        if (!svg) return;
+        createTrails();
+        createHymnTexts();
+        animationId = requestAnimationFrame(update);
+        window.addEventListener('resize', onResize);
+        onResize();
+      }
+      
+      function createTrails() {
+        const heights = [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85];
+        trails = [];
+        heights.forEach((yRatio, i) => {
+          const audioTrail = AudioEngine.getTrails()[i];
+          const n = audioTrail.n;
+          const type = audioTrail.type;
+          
+          // Create wavy path
+          const points = [];
+          const segments = 40;
+          for (let s = 0; s <= segments; s++) {
+            const x = (s / segments) * 1200;
+            const baseY = yRatio * 500;
+            // Organic wandering
+            const wander = Math.sin(s * 0.4 + i * 1.7) * 12
+              + Math.sin(s * 0.12 + i * 0.7) * 8
+              + Math.sin(s * 0.03 + i * 0.2) * 20;
+            points.push(`${x},${baseY + wander}`);
+          }
+          
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', `M${points.join(' ')}`);
+          path.classList.add('trail', type);
+          path.style.strokeWidth = type === 'living' ? '2.5' : '2';
+          path.style.opacity = type === 'living' ? '0.9' : '0.7';
+          svg.appendChild(path);
+          
+          // Ghost duplicate for living trails
+          let ghostPath = null;
+          if (type === 'living') {
+            ghostPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            ghostPath.setAttribute('d', `M${points.join(' ')}`);
+            ghostPath.classList.add('trail', 'ghost');
+            ghostPath.style.strokeWidth = '1';
+            svg.appendChild(ghostPath);
+          }
+          
+          trails.push({ path, ghostPath, n, type, points, baseY: yRatio * 500, intensity: 0 });
+        });
+      }
+      
+      function createHymnTexts() {
+        HYMN_LINES.forEach((line, i) => {
+          const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          text.setAttribute('x', '600');
+          text.setAttribute('y', `${80 + i * 48}`);
+          text.setAttribute('text-anchor', 'middle');
+          text.classList.add('hymn-text');
+          text.textContent = line;
+          svg.appendChild(text);
+          hymnTexts.push({ element: text, line, visible: false, timer: 0 });
+        });
+      }
+      
+      function onResize() {
+        const corridor = document.getElementById('corridor');
+        if (corridor) corridorRect = corridor.getBoundingClientRect();
+      }
+      
+      function getTrailAtY(clientY) {
+        if (!corridorRect) return -1;
+        const relY = clientY - corridorRect.top;
+        const svgY = (relY / corridorRect.height) * 500;
+        let bestIdx = -1, bestDist = Infinity;
+        trails.forEach((t, i) => {
+          const dist = Math.abs(t.baseY - svgY);
+          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+        });
+        return bestIdx;
+      }
+      
+      function addFootfall(trailIdx, clientX, clientY) {
+        if (trailIdx < 0 || trailIdx >= trails.length) return;
+        if (!corridorRect) return;
+        
+        const relX = clientX - corridorRect.left;
+        const svgX = Math.max(20, Math.min(1180, (relX / corridorRect.width) * 1200));
+        const trail = trails[trailIdx];
+        const svgY = trail.baseY;
+        
+        // Trigger audio
+        AudioEngine.triggerTrail(trailIdx, 1);
+        trail.intensity = 1;
+        
+        // Visual rings
+        for (let r = 0; r < 3; r++) {
+          const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          ring.classList.add('footfall', 'ring');
+          ring.setAttribute('cx', svgX);
+          ring.setAttribute('cy', svgY);
+          ring.setAttribute('r', '4');
+          ring.style.stroke = trail.type === 'living' ? 'var(--amber)' : 'var(--rust)';
+          ring.style.opacity = 0.8 - r * 0.2;
+          svg.appendChild(ring);
+          footfalls.push({ el: ring, x: svgX, y: svgY, startR: 4, maxR: 60 + r * 40, life: 1, age: 0, type: trail.type });
+        }
+        
+        // Particles
+        for (let p = 0; p < 12; p++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 30 + Math.random() * 80;
+          const particle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          particle.classList.add('footfall', 'particle');
+          particle.setAttribute('cx', svgX);
+          particle.setAttribute('cy', svgY);
+          particle.setAttribute('r', 1.5 + Math.random() * 2.5);
+          particle.style.fill = trail.type === 'living' ? 'var(--wax)' : 'var(--rust)';
+          svg.appendChild(particle);
+          footfalls.push({ el: particle, x: svgX, y: svgY, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 20, life: 1, age: 0, type: 'particle' });
+        }
+        
+        // Reveal hymn text occasionally
+        if (Math.random() < 0.3) {
+          const txt = hymnTexts[Math.floor(Math.random() * hymnTexts.length)];
+          if (!txt.visible) {
+            txt.visible = true;
+            txt.timer = 4;
+            txt.element.classList.add('visible');
+          }
+        }
+      }
+      
+      function update() {
+        const dt = 1/60;
+        const pulsePhase = AudioEngine.getPulsePhase();
+        
+        // Update trail intensities
+        trails.forEach((trail, i) => {
+          const audioTrail = AudioEngine.getTrails()[i];
+          let targetIntensity = 0;
+          
+          if (audioTrail.type === 'living') {
+            const env = audioTrail.envelope;
+            if (env) targetIntensity = Math.min(1, (env.currentGain || 0) * 8);
+          } else {
+            // Forgotten: check active bursts
+            const active = audioTrail.noise?.filters?.some(f => f.active) || false;
+            targetIntensity = active ? 1 : 0;
+          }
+          
+          trail.intensity += (targetIntensity - trail.intensity) * 0.08;
+          
+          // Visual feedback
+          const baseWidth = trail.type === 'living' ? 2.5 : 2;
+          const glowWidth = baseWidth + trail.intensity * 3;
+          trail.path.style.strokeWidth = `${glowWidth}px`;
+          trail.path.style.opacity = trail.type === 'living' ? 0.6 + trail.intensity * 0.4 : 0.4 + trail.intensity * 0.5;
+          
+          if (trail.ghostPath) {
+            trail.ghostPath.style.opacity = 0.15 + trail.intensity * 0.2;
+            trail.ghostPath.style.strokeWidth = `${1 + trail.intensity}px`;
+          }
+          
+          // Pulse sync for living trails
+          if (trail.type === 'living') {
+            const pulseMod = Math.sin(pulsePhase * Math.PI * 2) * 0.5 + 0.5;
+            trail.path.style.filter = `drop-shadow(0 0 ${4 + trail.intensity * 8 + pulseMod * 4}px var(--amber))`;
+          }
+        });
+        
+        // Update footfalls
+        for (let i = footfalls.length - 1; i >= 0; i--) {
+          const f = footfalls[i];
+          f.age += dt;
+          const progress = f.age / (f.life || 1);
+          
+          if (f.type === 'particle') {
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+            f.vy += 40 * dt; // gravity
+            f.vx *= 0.98;
+            f.el.setAttribute('cx', f.x);
+            f.el.setAttribute('cy', f.y);
+            f.el.setAttribute('r', Math.max(0.5, f.el.r.baseVal.value * (1 - progress)));
+            f.el.style.opacity = 1 - progress;
+          } else {
+            const r = f.startR + (f.maxR - f.startR) * progress;
+            f.el.setAttribute('r', r);
+            f.el.style.opacity = (1 - progress) * 0.6;
+            f.el.style.strokeWidth = `${1.5 * (1 - progress)}px`;
+          }
+          
+          if (progress >= 1) {
+            f.el.remove();
+            footfalls.splice(i, 1);
+          }
+        }
+        
+        // Update hymn texts
+        hymnTexts.forEach(txt => {
+          if (txt.visible) {
+            txt.timer -= dt;
+            if (txt.timer <= 0) {
+              txt.visible = false;
+              txt.element.classList.remove('visible');
+            }
+          }
+        });
+        
+        // Update decay indicators
+        updateDecayBars();
+        
+        animationId = requestAnimationFrame(update);
+      }
+      
+      function updateDecayBars() {
+        const trailsData = AudioEngine.getTrails();
+        let livingAvg = 0, forgottenAvg = 0;
+        let livingCount = 0, forgottenCount = 0;
+        
+        trailsData.forEach(t => {
+          if (t.type === 'living') {
+            const g = t.envelope?.currentGain || 0;
+            livingAvg += Math.min(1, g * 8);
+            livingCount++;
+          } else {
+            const active = t.noise?.filters?.some(f => f.active) || false;
+            forgottenAvg += active ? 1 : 0;
+            forgottenCount++;
+          }
+        });
+        
+        livingAvg = livingCount ? livingAvg / livingCount : 0;
+        forgottenAvg = forgottenCount ? forgottenAvg / forgottenCount : 0;
+        
+        const barL = document.getElementById('barLiving');
+        const barF = document.getElementById('barForgotten');
+        const barP = document.getElementById('barPulse');
+        
+        if (barL) barL.style.setProperty('--w', `${livingAvg * 100}%`);
+        if (barF) barF.style.setProperty('--w', `${forgottenAvg * 100}%`);
+        if (barP) barP.style.setProperty('--w', `${(Math.sin(AudioEngine.getPulsePhase() * Math.PI * 2) * 0.5 + 0.5) * 100}%`);
+        
+        // CSS custom property for bar fill
+        document.documentElement.style.setProperty('--living-fill', `${livingAvg * 100}%`);
+        document.documentElement.style.setProperty('--forgotten-fill', `${forgottenAvg * 100}%`);
+        document.documentElement.style.setProperty('--pulse-fill', `${(Math.sin(AudioEngine.getPulsePhase() * Math.PI * 2) * 0.5 + 0.5) * 100}%`);
+      }
+      
+      function handlePointer(e) {
+        const idx = getTrailAtY(e.clientY);
+        if (idx >= 0) addFootfall(idx, e.clientX, e.clientY);
+      }
+      
+      return { init, handlePointer };
+    })();
+    
+    // ============ INIT & EVENTS ============
+    const playBtn = document.getElementById('playBtn');
+    let started = false;
+    
+    function start() {
+      if (started) return;
+      started = true;
+      AudioEngine.init();
+      VisualEngine.init();
+      AudioEngine.resume();
+      playBtn.textContent = 'Playing';
+      playBtn.classList.add('active');
+      playBtn.disabled = true;
+      
+      // Add interaction listeners
+      const corridor = document.getElementById('corridor');
+      corridor.addEventListener('click', VisualEngine.handlePointer);
+      corridor.addEventListener('touchstart', e => {
+        if (e.touches[0]) VisualEngine.handlePointer(e.touches[0]);
+      }, { passive: true });
+      
+      // Ambient footfalls when idle
+      setInterval(() => {
+        if (Math.random() < 0.15) {
+          const idx = Math.floor(Math.random() * 8);
+          const trail = VisualEngine.init && VisualEngine.init.trails ? null : null;
+          // Simulate random footfall
+          const corridor = document.getElementById('corridor');
+          const rect = corridor.getBoundingClientRect();
+          const x = rect.left + Math.random() * rect.width;
+          const y = rect.top + (0.15 + idx * 0.1) * rect.height;
+          VisualEngine.handlePointer({ clientX: x, clientY: y });
+        }
+      }, 3000);
+    }
+    
+    playBtn.addEventListener('click', start);
+    
+    // Keyboard accessibility
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && !started) {
+        e.preventDefault();
+        start();
+      }
+    });
+    
+    // CSS for decay bars using custom properties
+    const style = document.createElement('style');
+    style.textContent = `
+      .decay-bar::after { width: var(--fill, 0%); }
+      #barLiving::after { width: var(--living-fill, 0%); background: var(--amber); }
+      #barForgotten::after { width: var(--forgotten-fill, 0%); background: var(--rust); }
+      #barPulse::after { width: var(--pulse-fill, 0%); background: var(--cream); }
+    `;
+    document.head.appendChild(style);
+  </script>
+</body>
+</html>
