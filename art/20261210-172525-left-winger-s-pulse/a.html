@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Left Winger's Pulse</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      background: #0a0a0c; 
+      min-height: 100vh; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      overflow: hidden; 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; 
+      touch-action: none; 
+    }
+    canvas { display: block; }
+    .word { 
+      position: fixed; 
+      bottom: 20%; 
+      left: 50%; 
+      transform: translateX(-50%); 
+      color: rgba(255,255,255,0.15); 
+      font-size: clamp(18px, 4vw, 32px); 
+      letter-spacing: 0.3em; 
+      text-transform: uppercase; 
+      opacity: 0; 
+      transition: opacity 2s ease; 
+      pointer-events: none; 
+      white-space: nowrap; 
+    }
+    .word.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="word" id="word"></div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const wordEl = document.getElementById('word');
+    
+    let w = 0, h = 0, cx = 0, cy = 0;
+    let lineY = 0, lineLeft = 0, lineRight = 0;
+    let dotX = 0, dotRadius = 6;
+    
+    // Heartbeat simulation
+    let baselineBPM = 70 + Math.random() * 30; // 60-100
+    let arousal = Math.random() > 0.5; // true = aroused (faster), false = calm (slower)
+    let targetBPM = arousal ? baselineBPM + 25 + Math.random() * 15 : baselineBPM - 15 - Math.random() * 10;
+    let currentBPM = baselineBPM;
+    let lastBeat = 0;
+    let nextInterval = 0;
+    let beatCount = 0;
+    const TARGET_BEATS = 10;
+    
+    // Interaction state
+    let holding = false;
+    let abandoned = false;
+    let completed = false;
+    let animationId = null;
+    
+    // Audio
+    let audioCtx = null;
+    let oscillator = null;
+    let gainNode = null;
+    let lfo = null;
+    let lfoGain = null;
+    
+    // Visual pulse effect
+    let pulsePhase = 0;
+    let pulseIntensity = 0;
+    
+    function resize() {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * devicePixelRatio;
+      canvas.height = h * devicePixelRatio;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.scale(devicePixelRatio, devicePixelRatio);
+      
+      cx = w / 2;
+      cy = h / 2;
+      lineY = cy;
+      const margin = Math.min(w * 0.12, 60);
+      lineLeft = margin;
+      lineRight = w - margin;
+      dotX = lineLeft;
+      dotRadius = Math.max(4, Math.min(8, w * 0.012));
+    }
+    
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      
+      // Carrier: 30-50 Hz
+      const carrierFreq = 35 + Math.random() * 15;
+      oscillator = audioCtx.createOscillator();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = carrierFreq;
+      
+      gainNode = audioCtx.createGain();
+      gainNode.gain.value = 0;
+      
+      // LFO: 1-1.5 Hz amplitude modulation
+      const lfoFreq = 1 + Math.random() * 0.5;
+      lfo = audioCtx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = lfoFreq;
+      
+      lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.5; // modulation depth
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      lfo.connect(lfoGain);
+      lfoGain.connect(gainNode.gain);
+      
+      oscillator.start();
+      lfo.start();
+    }
+    
+    function setAudioLevel(level) {
+      if (!gainNode) return;
+      const target = Math.max(0, Math.min(0.15, level));
+      gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+      gainNode.gain.setTargetAtTime(target, audioCtx.currentTime, 0.1);
+    }
+    
+    function scheduleHaptic(intervalMs) {
+      if (navigator.vibrate) {
+        // Short pulse: 15-25ms
+        navigator.vibrate([Math.min(25, intervalMs * 0.15)]);
+      }
+    }
+    
+    function generateNextInterval() {
+      // Current BPM drifts toward target
+      currentBPM += (targetBPM - currentBPM) * 0.03;
+      
+      // Base interval in ms
+      let interval = 60000 / currentBPM;
+      
+      // Differential privacy: ±8-12% jitter
+      const jitter = 0.08 + Math.random() * 0.04;
+      interval *= 1 + (Math.random() * 2 - 1) * jitter;
+      
+      // Clamp to reasonable bounds (40-140 bpm equivalent)
+      interval = Math.max(428, Math.min(1500, interval));
+      
+      return interval;
+    }
+    
+    function triggerBeat() {
+      beatCount++;
+      pulseIntensity = 1;
+      pulsePhase = 0;
+      
+      // Visual surge
+      setAudioLevel(0.12);
+      scheduleHaptic(nextInterval);
+      
+      if (beatCount >= TARGET_BEATS) {
+        complete();
+      } else {
+        nextInterval = generateNextInterval();
+        lastBeat = performance.now();
+      }
+    }
+    
+    function start() {
+      if (holding || completed) return;
+      holding = true;
+      abandoned = false;
+      beatCount = 0;
+      currentBPM = baselineBPM;
+      
+      // Randomly decide arousal for this session
+      arousal = Math.random() > 0.5;
+      targetBPM = arousal ? baselineBPM + 25 + Math.random() * 15 : baselineBPM - 15 - Math.random() * 10;
+      
+      initAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      
+      nextInterval = generateNextInterval();
+      lastBeat = performance.now();
+      
+      wordEl.classList.remove('visible');
+      wordEl.textContent = '';
+      
+      if (!animationId) animate();
+    }
+    
+    function abandon() {
+      if (!holding || completed) return;
+      holding = false;
+      abandoned = true;
+      setAudioLevel(0);
+    }
+    
+    function complete() {
+      holding = false;
+      completed = true;
+      setAudioLevel(0);
+      
+      // Show inferred state (but never which, never the number)
+      // The word is intentionally ambiguous - user only knows it's one of two states
+      wordEl.textContent = arousal ? 'aroused' : 'calm';
+      wordEl.classList.add('visible');
+      
+      // Reset after a while
+      setTimeout(() => {
+        completed = false;
+        wordEl.classList.remove('visible');
+        dotX = lineLeft;
+      }, 8000);
+    }
+    
+    function animate(now) {
+      animationId = requestAnimationFrame(animate);
+      
+      // Clear
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      
+      if (holding && !completed) {
+        const elapsed = now - lastBeat;
+        const progress = Math.min(1, elapsed / nextInterval);
+        
+        // Dot position: surges on beat, then decelerates (ease-out)
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const beatProgress = beatCount / TARGET_BEATS;
+        const baseProgress = beatProgress + (eased / TARGET_BEATS);
+        dotX = lineLeft + (lineRight - lineLeft) * Math.min(1, baseProgress);
+        
+        // Trigger next beat
+        if (elapsed >= nextInterval) {
+          triggerBeat();
+        }
+      } else if (abandoned) {
+        // Snap back with spring
+        const targetX = lineLeft;
+        dotX += (targetX - dotX) * 0.18;
+        if (Math.abs(dotX - targetX) < 0.5) {
+          dotX = targetX;
+          abandoned = false;
+        }
+      } else if (completed) {
+        // Stay at end
+        dotX = lineRight;
+      } else {
+        dotX = lineLeft;
+      }
+      
+      // Pulse visual effect decays
+      pulseIntensity *= 0.94;
+      pulsePhase += 0.08;
+      
+      // Draw touchline
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(lineLeft, lineY);
+      ctx.lineTo(lineRight, lineY);
+      ctx.stroke();
+      
+      // Pulse ring at dot position when beating
+      if (pulseIntensity > 0.02 && holding) {
+        const ringRadius = dotRadius + 4 + pulseIntensity * 30;
+        const alpha = pulseIntensity * 0.3;
+        ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(dotX, lineY, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        // Second ring
+        const ringRadius2 = dotRadius + 8 + pulseIntensity * 50;
+        const alpha2 = pulseIntensity * 0.15;
+        ctx.strokeStyle = `rgba(255,255,255,${alpha2})`;
+        ctx.beginPath();
+        ctx.arc(dotX, lineY, ringRadius2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      
+      // Draw dot
+      const dotAlpha = holding ? 1 : (abandoned ? 0.6 : 0.4);
+      ctx.fillStyle = `rgba(255,255,255,${dotAlpha})`;
+      ctx.beginPath();
+      ctx.arc(dotX, lineY, dotRadius, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Subtle glow when holding
+      if (holding && pulseIntensity > 0.1) {
+        const gradient = ctx.createRadialGradient(dotX, lineY, 0, dotX, lineY, dotRadius * 6);
+        gradient.addColorStop(0, `rgba(255,255,255,${pulseIntensity * 0.2})`);
+        gradient.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(dotX, lineY, dotRadius * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    
+    // Interaction
+    function onDown(e) {
+      e.preventDefault();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      
+      // Check if near dot or line
+      const dx = clientX - dotX;
+      const dy = clientY - lineY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      
+      if (dist < Math.max(40, dotRadius * 6) || (clientY > lineY - 60 && clientY < lineY + 60 && clientX > lineLeft - 40 && clientX < lineRight + 40)) {
+        start();
+      }
+    }
+    
+    function onUp(e) {
+      e.preventDefault();
+      abandon();
+    }
+    
+    canvas.addEventListener('mousedown', onDown, { passive: false });
+    canvas.addEventListener('mouseup', onUp, { passive: false });
+    canvas.addEventListener('mouseleave', onUp, { passive: false });
+    canvas.addEventListener('touchstart', onDown, { passive: false });
+    canvas.addEventListener('touchend', onUp, { passive: false });
+    canvas.addEventListener('touchcancel', onUp, { passive: false });
+    
+    window.addEventListener('resize', resize);
+    
+    resize();
+    animate(performance.now());
+  </script>
+</body>
+</html>
