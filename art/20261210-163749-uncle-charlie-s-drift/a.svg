@@ -1,0 +1,289 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 600" width="600" height="600">
+  <defs>
+    <filter id="paperTexture" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="5" stitchTiles="stitch" result="noise"/>
+      <feColorMatrix in="noise" type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="0.98 1.0"/>
+        <feFuncG type="table" tableValues="0.97 1.0"/>
+        <feFuncB type="table" tableValues="0.94 1.0"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" mode="multiply"/>
+    </filter>
+    <filter id="crayonStroke" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="strokeNoise"/>
+      <feDisplacementMap in="SourceGraphic" in2="strokeNoise" scale="1.5" xChannelSelector="R" yChannelSelector="G"/>
+      <feMorphology operator="dilate" radius="0.5"/>
+      <feGaussianBlur stdDeviation="0.3"/>
+    </filter>
+    <filter id="paperTooth" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox">
+      <feTurbulence type="fractalNoise" baseFrequency="0.12" numOctaves="4" result="tooth"/>
+      <feColorMatrix in="tooth" type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncR type="table" tableValues="0.995 1.005"/>
+        <feFuncG type="table" tableValues="0.995 1.005"/>
+        <feFuncB type="table" tableValues="0.99 1.01"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" mode="overlay"/>
+    </filter>
+    <radialGradient id="paperTone" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#faf6f0"/>
+      <stop offset="100%" stop-color="#efe8de"/>
+    </radialGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#paperTone)" filter="url(#paperTexture)"/>
+  <g filter="url(#paperTooth)">
+    <path id="spiral" fill="none" stroke="#2a2520" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#crayonStroke)"/>
+    <circle id="centerDot" cx="300" cy="300" r="2.5" fill="#2a2520" opacity="0.6"/>
+    <text id="signature" x="300" y="580" text-anchor="middle" font-family="'Segoe UI', 'San Francisco', system-ui, sans-serif" font-size="9" fill="#2a2520" opacity="0.35" letter-spacing="0.5">Uncle Charlie's Drift</text>
+  </g>
+  <script><![CDATA[
+    (function() {
+      const svg = document.querySelector('svg');
+      const spiral = document.getElementById('spiral');
+      const centerX = 300, centerY = 300;
+      const maxRadius = 270;
+      const baseTightness = 0.18;
+      const tightnessAmplitude = 0.045;
+      const driftFreq = 0.001;
+      const cwBias = 0.7;
+      const noiseSeed = Math.random() * 1000;
+      let heartRate = 60;
+      let hrConfirmed = false;
+      let lastPulseTime = 0;
+      const pulseCooldown = 200;
+      let calibrationMode = 'tap';
+      let tapTimes = [];
+      let videoStream = null;
+      let videoElement = null;
+      let canvasContext = null;
+      let ppgData = [];
+      let animationId = null;
+      let hoverStartTime = 0;
+      let isHovering = false;
+
+      function seededRandom(seed) {
+        const x = Math.sin(seed) * 10000;
+        return x - Math.floor(x);
+      }
+
+      function generateSpiralPath(tightness, timeOffset) {
+        const points = [];
+        const totalTurns = 14;
+        const maxTheta = totalTurns * Math.PI * 2;
+        const steps = 2800;
+        const cwDirection = cwBias > 0.5 ? 1 : -1;
+        const biasStrength = Math.abs(cwBias - 0.5) * 2;
+
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const theta = t * maxTheta * cwDirection;
+          const radius = tightness * theta;
+          if (radius > maxRadius) break;
+
+          const noisePhase = theta * 0.15 + timeOffset * 0.0003 + noiseSeed;
+          const radiusNoise = (seededRandom(noisePhase * 17) - 0.5) * 0.8;
+          const angleNoise = (seededRandom(noisePhase * 23 + 100) - 0.5) * 0.003;
+          const pressureNoise = seededRandom(noisePhase * 31 + 200);
+
+          const r = radius + radiusNoise;
+          const th = theta + angleNoise * (1 + biasStrength * 0.5);
+
+          const x = centerX + r * Math.cos(th);
+          const y = centerY + r * Math.sin(th);
+
+          points.push({ x, y, pressure: 0.6 + pressureNoise * 0.4 });
+        }
+
+        if (points.length < 2) return '';
+
+        let path = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+        for (let i = 1; i < points.length; i++) {
+          const p = points[i];
+          const prev = points[i - 1];
+          const cpX = (prev.x + p.x) / 2 + (seededRandom(i * 7 + 300) - 0.5) * 0.3;
+          const cpY = (prev.y + p.y) / 2 + (seededRandom(i * 11 + 400) - 0.5) * 0.3;
+          path += ` Q ${cpX.toFixed(2)} ${cpY.toFixed(2)} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+        }
+        return path;
+      }
+
+      function checkBiasThresholdCrossing(tightness, prevTightness) {
+        const threshold = baseTightness;
+        return (prevTightness < threshold && tightness >= threshold) ||
+               (prevTightness > threshold && tightness <= threshold);
+      }
+
+      function triggerHapticPulse() {
+        const now = performance.now();
+        if (now - lastPulseTime < pulseCooldown) return;
+        if ('vibrate' in navigator) {
+          navigator.vibrate(12);
+        }
+        lastPulseTime = now;
+      }
+
+      let prevTightness = baseTightness;
+      function animate(timestamp) {
+        const driftPhase = 2 * Math.PI * driftFreq * (timestamp / 1000);
+        const tightness = baseTightness + tightnessAmplitude * Math.sin(driftPhase);
+        const timeOffset = timestamp;
+
+        if (checkBiasThresholdCrossing(tightness, prevTightness) && isHovering && hrConfirmed) {
+          triggerHapticPulse();
+        }
+        prevTightness = tightness;
+
+        const pathData = generateSpiralPath(tightness, timeOffset);
+        spiral.setAttribute('d', pathData);
+
+        animationId = requestAnimationFrame(animate);
+      }
+
+      function startTapCalibration() {
+        tapTimes = [];
+        calibrationMode = 'tap';
+        svg.style.cursor = 'crosshair';
+        function onTap(e) {
+          const now = performance.now();
+          tapTimes.push(now);
+          if (tapTimes.length >= 5) {
+            svg.removeEventListener('click', onTap);
+            svg.removeEventListener('touchstart', onTap);
+            computeHeartRateFromTaps();
+          }
+        }
+        svg.addEventListener('click', onTap, { once: false });
+        svg.addEventListener('touchstart', onTap, { once: false, passive: true });
+      }
+
+      function computeHeartRateFromTaps() {
+        if (tapTimes.length < 3) return;
+        const intervals = [];
+        for (let i = 1; i < tapTimes.length; i++) {
+          intervals.push(tapTimes[i] - tapTimes[i - 1]);
+        }
+        const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+        heartRate = 60000 / avgInterval;
+        heartRate = Math.max(40, Math.min(120, heartRate));
+        hrConfirmed = true;
+        svg.style.cursor = 'default';
+      }
+
+      async function startCameraCalibration() {
+        try {
+          videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } } });
+          videoElement = document.createElement('video');
+          videoElement.srcObject = videoStream;
+          videoElement.play();
+          videoElement.style.display = 'none';
+          document.body.appendChild(videoElement);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 160;
+          canvas.height = 120;
+          canvasContext = canvas.getContext('2d');
+          ppgData = [];
+          calibrationMode = 'camera';
+
+          await videoElement.play();
+          capturePPG();
+        } catch (e) {
+          startTapCalibration();
+        }
+      }
+
+      function capturePPG() {
+        if (!videoElement || videoElement.readyState < 2) {
+          requestAnimationFrame(capturePPG);
+          return;
+        }
+        canvasContext.drawImage(videoElement, 0, 0, 160, 120);
+        const imageData = canvasContext.getImageData(0, 0, 160, 120);
+        let greenSum = 0;
+        for (let i = 1; i < imageData.data.length; i += 4) {
+          greenSum += imageData.data[i];
+        }
+        const avgGreen = greenSum / (160 * 120);
+        ppgData.push({ t: performance.now(), g: avgGreen });
+        if (ppgData.length > 600) ppgData.shift();
+
+        if (ppgData.length >= 300) {
+          const hr = estimateHRFromPPG();
+          if (hr > 0) {
+            heartRate = hr;
+            hrConfirmed = true;
+            stopCamera();
+            return;
+          }
+        }
+        requestAnimationFrame(capturePPG);
+      }
+
+      function estimateHRFromPPG() {
+        if (ppgData.length < 100) return 0;
+        const values = ppgData.map(d => d.g);
+        const mean = values.reduce((a, b) => a + b, 0) / values.length;
+        const normalized = values.map(v => v - mean);
+        let peaks = 0;
+        for (let i = 2; i < normalized.length - 2; i++) {
+          if (normalized[i] > normalized[i-1] && normalized[i] > normalized[i+1] &&
+              normalized[i] > normalized[i-2] && normalized[i] > normalized[i+2] &&
+              normalized[i] > 0.5) {
+            peaks++;
+          }
+        }
+        const durationSec = (ppgData[ppgData.length-1].t - ppgData[0].t) / 1000;
+        if (durationSec < 5) return 0;
+        const bpm = (peaks / durationSec) * 60;
+        return (bpm >= 40 && bpm <= 120) ? bpm : 0;
+      }
+
+      function stopCamera() {
+        if (videoStream) {
+          videoStream.getTracks().forEach(t => t.stop());
+          videoStream = null;
+        }
+        if (videoElement) {
+          videoElement.remove();
+          videoElement = null;
+        }
+      }
+
+      svg.addEventListener('mouseenter', async function() {
+        isHovering = true;
+        hoverStartTime = performance.now();
+        if (!hrConfirmed) {
+          const prefersCamera = await new Promise(resolve => {
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:10000;font-family:system-ui;color:#faf6f0;flex-direction:column;gap:16px;';
+            overlay.innerHTML = `
+              <div style="text-align:center">
+                <p style="font-size:18px;margin:0 0 8px">Calibrate heart rate</p>
+                <p style="font-size:13px;opacity:0.7;margin:0 0 24px">Tap 5+ beats or allow camera</p>
+              </div>
+              <div style="display:flex;gap:12px">
+                <button id="btnTap" style="padding:12px 24px;font-size:14px;background:#2a2520;color:#faf6f0;border:none;border-radius:4px;cursor:pointer">Tap tempo</button>
+                <button id="btnCam" style="padding:12px 24px;font-size:14px;background:#3a5a40;color:#faf6f0;border:none;border-radius:4px;cursor:pointer">Camera PPG</button>
+              </div>
+            `;
+            document.body.appendChild(overlay);
+            document.getElementById('btnTap').onclick = () => { overlay.remove(); resolve(false); };
+            document.getElementById('btnCam').onclick = () => { overlay.remove(); resolve(true); };
+          });
+          if (prefersCamera) {
+            await startCameraCalibration();
+          } else {
+            startTapCalibration();
+          }
+        }
+      });
+
+      svg.addEventListener('mouseleave', function() {
+        isHovering = false;
+      });
+
+      animationId = requestAnimationFrame(animate);
+    })();
+  ]]></script>
+</svg>
