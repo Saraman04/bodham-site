@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aperture Dose</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #7a7a7a;
+  font-family: system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+}
+#playBtn {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px 40px;
+  font-size: 14px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  z-index: 10;
+}
+#playBtn:hover { background: #3a3a3a; }
+#playBtn:active { transform: translateX(-50%) scale(0.98); }
+#playBtn.playing { background: #1a1a1a; color: #888; cursor: default; }
+#container {
+  position: relative;
+  width: 320px;
+  height: 400px;
+}
+#seaCanvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+#frameSVG {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pane {
+  position: absolute;
+  background: transparent;
+  z-index: 3;
+  pointer-events: auto;
+}
+#doseSVG {
+  position: absolute;
+  bottom: 18px;
+  left: 18px;
+  right: 18px;
+  height: 36px;
+  z-index: 4;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<button id="playBtn">Play</button>
+<div id="container">
+  <canvas id="seaCanvas" width="320" height="400"></canvas>
+  <svg id="frameSVG" viewBox="0 0 320 400" xmlns="http://www.w3.org/2000/svg">
+    <!-- Window frame - arched top with three muntins (4 panes) -->
+    <defs>
+      <clipPath id="frameClip">
+        <path d="M18 18 h284 q0 -22 -11 -33 q-11 -11 -22 -11 h-242 q-11 0 -22 11 q-11 11 -11 33 v364 h284 z"/>
+      </clipPath>
+    </defs>
+    <!-- Frame border -->
+    <path d="M18 18 h284 q0 -22 -11 -33 q-11 -11 -22 -11 h-242 q-11 0 -22 11 q-11 11 -11 33 v364 h284 z"
+          fill="none" stroke="#2a2a2a" stroke-width="36"/>
+    <!-- Inner frame highlight -->
+    <path d="M36 36 h248 q0 -12 -6 -18 q-6 -6 -12 -6 h-220 q-6 0 -12 6 q-6 6 -6 18 v328 h248 z"
+          fill="none" stroke="#4a4a4a" stroke-width="2"/>
+    <!-- Outer frame shadow -->
+    <path d="M18 18 h284 q0 -22 -11 -33 q-11 -11 -22 -11 h-242 q-11 0 -22 11 q-11 11 -11 33 v364 h284 z"
+          fill="none" stroke="#1a1a1a" stroke-width="1" opacity="0.5"/>
+    <!-- Muntins (3 vertical dividers) -->
+    <line x1="90" y1="36" x2="90" y2="364" stroke="#2a2a2a" stroke-width="18" stroke-linecap="round"/>
+    <line x1="160" y1="36" x2="160" y2="364" stroke="#2a2a2a" stroke-width="18" stroke-linecap="round"/>
+    <line x1="230" y1="36" x2="230" y2="364" stroke="#2a2a2a" stroke-width="18" stroke-linecap="round"/>
+    <!-- Muntin highlights -->
+    <line x1="90" y1="36" x2="90" y2="364" stroke="#4a4a4a" stroke-width="1"/>
+    <line x1="160" y1="36" x2="160" y2="364" stroke="#4a4a4a" stroke-width="1"/>
+    <line x1="230" y1="36" x2="230" y2="364" stroke="#4a4a4a" stroke-width="1"/>
+    <!-- Muntin shadows -->
+    <line x1="99" y1="36" x2="99" y2="364" stroke="#1a1a1a" stroke-width="1" opacity="0.5"/>
+    <line x1="169" y1="36" x2="169" y2="364" stroke="#1a1a1a" stroke-width="1" opacity="0.5"/>
+    <line x1="239" y1="36" x2="239" y2="364" stroke="#1a1a1a" stroke-width="1" opacity="0.5"/>
+  </svg>
+  <!-- Four panes for hover detection -->
+  <div class="pane" id="pane0" style="left:36px; top:36px; width:54px; height:328px;"></div>
+  <div class="pane" id="pane1" style="left:99px; top:36px; width:61px; height:328px;"></div>
+  <div class="pane" id="pane2" style="left:169px; top:36px; width:61px; height:328px;"></div>
+  <div class="pane" id="pane3" style="left:239px; top:36px; width:54px; height:328px;"></div>
+  <!-- Dose curve SVG -->
+  <svg id="doseSVG" viewBox="0 0 284 36" xmlns="http://www.w3.org/2000/svg">
+    <path id="dosePath" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+    <line x1="0" y1="36" x2="284" y2="36" stroke="#ffffff" stroke-width="0.5" opacity="0.15"/>
+    <line x1="0" y1="18" x2="284" y2="18" stroke="#ffffff" stroke-width="0.5" opacity="0.08" stroke-dasharray="4 4"/>
+  </svg>
+</div>
+<script>
+// ========== SEA GENERATION ==========
+const seaCanvas = document.getElementById('seaCanvas');
+const ctx = seaCanvas.getContext('2d');
+const W = 320, H = 400;
+
+// Three bands: muted teal, slate, charcoal
+const bands = [
+  { y: 0.15, h: 0.45, color: [50, 110, 110], speed: 0.018, phase: 0 },
+  { y: 0.45, h: 0.35, color: [60, 80, 90], speed: 0.022, phase: 2.1 },
+  { y: 0.75, h: 0.30, color: [35, 45, 50], speed: 0.025, phase: 4.3 }
+];
+
+function drawSea(t) {
+  // Clear
+  ctx.fillStyle = '#7a7a7a';
+  ctx.fillRect(0, 0, W, H);
+  
+  // Clip to frame interior (arched)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(36, 36);
+  ctx.lineTo(284, 36);
+  ctx.quadraticCurveTo(296, 36, 302, 42);
+  ctx.quadraticCurveTo(308, 48, 308, 60);
+  ctx.lineTo(308, 364);
+  ctx.lineTo(12, 364);
+  ctx.lineTo(12, 60);
+  ctx.quadraticCurveTo(12, 48, 18, 42);
+  ctx.quadraticCurveTo(24, 36, 36, 36);
+  ctx.clip();
+  
+  // Draw bands with slow vertical drift
+  bands.forEach(b => {
+    const cy = (b.y + Math.sin(t * b.speed + b.phase) * 0.02) * H;
+    const ch = b.h * H;
+    const grad = ctx.createLinearGradient(0, cy - ch/2, 0, cy + ch/2);
+    const [r,g,bl] = b.color;
+    grad.addColorStop(0, `rgb(${r},${g},${bl})`);
+    grad.addColorStop(0.5, `rgb(${Math.min(255,r+15)},${Math.min(255,g+15)},${Math.min(255,bl+15)})`);
+    grad.addColorStop(1, `rgb(${r},${g},${bl})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, cy - ch/2, W, ch);
+  });
+  
+  ctx.restore();
+}
+
+let seaTime = 0;
+function animateSea() {
+  seaTime += 1/60;
+  drawSea(seaTime);
+  requestAnimationFrame(animateSea);
+}
+animateSea();
+
+// ========== AUDIO ENGINE ==========
+let audioCtx = null;
+let masterGain = null;
+let isPlaying = false;
+
+const playBtn = document.getElementById('playBtn');
+playBtn.addEventListener('click', async () => {
+  if (isPlaying) return;
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.6;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  isPlaying = true;
+  playBtn.textContent = 'Playing';
+  playBtn.classList.add('playing');
+});
+
+// Habituation parameters per visit count
+const habituation = [
+  { amp: 1.0, dur: 1.0, lpf: 2000 },
+  { amp: 0.7, dur: 0.85, lpf: 1600 },
+  { amp: 0.5, dur: 0.6, lpf: 1300 },
+  { amp: 0.35, dur: 0.4, lpf: 1000 },
+  { amp: 0.2, dur: 0.25, lpf: 800 }
+];
+
+function playTingle(paneIndex) {
+  if (!isPlaying || !audioCtx) return;
+  
+  const visit = paneVisits[paneIndex];
+  const h = habituation[Math.min(visit, habituation.length - 1)];
+  
+  const now = audioCtx.currentTime;
+  const freq = 180;
+  const baseDur = 1.2;
+  const dur = baseDur * h.dur;
+  const attack = 0.5 * h.dur;
+  
+  // Oscillator
+  const osc = audioCtx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  
+  // Filter
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = h.lpf;
+  filter.Q.value = 0.7;
+  
+  // Gain envelope
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.15 * h.amp, now + attack);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  
+  osc.start(now);
+  osc.stop(now + dur + 0.1);
+  
+  // Update visit count and dose
+  paneVisits[paneIndex]++;
+  updateDose();
+}
+
+// ========== DOSE TRACKING ==========
+const paneVisits = [0, 0, 0, 0];
+let lastLeaveTime = null;
+let doseHistory = []; // [time, totalDose]
+const maxHistory = 300;
+let animationFrameId = null;
+
+function computeTotalDose() {
+  // Dose per pane: each visit adds diminishing returns
+  // Using the habituation curve: sum of amp factors
+  let total = 0;
+  paneVisits.forEach(v => {
+    for (let i = 0; i < v; i++) {
+      total += habituation[Math.min(i, habituation.length - 1)].amp;
+    }
+  });
+  // Normalize to 0-1 (max possible ~ 4 panes * sum of all habituation amps)
+  const maxPossible = 4 * habituation.reduce((s, h) => s + h.amp, 0);
+  return Math.min(1, total / maxPossible);
+}
+
+function updateDose() {
+  const now = Date.now() / 1000;
+  const dose = computeTotalDose();
+  doseHistory.push([now, dose]);
+  if (doseHistory.length > maxHistory) doseHistory.shift();
+  drawDoseCurve();
+}
+
+function drawDoseCurve() {
+  const svg = document.getElementById('doseSVG');
+  const path = document.getElementById('dosePath');
+  const w = 284, h = 36;
+  
+  if (doseHistory.length < 2) {
+    path.setAttribute('d', `M 0 ${h} L ${w} ${h}`);
+    return;
+  }
+  
+  // Time window: last 60 seconds
+  const now = Date.now() / 1000;
+  const windowStart = now - 60;
+  const visible = doseHistory.filter(d => d[0] >= windowStart);
+  
+  if (visible.length < 2) {
+    path.setAttribute('d', `M 0 ${h} L ${w} ${h}`);
+    return;
+  }
+  
+  let d = '';
+  visible.forEach((pt, i) => {
+    const x = ((pt[0] - windowStart) / 60) * w;
+    const y = h - pt[1] * (h - 2) - 1;
+    if (i === 0) d += `M ${x} ${h} L ${x} ${y}`;
+    else d += ` L ${x} ${y}`;
+  });
+  d += ` L ${w} ${h}`;
+  path.setAttribute('d', d);
+}
+
+// ========== HOVER / PRESENCE TRACKING ==========
+const panes = document.querySelectorAll('.pane');
+let currentPane = -1;
+let hoverStartTime = null;
+
+panes.forEach((pane, i) => {
+  pane.addEventListener('mouseenter', () => {
+    if (currentPane === -1 && isPlaying) {
+      // First entry into frame
+      currentPane = i;
+      hoverStartTime = Date.now();
+      playTingle(i);
+    } else if (currentPane !== i && isPlaying) {
+      // Moved to different pane
+      currentPane = i;
+      hoverStartTime = Date.now();
+      playTingle(i);
+    } else if (currentPane === i) {
+      // Re-entered same pane after leaving frame
+      const now = Date.now();
+      if (lastLeaveTime && (now - lastLeaveTime) > 30000) {
+        // Spontaneous recovery: reduce visit count by 10%
+        const recovery = Math.max(1, Math.floor(paneVisits[i] * 0.1));
+        paneVisits[i] = Math.max(0, paneVisits[i] - recovery);
+        updateDose();
+      }
+      hoverStartTime = now;
+      playTingle(i);
+    }
+  });
+  
+  pane.addEventListener('mouseleave', () => {
+    if (currentPane === i) {
+      currentPane = -1;
+      lastLeaveTime = Date.now();
+      hoverStartTime = null;
+    }
+  });
+});
+
+// Also track leaving the entire frame area
+const container = document.getElementById('container');
+container.addEventListener('mouseleave', (e) => {
+  if (currentPane !== -1 && !container.contains(e.relatedTarget)) {
+    currentPane = -1;
+    lastLeaveTime = Date.now();
+    hoverStartTime = null;
+  }
+});
+
+// Periodic dose curve update (for time-based decay visualization)
+setInterval(() => {
+  drawDoseCurve();
+}, 500);
+
+// Initial dose curve
+drawDoseCurve();
+</script>
+</body>
+</html>
