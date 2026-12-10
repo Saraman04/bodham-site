@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pheromone Floor</title>
+<style>
+body{margin:0;display:flex;justify-content:center;align-items:center;height:100vh;background:#f5f0e6;font-family:sans-serif;}
+#grid{display:grid;grid-template-columns:repeat(8,60px);grid-template-rows:repeat(8,60px);gap:4px;}
+.tile{width:60px;height:60px;background:#d9cbb7;border:1px solid #a89c8e;box-sizing:border-box;touch-action:none;display:flex;justify-content:center;align-items:center;font-size:10px;color:#555;}
+.tile.dead{background:#777;}
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<div style="margin-top:10px;font-size:14px;color:#555;">A faint geosmin scent drifts in the air, like petrichor from hidden soil memory.</div>
+<script>
+const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+let clickTimes=[];
+function computeIntegration(){
+  const now=audioCtx.currentTime;
+  clickTimes=clickTimes.filter(t=>now-t<=10);
+  if(clickTimes.length<2) return 0.5;
+  const intervals=[];
+  for(let i=1;i<clickTimes.length;i++) intervals.push(clickTimes[i]-clickTimes[i-1]);
+  const mean=intervals.reduce((a,b)=>a+b,0)/intervals.length;
+  const variance=intervals.reduce((a,b)=>a+(b-mean)**2,0)/intervals.length;
+  const std=Math.sqrt(variance);
+  const maxStd=2;
+  const integration=1-Math.min(std/maxStd,1);
+  return integration;
+}
+function playTile(integration){
+  const carrierFreq=55;
+  const lfoFreq=0.5+1.5*(1-integration); // 0.5 to 2 Hz
+  const depth=0.1+0.3*(1-integration); // 0.1 to 0.4
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  const lfo=audioCtx.createOscillator();
+  const lfoGain=audioCtx.createGain();
+  osc.frequency.value=carrierFreq;
+  lfo.frequency.value=lfoFreq;
+  lfoGain.gain.value=depth;
+  lfo.connect(lfoGain);
+  lfoGain.connect(gain.gain);
+  gain.gain.value=0.2; // base level
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  lfo.start();
+  setTimeout(()=>{
+    osc.stop();
+    lfo.stop();
+    osc.disconnect();
+    lfo.disconnect();
+    gain.disconnect();
+    lfoGain.disconnect();
+  },500);
+}
+function createGrid(){
+  const grid=document.getElementById("grid");
+  for(let i=0;i<64;i++){
+    const tile=document.createElement("div");
+    tile.className="tile";
+    const row=Math.floor(i/8);
+    const col=i%8;
+    if(row===2 && col===6){ // dead tile at (3,7) zero‑based
+      tile.classList.add("dead");
+      tile.dataset.dead="true";
+    }
+    tile.dataset.index=i;
+    tile.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      const now=audioCtx.currentTime;
+      clickTimes.push(now);
+      const integration=computeIntegration();
+      if(!tile.dataset.dead){
+        playTile(integration);
+        tile.style.background="#b8a58c";
+        setTimeout(()=>{tile.style.background="#d9cbb7";},200);
+      }else{
+        tile.style.background="#555";
+        setTimeout(()=>{tile.style.background="#777";},200);
+      }
+    });
+    grid.appendChild(tile);
+  }
+}
+createGrid();
+</script>
+</body>
+</html>
