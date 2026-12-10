@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chasse the Threshold</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a080c; 
+    color: #e8dcc8; 
+    font-family: 'Segoe UI', system-ui, sans-serif; 
+    overflow: hidden; 
+    height: 100vh; 
+    width: 100vw; 
+    position: relative; 
+  }
+  #canvas { 
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    display: block; 
+  }
+  #ui {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .play-btn {
+    pointer-events: auto;
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    padding: 1.5rem 3.5rem;
+    font-size: 1.4rem;
+    font-weight: 300;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #1a1620 0%, #2d2438 100%);
+    border: 2px solid #c9b896;
+    border-radius: 4px;
+    color: #e8dcc8;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 30px rgba(201, 184, 150, 0.15), inset 0 0 30px rgba(201, 184, 150, 0.05);
+  }
+  .play-btn:hover {
+    background: linear-gradient(135deg, #2d2438 0%, #3d3050 100%);
+    border-color: #e8dcc8;
+    box-shadow: 0 0 50px rgba(201, 184, 150, 0.3), inset 0 0 50px rgba(201, 184, 150, 0.1);
+    transform: translate(-50%, -50%) scale(1.02);
+  }
+  .play-btn:active { transform: translate(-50%, -50%) scale(0.98); }
+  .play-btn.playing { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.8); }
+  
+  .title-block {
+    pointer-events: auto;
+    position: absolute; top: 3rem; left: 50%; transform: translateX(-50%);
+    text-align: center; opacity: 0.7;
+  }
+  .title-block h1 { font-size: 1.1rem; font-weight: 300; letter-spacing: 0.4em; text-transform: uppercase; color: #c9b896; margin-bottom: 0.3rem; }
+  .title-block p { font-size: 0.75rem; letter-spacing: 0.15em; color: #8a7d6b; }
+  
+  .concept-label {
+    position: absolute; bottom: 4rem; left: 50%; transform: translateX(-50%);
+    font-size: 1.3rem; font-weight: 300; letter-spacing: 0.1em;
+    color: #e8dcc8; text-align: center;
+    text-shadow: 0 0 30px currentColor;
+    opacity: 0; transition: opacity 0.4s ease, transform 0.4s ease;
+    min-height: 2rem;
+    white-space: nowrap;
+  }
+  .concept-label.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+  
+  .progress-bar {
+    position: absolute; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+    width: 60%; max-width: 400px; height: 2px;
+    background: rgba(201, 184, 150, 0.15);
+    border-radius: 1px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #c9b896, #e8dcc8, #c9b896);
+    transition: width 0.1s linear;
+    box-shadow: 0 0 10px rgba(201, 184, 150, 0.5);
+  }
+  
+  .note-indicators {
+    position: absolute; bottom: 8rem; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 0.5rem; opacity: 0; transition: opacity 0.5s ease;
+  }
+  .note-indicators.visible { opacity: 1; }
+  .note-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(201, 184, 150, 0.3);
+    border: 1px solid rgba(201, 184, 150, 0.5);
+    transition: all 0.15s ease;
+  }
+  .note-dot.active { 
+    transform: scale(1.8); 
+    box-shadow: 0 0 20px currentColor;
+  }
+  
+  .door-state {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase;
+    color: #c9b896; opacity: 0; transition: opacity 0.5s ease;
+    text-align: center; pointer-events: none;
+  }
+  .door-state.visible { opacity: 0.6; }
+  
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div class="title-block">
+    <h1>Chasse the Threshold</h1>
+    <p>after Kaori Utatsuki</p>
+  </div>
+  <button class="play-btn" id="playBtn">Begin</button>
+  <div class="concept-label" id="conceptLabel"></div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  <div class="note-indicators" id="noteIndicators"></div>
+  <div class="door-state" id="doorState">Door Sealed</div>
+</div>
+<canvas id="canvas"></canvas>
+<script>
+// ============ MUSICAL DATA ============
+// Simplified melodic essence of "Chasse" - driving 170 BPM sequence
+const BPM = 170;
+const BEAT_DUR = 60 / BPM; // seconds per beat
+
+// Each note: { freq, dur (beats), concept, colorHue, amplitude }
+const SEQUENCE = [
+  // Verse 1 - ascending inquiry
+  { freq: 261.63, dur: 0.5, concept: "Subjective Experience", hue: 25, amp: 0.6 },
+  { freq: 293.66, dur: 0.5, concept: "Qualia", hue: 35, amp: 0.65 },
+  { freq: 329.63, dur: 0.5, concept: "Intentionality", hue: 45, amp: 0.7 },
+  { freq: 349.23, dur: 0.5, concept: "Self-Reference", hue: 55, amp: 0.7 },
+  { freq: 392.00, dur: 0.5, concept: "Temporal Binding", hue: 65, amp: 0.75 },
+  { freq: 440.00, dur: 0.5, concept: "Access Consciousness", hue: 180, amp: 0.75 },
+  { freq: 493.88, dur: 0.5, concept: "Phenomenal Consciousness", hue: 195, amp: 0.8 },
+  { freq: 523.25, dur: 1.0, concept: "The Hard Problem", hue: 210, amp: 0.85 },
+  
+  // Pre-chorus - tension
+  { freq: 493.88, dur: 0.375, concept: "Explanatory Gap", hue: 220, amp: 0.7 },
+  { freq: 466.16, dur: 0.375, concept: "Neural Correlates", hue: 230, amp: 0.7 },
+  { freq: 440.00, dur: 0.375, concept: "Integrated Information", hue: 240, amp: 0.75 },
+  { freq: 415.30, dur: 0.375, concept: "Global Workspace", hue: 250, amp: 0.75 },
+  { freq: 392.00, dur: 0.5, concept: "Predictive Processing", hue: 260, amp: 0.8 },
+  { freq: 369.99, dur: 0.5, concept: "Embodiment", hue: 270, amp: 0.8 },
+  { freq: 349.23, dur: 1.0, concept: "Threshold", hue: 280, amp: 0.9 },
+  
+  // Chorus - full opening
+  { freq: 523.25, dur: 0.5, concept: "Subjective Experience", hue: 25, amp: 0.9 },
+  { freq: 587.33, dur: 0.5, concept: "Qualia", hue: 35, amp: 0.9 },
+  { freq: 659.25, dur: 0.5, concept: "Unity", hue: 45, amp: 0.95 },
+  { freq: 698.46, dur: 0.5, concept: "Intentionality", hue: 55, amp: 0.95 },
+  { freq: 783.99, dur: 0.5, concept: "Self-Reference", hue: 65, amp: 1.0 },
+  { freq: 880.00, dur: 0.5, concept: "Temporal Binding", hue: 180, amp: 1.0 },
+  { freq: 987.77, dur: 0.5, concept: "Access Consciousness", hue: 195, amp: 1.0 },
+  { freq: 1046.50, dur: 1.5, concept: "Phenomenal Consciousness", hue: 210, amp: 1.0 },
+  
+  // Second verse - deeper
+  { freq: 329.63, dur: 0.5, concept: "The Hard Problem", hue: 220, amp: 0.7 },
+  { freq: 369.99, dur: 0.5, concept: "Explanatory Gap", hue: 230, amp: 0.7 },
+  { freq: 415.30, dur: 0.5, concept: "Neural Correlates", hue: 240, amp: 0.75 },
+  { freq: 466.16, dur: 0.5, concept: "Integrated Information", hue: 250, amp: 0.75 },
+  { freq: 523.25, dur: 0.5, concept: "Global Workspace", hue: 260, amp: 0.8 },
+  { freq: 587.33, dur: 0.5, concept: "Predictive Processing", hue: 270, amp: 0.8 },
+  { freq: 659.25, dur: 0.5, concept: "Embodiment", hue: 280, amp: 0.85 },
+  { freq: 698.46, dur: 1.0, concept: "Threshold", hue: 300, amp: 0.9 },
+  
+  // Final chorus - transcendence
+  { freq: 783.99, dur: 0.5, concept: "Unity", hue: 320, amp: 0.95 },
+  { freq: 880.00, dur: 0.5, concept: "Subjective Experience", hue: 340, amp: 0.95 },
+  { freq: 987.77, dur: 0.5, concept: "Qualia", hue: 20, amp: 1.0 },
+  { freq: 1046.50, dur: 0.5, concept: "Intentionality", hue: 40, amp: 1.0 },
+  { freq: 1174.66, dur: 0.5, concept: "Self-Reference", hue: 60, amp: 1.0 },
+  { freq: 1318.51, dur: 0.5, concept: "Temporal Binding", hue: 180, amp: 1.0 },
+  { freq: 1396.91, dur: 0.5, concept: "Access Consciousness", hue: 200, amp: 1.0 },
+  { freq: 1567.98, dur: 3.0, concept: "Phenomenal Consciousness", hue: 220, amp: 1.0 },
+  
+  // Silence - door held open
+  { freq: 0, dur: 4.0, concept: "...", hue: 0, amp: 0 }
+];
+
+const TOTAL_BEATS = SEQUENCE.reduce((sum, n) => sum + n.dur, 0);
+const TOTAL_DURATION = TOTAL_BEATS * BEAT_DUR;
+
+// ============ AUDIO ENGINE ============
+let audioCtx = null;
+let masterGain = null;
+let reverbNode = null;
+let isPlaying = false;
+let startTime = 0;
+let currentNoteIndex = -1;
+let scheduledNotes = [];
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+  
+  // Convolver for space
+  reverbNode = audioCtx.createConvolver();
+  const irLength = audioCtx.sampleRate * 3;
+  const impulse = audioCtx.createBuffer(2, irLength, audioCtx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < irLength; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLength, 2) * 0.3;
+    }
+  }
+  reverbNode.buffer = impulse;
+  
+  const reverbGain = audioCtx.createGain();
+  reverbGain.gain.value = 0.25;
+  
+  const dryGain = audioCtx.createGain();
+  dryGain.gain.value = 0.7;
+  
+  masterGain.connect(dryGain).connect(audioCtx.destination);
+  masterGain.connect(reverbNode).connect(reverbGain).connect(audioCtx.destination);
+}
+
+function playNote(note, when, duration) {
+  if (note.freq <= 0) return; // rest
+  
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  
+  osc.type = 'sawtooth';
+  osc.frequency.value = note.freq;
+  
+  filter.type = 'lowpass';
+  filter.frequency.value = 3000;
+  filter.Q.value = 2;
+  
+  // Envelope
+  const attack = 0.02;
+  const decay = duration * 0.3;
+  const sustainLevel = 0.6;
+  const release = 0.15;
+  
+  gain.gain.setValueAtTime(0, when);
+  gain.gain.linearRampToValueAtTime(note.amp * 0.4, when + attack);
+  gain.gain.linearRampToValueAtTime(note.amp * 0.4 * sustainLevel, when + attack + decay);
+  gain.gain.linearRampToValueAtTime(0, when + duration - release);
+  
+  // Vibrato
+  const vibrato = audioCtx.createOscillator();
+  const vibratoGain = audioCtx.createGain();
+  vibrato.type = 'sine';
+  vibrato.frequency.value = 5.5;
+  vibratoGain.gain.value = note.freq * 0.005;
+  vibrato.connect(vibratoGain).connect(osc.frequency);
+  vibrato.start(when);
+  vibrato.stop(when + duration);
+  
+  osc.connect(filter).connect(gain).connect(masterGain);
+  osc.start(when);
+  osc.stop(when + duration + 0.05);
+  
+  // Sub-bass for tactile feel
+  if (note.amp > 0.7) {
+    const subOsc = audioCtx.createOscillator();
+    const subGain = audioCtx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.value = note.freq * 0.5;
+    subGain.gain.setValueAtTime(0, when);
+    subGain.gain.linearRampToValueAtTime(note.amp * 0.15, when + attack);
+    subGain.gain.linearRampToValueAtTime(0, when + duration - release);
+    subOsc.connect(subGain).connect(masterGain);
+    subOsc.start(when);
+    subOsc.stop(when + duration + 0.05);
+  }
+}
+
+function scheduleSequence() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  startTime = now + 0.1;
+  let noteTime = startTime;
+  
+  scheduledNotes = [];
+  SEQUENCE.forEach((note, i) => {
+    const durSec = note.dur * BEAT_DUR;
+    scheduledNotes.push({ index: i, time: noteTime, duration: durSec, note });
+    if (note.freq > 0) playNote(note, noteTime, durSec);
+    noteTime += durSec;
+  });
+}
+
+// ============ VISUAL ENGINE ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let w = 0, h = 0;
+let animationId = null;
+let visualTime = 0;
+let doorOpenProgress = 0;
+let targetDoorOpen = 0;
+let particles = [];
+let floorRipples = [];
+let vrMode = false;
+let vrTransition = 0;
+let finalSilence = false;
+
+function resize() {
+  w = canvas.width = window.innerWidth;
+  h = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Particle class for various effects
+class Particle {
+  constructor(x, y, hue, size, life, vx, vy, type) {
+    this.x = x; this.y = y; this.hue = hue; this.size = size;
+    this.life = life; this.maxLife = life; this.vx = vx; this.vy = vy;
+    this.type = type; // 'score', 'door', 'vr', 'ambient'
+    this.rotation = Math.random() * Math.PI * 2;
+    this.rotSpeed = (Math.random() - 0.5) * 0.02;
+  }
+  update(dt) {
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.vy += 50 * dt; // gravity
+    this.rotation += this.rotSpeed * dt;
+    this.life -= dt;
+  }
+  draw(ctx) {
+    const alpha = this.life / this.maxLife;
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rotation);
+    ctx.globalAlpha = alpha;
+    
+    if (this.type === 'score') {
+      // Musical note symbols
+      ctx.fillStyle = `hsl(${this.hue}, 70%, 65%)`;
+      ctx.font = `${this.size}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const symbols = ['♪', '♫', '♩', '♬', '♭', '♯'];
+      ctx.fillText(symbols[Math.floor(this.hue / 60) % symbols.length], 0, 0);
+    } else if (this.type === 'door') {
+      // Geometric shards
+      ctx.fillStyle = `hsla(${this.hue}, 60%, 60%, ${alpha})`;
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const r = this.size * (i % 2 === 0 ? 1 : 0.5);
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else if (this.type === 'vr') {
+      // Fractal-like forms
+      ctx.strokeStyle = `hsla(${this.hue}, 80%, 70%, ${alpha * 0.8})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + this.rotation;
+        const r = this.size * (0.5 + 0.5 * Math.sin(this.rotation * 3 + i));
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      // Ambient glow
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, this.size);
+      grad.addColorStop(0, `hsla(${this.hue}, 70%, 70%, ${alpha * 0.4})`);
+      grad.addColorStop(1, `hsla(${this.hue}, 70%, 50%, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+class FloorRipple {
+  constructor(x, y, hue, maxRadius, intensity) {
+    this.x = x; this.y = y; this.hue = hue;
+    this.radius = 0; this.maxRadius = maxRadius;
+    this.intensity = intensity; this.life = 1;
+  }
+  update(dt) {
+    this.radius += dt * 300;
+    this.life = 1 - this.radius / this.maxRadius;
+  }
+  draw(ctx) {
+    if (this.life <= 0) return;
+    ctx.save();
+    const yPersp = this.y + (this.radius * 0.3);
+    ctx.strokeStyle = `hsla(${this.hue}, 60%, 60%, ${this.life * this.intensity * 0.5})`;
+    ctx.lineWidth = 2 * this.life;
+    ctx.beginPath();
+    ctx.ellipse(this.x, yPersp, this.radius, this.radius * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Second ring
+    ctx.strokeStyle = `hsla(${this.hue}, 50%, 70%, ${this.life * this.intensity * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(this.x, yPersp, this.radius * 1.3, this.radius * 1.3 * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function spawnNoteParticles(note, progress) {
+  const centerX = w / 2;
+  const doorTop = h * 0.15;
+  const doorBottom = h * 0.85;
+  const noteY = doorTop + (doorBottom - doorTop) * (1 - progress);
+  
+  // Score particles rising from floor
+  for (let i = 0; i < 8; i++) {
+    particles.push(new Particle(
+      centerX + (Math.random() - 0.5) * 200,
+      h * 0.9,
+      note.hue,
+      16 + Math.random() * 12,
+      2 + Math.random() * 1.5,
+      (Math.random() - 0.5) * 30,
+      -100 - Math.random() * 150,
+      'score'
+    ));
+  }
+  
+  // Door shards
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    particles.push(new Particle(
+      centerX + Math.cos(angle) * 120,
+      noteY,
+      note.hue,
+      8 + Math.random() * 8,
+      1.5 + Math.random() * 1,
+      Math.cos(angle) * 80,
+      Math.sin(angle) * 80 - 50,
+      'door'
+    ));
+  }
+  
+  // Floor ripple
+  floorRipples.push(new FloorRipple(centerX, h * 0.88, note.hue, 400, note.amp));
+}
+
+function spawnVRParticles() {
+  for (let i = 0; i < 30; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 100 + Math.random() * 300;
+    particles.push(new Particle(
+      w / 2 + Math.cos(angle) * radius,
+      h / 2 + Math.sin(angle) * radius * 0.6,
+      200 + Math.random() * 160,
+      4 + Math.random() * 8,
+      5 + Math.random() * 5,
+      Math.cos(angle) * 20,
+      Math.sin(angle) * 20,
+      'vr'
+    ));
+  }
+}
+
+function drawGallery(dt) {
+  // Deep space background
+  const grad = ctx.createRadialGradient(w/2, h*0.4, 0, w/2, h*0.4, Math.max(w,h));
+  grad.addColorStop(0, '#140e1c');
+  grad.addColorStop(0.5, '#0c0810');
+  grad.addColorStop(1, '#050307');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Subtle star field
+  ctx.fillStyle = 'rgba(201, 184, 150, 0.15)';
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 739 + visualTime * 10) % w;
+    const y = (i * 1049 + visualTime * 5) % (h * 0.6);
+    const size = (Math.sin(i * 1.7 + visualTime * 0.5) + 1.5) * 0.5;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Floor
+  const floorY = h * 0.88;
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, h);
+  floorGrad.addColorStop(0, 'rgba(30, 25, 40, 0.8)');
+  floorGrad.addColorStop(1, '#050307');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, floorY, w, h - floorY);
+  
+  // Floor reflection line
+  ctx.strokeStyle = 'rgba(201, 184, 150, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY);
+  ctx.lineTo(w, floorY);
+  ctx.stroke();
+  
+  // Door frame
+  const centerX = w / 2;
+  const doorTop = h * 0.15;
+  const doorBottom = h * 0.85;
+  const doorWidth = Math.min(300, w * 0.4);
+  const leftX = centerX - doorWidth / 2;
+  const rightX = centerX + doorWidth / 2;
+  
+  // LED panels on sides
+  const panelWidth = 60;
+  const pulseIntensity = 0.3 + 0.7 * Math.sin(visualTime * 8);
+  
+  // Left panel
+  const leftGrad = ctx.createLinearGradient(leftX - panelWidth, 0, leftX, 0);
+  leftGrad.addColorStop(0, 'rgba(201, 184, 150, 0)');
+  leftGrad.addColorStop(1, `rgba(201, 184, 150, ${0.4 * pulseIntensity})`);
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(leftX - panelWidth, doorTop, panelWidth, doorBottom - doorTop);
+  
+  // Right panel
+  const rightGrad = ctx.createLinearGradient(rightX, 0, rightX + panelWidth, 0);
+  rightGrad.addColorStop(0, `rgba(201, 184, 150, ${0.4 * pulseIntensity})`);
+  rightGrad.addColorStop(1, 'rgba(201, 184, 150, 0)');
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(rightX, doorTop, panelWidth, doorBottom - doorTop);
+  
+  // Door panels (two halves opening)
+  const openOffset = doorOpenProgress * (doorWidth / 2);
+  
+  // Left door
+  const leftDoorGrad = ctx.createLinearGradient(leftX - openOffset, 0, leftX, 0);
+  leftDoorGrad.addColorStop(0, '#1a1620');
+  leftDoorGrad.addColorStop(0.5, '#2d2438');
+  leftDoorGrad.addColorStop(1, '#1a1620');
+  ctx.fillStyle = leftDoorGrad;
+  ctx.fillRect(leftX - openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+  
+  // Right door
+  const rightDoorGrad = ctx.createLinearGradient(rightX, 0, rightX + openOffset, 0);
+  rightDoorGrad.addColorStop(0, '#1a1620');
+  rightDoorGrad.addColorStop(0.5, '#2d2438');
+  rightDoorGrad.addColorStop(1, '#1a1620');
+  ctx.fillStyle = rightDoorGrad;
+  ctx.fillRect(rightX + openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+  
+  // Door edges glow
+  const edgeGlow = ctx.createLinearGradient(leftX - openOffset - 2, 0, leftX - openOffset + 2, 0);
+  edgeGlow.addColorStop(0, 'rgba(201, 184, 150, 0)');
+  edgeGlow.addColorStop(0.5, `rgba(201, 184, 150, ${0.8 * (0.5 + doorOpenProgress * 0.5)})`);
+  edgeGlow.addColorStop(1, 'rgba(201, 184, 150, 0)');
+  ctx.fillStyle = edgeGlow;
+  ctx.fillRect(leftX - openOffset - 2, doorTop, 4, doorBottom - doorTop);
+  
+  const edgeGlow2 = ctx.createLinearGradient(rightX + openOffset - 2, 0, rightX + openOffset + 2, 0);
+  edgeGlow2.addColorStop(0, 'rgba(201, 184, 150, 0)');
+  edgeGlow2.addColorStop(0.5, `rgba(201, 184, 150, ${0.8 * (0.5 + doorOpenProgress * 0.5)})`);
+  edgeGlow2.addColorStop(1, 'rgba(201, 184, 150, 0)');
+  ctx.fillStyle = edgeGlow2;
+  ctx.fillRect(rightX + openOffset - 2, doorTop, 4, doorBottom - doorTop);
+  
+  // Top and bottom frame
+  ctx.fillStyle = '#2a2238';
+  ctx.fillRect(leftX - panelWidth - 10, doorTop - 8, doorWidth + panelWidth * 2 + 20 + openOffset * 2, 8);
+  ctx.fillRect(leftX - panelWidth - 10, doorBottom, doorWidth + panelWidth * 2 + 20 + openOffset * 2, 8);
+  
+  // Holographic score projection on floor
+  const scoreY = floorY - 20;
+  SEQUENCE.forEach((note, i) => {
+    const noteProgress = i / SEQUENCE.length;
+    const x = centerX + (noteProgress - 0.5) * doorWidth * 1.5;
+    const scheduled = scheduledNotes.find(s => s.index === i);
+    const isActive = scheduled && visualTime >= scheduled.time - startTime && visualTime < scheduled.time - startTime + scheduled.duration;
+    const isPast = scheduled && visualTime >= scheduled.time - startTime + scheduled.duration;
+    
+    if (isPast || isActive) {
+      const alpha = isActive ? 1 : 0.4;
+      const size = isActive ? 24 : 16;
+      ctx.save();
+      ctx.translate(x, scoreY);
+      ctx.rotate(-Math.PI / 6);
+      ctx.fillStyle = `hsla(${note.hue}, 70%, 65%, ${alpha})`;
+      ctx.font = `${size}px serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('♪', 0, 0);
+      // Glow
+      ctx.shadowColor = `hsl(${note.hue}, 70%, 65%)`;
+      ctx.shadowBlur = isActive ? 20 : 5;
+      ctx.fillText('♪', 0, 0);
+      ctx.restore();
+    } else {
+      // Future notes - dim
+      ctx.fillStyle = `rgba(138, 125, 107, 0.2)`;
+      ctx.font = '14px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♪', x, scoreY);
+    }
+  });
+  
+  // Floor ripples
+  floorRipples.forEach(r => r.draw(ctx));
+  
+  // Particles
+  particles.forEach(p => p.draw(ctx));
+  
+  // Concept text projection on door
+  if (currentNoteIndex >= 0 && currentNoteIndex < SEQUENCE.length) {
+    const note = SEQUENCE[currentNoteIndex];
+    if (note.freq > 0) {
+      const scheduled = scheduledNotes.find(s => s.index === currentNoteIndex);
+      if (scheduled && visualTime >= scheduled.time - startTime) {
+        const elapsed = visualTime - (scheduled.time - startTime);
+        const alpha = Math.max(0, 1 - elapsed / 1.5);
+        if (alpha > 0) {
+          ctx.save();
+          ctx.translate(centerX, doorTop + (doorBottom - doorTop) * 0.3);
+          ctx.fillStyle = `hsla(${note.hue}, 70%, 70%, ${alpha * 0.8})`;
+          ctx.font = 'bold 1.1rem sans-serif';
+          ctx.textAlign = 'center';
+          ctx.shadowColor = `hsl(${note.hue}, 70%, 65%)`;
+          ctx.shadowBlur = 30 * alpha;
+          ctx.fillText(note.concept.toUpperCase(), 0, 0);
+          ctx.restore();
+        }
+      }
+    }
+  }
+}
+
+function drawVR(dt) {
+  // Immersive VR space
+  const vrGrad = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w,h)*0.8);
+  vrGrad.addColorStop(0, `hsl(${220 + vrTransition * 40}, 40%, ${10 + vrTransition * 15}%)`);
+  vrGrad.addColorStop(0.5, `hsl(${260 + vrTransition * 60}, 50%, ${5 + vrTransition * 10}%)`);
+  vrGrad.addColorStop(1, '#030205');
+  ctx.fillStyle = vrGrad;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Morphing geometric field
+  const time = visualTime;
+  const layers = 6;
+  for (let layer = 0; layer < layers; layer++) {
+    const layerPhase = time * 0.3 + layer * 1.2;
+    const radius = 100 + layer * 80 + Math.sin(layerPhase) * 50 * vrTransition;
+    const sides = 5 + layer;
+    const hue = 200 + layer * 30 + Math.sin(time * 0.5 + layer) * 40;
+    
+    ctx.save();
+    ctx.translate(w/2, h/2);
+    ctx.rotate(layerPhase * 0.2);
+    
+    const grad = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius);
+    grad.addColorStop(0, `hsla(${hue}, 70%, 60%, ${0.15 * vrTransition})`);
+    grad.addColorStop(1, `hsla(${hue}, 70%, 40%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = `hsla(${hue}, 70%, 70%, ${0.4 * vrTransition})`;
+    ctx.lineWidth = 2;
+    
+    ctx.beginPath();
+    for (let i = 0; i <= sides; i++) {
+      const angle = (i / sides) * Math.PI * 2 + Math.sin(time + layer + i) * 0.3 * vrTransition;
+      const r = radius * (0.8 + 0.4 * Math.sin(time * 0.7 + layer * 1.5 + i));
+      const x = Math.cos(angle) * r;
+      const y = Math.sin(angle) * r * 0.6;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  
+  // Central mandala
+  const mandalaHue = 280 + Math.sin(time * 0.4) * 60;
+  for (let ring = 0; ring < 8; ring++) {
+    const r = 40 + ring * 25 * vrTransition;
+    const alpha = (0.15 + 0.1 * Math.sin(time * 2 + ring)) * vrTransition;
+    ctx.strokeStyle = `hsla(${mandalaHue + ring * 15}, 80%, 70%, ${alpha})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    const points = 12 + ring * 2;
+    for (let i = 0; i <= points; i++) {
+      const angle = (i / points) * Math.PI * 2 + time * (0.1 + ring * 0.02);
+      const rr = r * (1 + 0.15 * Math.sin(time * 3 + ring * 2 + i));
+      const x = w/2 + Math.cos(angle) * rr;
+      const y = h/2 + Math.sin(angle) * rr * 0.7;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  }
+  
+  // Particles
+  particles.forEach(p => p.draw(ctx));
+  
+  // Door frame fading in VR
+  if (vrTransition < 1) {
+    const centerX = w / 2;
+    const doorTop = h * 0.15;
+    const doorBottom = h * 0.85;
+    const doorWidth = Math.min(300, w * 0.4);
+    const leftX = centerX - doorWidth / 2;
+    const rightX = centerX + doorWidth / 2;
+    const openOffset = doorOpenProgress * (doorWidth / 2);
+    
+    ctx.strokeStyle = `rgba(201, 184, 150, ${0.5 * (1 - vrTransition)})`;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(leftX - openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+    ctx.strokeRect(rightX + openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+  }
+}
+
+function drawFinalSilence(dt) {
+  // Dark gallery with door held open
+  const grad = ctx.createRadialGradient(w/2, h*0.4, 0, w/2, h*0.4, Math.max(w,h));
+  grad.addColorStop(0, '#0d0812');
+  grad.addColorStop(1, '#030204');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Floor
+  const floorY = h * 0.88;
+  const floorGrad = ctx.createLinearGradient(0, floorY, 0, h);
+  floorGrad.addColorStop(0, 'rgba(20, 15, 30, 0.6)');
+  floorGrad.addColorStop(1, '#030204');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, floorY, w, h - floorY);
+  
+  // Door fully open
+  const centerX = w / 2;
+  const doorTop = h * 0.15;
+  const doorBottom = h * 0.85;
+  const doorWidth = Math.min(300, w * 0.4);
+  const leftX = centerX - doorWidth / 2;
+  const rightX = centerX + doorWidth / 2;
+  const openOffset = doorWidth / 2;
+  
+  // Door panels fully open
+  ctx.fillStyle = '#1a1620';
+  ctx.fillRect(leftX - openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+  ctx.fillRect(rightX + openOffset, doorTop, doorWidth / 2, doorBottom - doorTop);
+  
+  // Edge glow pulsing gently
+  const pulse = 0.5 + 0.3 * Math.sin(visualTime * 1.5);
+  const edgeGlow = ctx.createLinearGradient(leftX - openOffset - 3, 0, leftX - openOffset + 3, 0);
+  edgeGlow.addColorStop(0, 'rgba(201, 184, 150, 0)');
+  edgeGlow.addColorStop(0.5, `rgba(201, 184, 150, ${0.6 * pulse})`);
+  edgeGlow.addColorStop(1, 'rgba(201, 184, 150, 0)');
+  ctx.fillStyle = edgeGlow;
+  ctx.fillRect(leftX - openOffset - 3, doorTop, 6, doorBottom - doorTop);
+  
+  const edgeGlow2 = ctx.createLinearGradient(rightX + openOffset - 3, 0, rightX + openOffset + 3, 0);
+  edgeGlow2.addColorStop(0, 'rgba(201, 184, 150, 0)');
+  edgeGlow2.addColorStop(0.5, `rgba(201, 184, 150, ${0.6 * pulse})`);
+  edgeGlow2.addColorStop(1, 'rgba(201, 184, 150, 0)');
+  ctx.fillStyle = edgeGlow2;
+  ctx.fillRect(rightX + openOffset - 3, doorTop, 6, doorBottom - doorTop);
+  
+  // Frame
+  ctx.fillStyle = '#2a2238';
+  ctx.fillRect(leftX - 70 - 10, doorTop - 8, doorWidth + 160 + doorWidth, 8);
+  ctx.fillRect(leftX - 70 - 10, doorBottom, doorWidth + 160 + doorWidth, 8);
+  
+  // Particles settling
+  particles.forEach(p => p.draw(ctx));
+  floorRipples.forEach(r => r.draw(ctx));
+  
+  // Subtle text hint
+  ctx.fillStyle = `rgba(201, 184, 150, ${0.4 + 0.2 * Math.sin(visualTime * 0.8)})`;
+  ctx.font = '0.8rem sans-serif';
+  ctx.textAlign = 'center';
+  ctx.letterSpacing = '0.2em';
+  ctx.fillText('THE THRESHOLD REMAINS', w/2, h * 0.94);
+}
+
+function animate(currentTime) {
+  if (!isPlaying) return;
+  
+  const dt = Math.min(1/30, (currentTime - (animate.lastTime || currentTime)) / 1000);
+  animate.lastTime = currentTime;
+  visualTime += dt;
+  
+  // Update door progress smoothly
+  doorOpenProgress += (targetDoorOpen - doorOpenProgress) * Math.min(1, dt * 8);
+  
+  // Update VR transition
+  if (vrMode) {
+    vrTransition += dt * 0.4;
+    vrTransition = Math.min(1, vrTransition);
+  }
+  
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update(dt);
+    if (particles[i].life <= 0) particles.splice(i, 1);
+  }
+  
+  // Update floor ripples
+  for (let i = floorRipples.length - 1; i >= 0; i--) {
+    floorRipples[i].update(dt);
+    if (floorRipples[i].life <= 0) floorRipples.splice(i, 1);
+  }
+  
+  // Check scheduled notes for visual sync
+  if (audioCtx && startTime > 0) {
+    const elapsed = audioCtx.currentTime - startTime;
+    
+    // Find current note
+    let newNoteIndex = -1;
+    for (let i = scheduledNotes.length - 1; i >= 0; i--) {
+      const sn = scheduledNotes[i];
+      if (elapsed >= sn.time - startTime) {
+        newNoteIndex = sn.index;
+        break;
+      }
+    }
+    
+    if (newNoteIndex !== currentNoteIndex) {
+      currentNoteIndex = newNoteIndex;
+      if (currentNoteIndex >= 0 && currentNoteIndex < SEQUENCE.length) {
+        const note = SEQUENCE[currentNoteIndex];
+        if (note.freq > 0) {
+          spawnNoteParticles(note, currentNoteIndex / SEQUENCE.length);
+          targetDoorOpen = (currentNoteIndex + 1) / (SEQUENCE.length - 1);
+          
+          // Trigger VR mode at chorus (around note 23)
+          if (currentNoteIndex >= 23 && !vrMode) {
+            vrMode = true;
+            spawnVRParticles();
+          }
+          
+          // Final silence detection
+          if (currentNoteIndex >= SEQUENCE.length - 1) {
+            finalSilence = true;
+          }
+        }
+      }
+    }
+  }
+  
+  // Draw
+  if (finalSilence) {
+    drawFinalSilence(dt);
+  } else if (vrMode) {
+    drawVR(dt);
+  } else {
+    drawGallery(dt);
+  }
+  
+  // Update UI progress
+  if (audioCtx && startTime > 0) {
+    const elapsed = audioCtx.currentTime - startTime;
+    const progress = Math.min(1, elapsed / TOTAL_DURATION);
+    document.getElementById('progressFill').style.width = (progress * 100) + '%';
+    
+    // Update note indicators
+    const indicators = document.getElementById('noteIndicators');
+    if (indicators.children.length === 0) {
+      SEQUENCE.forEach((_, i) => {
+        const dot = document.createElement('div');
+        dot.className = 'note-dot';
+        indicators.appendChild(dot);
+      });
+      indicators.classList.add('visible');
+    }
+    Array.from(indicators.children).forEach((dot, i) => {
+      if (i === currentNoteIndex) {
+        dot.classList.add('active');
+        const note = SEQUENCE[i];
+        if (note.freq > 0) dot.style.background = `hsl(${note.hue}, 70%, 60%)`;
+      } else if (i < currentNoteIndex) {
+        dot.classList.remove('active');
+        dot.style.background = 'rgba(201, 184, 150, 0.5)';
+      } else {
+        dot.classList.remove('active');
+        dot.style.background = 'rgba(201, 184, 150, 0.3)';
+      }
+    });
+    
+    // Update concept label
+    if (currentNoteIndex >= 0 && currentNoteIndex < SEQUENCE.length) {
+      const note = SEQUENCE[currentNoteIndex];
+      const label = document.getElementById('conceptLabel');
+      if (note.freq > 0) {
+        label.textContent = note.concept;
+        label.style.color = `hsl(${note.hue}, 70%, 75%)`;
+        label.style.textShadow = `0 0 30px hsl(${note.hue}, 70%, 65%)`;
+        label.classList.add('visible');
+      } else {
+        label.classList.remove('visible');
+      }
+    }
+    
+    // Update door state
+    const doorState = document.getElementById('doorState');
+    if (vrMode) {
+      doorState.textContent = 'THRESHOLD CROSSED';
+      doorState.classList.add('visible');
+    } else if (finalSilence) {
+      doorState.textContent = 'DOOR HELD OPEN';
+      doorState.classList.add('visible');
+    } else if (doorOpenProgress > 0.9) {
+      doorState.textContent = 'DOOR FULLY AJAR';
+      doorState.classList.add('visible');
+    } else if (doorOpenProgress > 0.1) {
+      doorState.textContent = `DOOR OPENING ${Math.round(doorOpenProgress * 100)}%`;
+      doorState.classList.add('visible');
+    } else {
+      doorState.classList.remove('visible');
+    }
+  }
+  
+  // Stop condition
+  if (audioCtx && startTime > 0 && audioCtx.currentTime - startTime > TOTAL_DURATION + 1) {
+    stop();
+    return;
+  }
+  
+  animationId = requestAnimationFrame(animate);
+}
+
+function start() {
+  if (isPlaying) return;
+  initAudio();
+  
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  
+  scheduleSequence();
+  isPlaying = true;
+  visualTime = 0;
+  doorOpenProgress = 0;
+  targetDoorOpen = 0;
+  currentNoteIndex = -1;
+  vrMode = false;
+  vrTransition = 0;
+  finalSilence = false;
+  particles = [];
+  floorRipples = [];
+  
+  document.getElementById('playBtn').classList.add('playing');
+  document.getElementById('playBtn').textContent = 'PLAYING...';
+  document.getElementById('conceptLabel').classList.remove('visible');
+  document.getElementById('doorState').classList.remove('visible');
+  document.getElementById('progressFill').style.width = '0%';
+  document.getElementById('noteIndicators').innerHTML = '';
+  document.getElementById('noteIndicators').classList.remove('visible');
+  
+  animationId = requestAnimationFrame(animate);
+}
+
+function stop() {
+  isPlaying = false;
+  if (animationId) cancelAnimationFrame(animationId);
+  if (audioCtx) {
+    audioCtx.suspend();
+  }
+  document.getElementById('playBtn').classList.remove('playing');
+  document.getElementById('playBtn').textContent = 'BEGIN';
+  document.getElementById('conceptLabel').classList.remove('visible');
+  document.getElementById('doorState').classList.remove('visible');
+  document.getElementById('noteIndicators').classList.remove('visible');
+}
+
+// ============ EVENT HANDLERS ============
+document.getElementById('playBtn').addEventListener('click', () => {
+  if (isPlaying) stop();
+  else start();
+});
+
+// Keyboard support
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (isPlaying) stop();
+    else start();
+  }
+});
+
+// Touch for mobile
+canvas.addEventListener('touchstart', (e) => {
+  if (!isPlaying) start();
+}, { passive: true });
+
+// Initial draw
+function drawInitial() {
+  const grad = ctx.createRadialGradient(w/2, h*0.4, 0, w/2, h*0.4, Math.max(w,h));
+  grad.addColorStop(0, '#140e1c');
+  grad.addColorStop(0.5, '#0c0810');
+  grad.addColorStop(1, '#050307');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  
+  // Door sealed
+  const centerX = w / 2;
+  const doorTop = h * 0.15;
+  const doorBottom = h * 0.85;
+  const doorWidth = Math.min(300, w * 0.4);
+  const leftX = centerX - doorWidth / 2;
+  const rightX = centerX + doorWidth / 2;
+  
+  ctx.fillStyle = '#1a1620';
+  ctx.fillRect(leftX, doorTop, doorWidth / 2, doorBottom - doorTop);
+  ctx.fillRect(rightX, doorTop, doorWidth / 2, doorBottom - doorTop);
+  
+  // Sealed edge
+  ctx.fillStyle = 'rgba(201, 184, 150, 0.3)';
+  ctx.fillRect(rightX - 1, doorTop, 2, doorBottom - doorTop);
+  
+  // Frame
+  ctx.fillStyle = '#2a2238';
+  ctx.fillRect(leftX - 70, doorTop - 8, doorWidth + 140, 8);
+  ctx.fillRect(leftX - 70, doorBottom, doorWidth + 140, 8);
+  
+  // Floor
+  const floorY = h * 0.88;
+  ctx.fillStyle = 'rgba(20, 15, 30, 0.5)';
+  ctx.fillRect(0, floorY, w, h - floorY);
+}
+drawInitial();
+
+window.addEventListener('resize', drawInitial);
+</script>
+</body>
+</html>
