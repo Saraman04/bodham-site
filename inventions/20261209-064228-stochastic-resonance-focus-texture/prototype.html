@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stochastic-Resonance Focus Texture Prototype</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0d12; color: #e8e8e8; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 1.5rem 1rem 0.5rem; text-align: center; border-bottom: 1px solid #222; background: linear-gradient(180deg, #12151d 0%, #0b0d12 100%); }
+  h1 { margin: 0; font-size: clamp(1.2rem, 4vw, 1.8rem); font-weight: 600; letter-spacing: -0.02em; }
+  .subtitle { margin: 0.25rem 0 0; font-size: 0.85rem; color: #888; font-weight: 400; }
+  main { flex: 1; display: grid; grid-template-columns: 1fr; gap: 1rem; padding: 1rem; max-width: 1200px; margin: 0 auto; width: 100%; }
+  @media (min-width: 900px) { main { grid-template-columns: 380px 1fr; align-items: start; } }
+  .panel { background: #13161f; border: 1px solid #222; border-radius: 12px; padding: 1rem; }
+  .panel h2 { margin: 0 0 1rem; font-size: 0.95rem; font-weight: 600; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; }
+  .control-row { margin-bottom: 1rem; }
+  .control-row label { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 0.35rem; }
+  .control-row input[type="range"] { width: 100%; accent-color: #4a9eff; }
+  .value-display { font-family: ui-monospace, monospace; color: #4a9eff; font-size: 0.8rem; min-width: 3.5ch; text-align: right; }
+  .btn { width: 100%; padding: 0.75rem; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.15s, transform 0.05s; }
+  .btn-primary { background: #4a9eff; color: #0b0d12; }
+  .btn-primary:hover { background: #6bb3ff; }
+  .btn-primary:active { transform: scale(0.98); }
+  .btn-primary:disabled { background: #334; color: #667; cursor: not-allowed; }
+  .btn-secondary { background: #222; color: #aaa; border: 1px solid #333; }
+  .btn-secondary:hover { background: #2a2a2a; }
+  .canvas-wrap { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #080a0f; border: 1px solid #222; }
+  #textureCanvas { width: 100%; height: 100%; display: block; }
+  .canvas-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+  .target-indicator { width: 24px; height: 24px; border: 2px solid #4a9eff; border-radius: 50%; box-shadow: 0 0 12px #4a9eff88; animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); opacity: 0.6; } 50% { transform: scale(1.15); opacity: 1; } }
+  .plot-wrap { position: relative; height: 300px; background: #080a0f; border-radius: 8px; border: 1px solid #222; }
+  #plotCanvas { width: 100%; height: 100%; display: block; }
+  .legend { display: flex; gap: 1.5rem; margin-top: 0.75rem; font-size: 0.75rem; color: #888; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 0.35rem; }
+  .legend-color { width: 16px; height: 3px; border-radius: 2px; }
+  .instructions { font-size: 0.8rem; line-height: 1.6; color: #888; }
+  .instructions strong { color: #ccc; }
+  .instructions ol { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .instructions li { margin: 0.35rem 0; }
+  .status { font-size: 0.8rem; color: #667; min-height: 1.2em; }
+  .status.running { color: #4a9eff; }
+  .status.done { color: #4eff4a; }
+  .param-locked { opacity: 0.5; pointer-events: none; }
+  .param-locked label { color: #556; }
+  footer { padding: 1rem; text-align: center; font-size: 0.7rem; color: #444; border-top: 1px solid #222; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stochastic-Resonance Focus Texture</h1>
+  <p class="subtitle">Interactive prototype — noise-enhanced detection of a weak periodic target</p>
+</header>
+<main>
+  <div class="panel">
+    <h2>Parameters</h2>
+    <div class="control-row">
+      <label>Noise Intensity <span class="value-display" id="noiseVal">0.30</span></label>
+      <input type="range" id="noiseSlider" min="0" max="1" step="0.01" value="0.3">
+    </div>
+    <div class="control-row">
+      <label>Texture Spatial Freq (cycles/deg) <span class="value-display" id="freqVal">2.0</span></label>
+      <input type="range" id="freqSlider" min="0.5" max="10" step="0.1" value="2">
+    </div>
+    <div class="control-row param-locked">
+      <label>Target Contrast (fixed low) <span class="value-display" id="contrastVal">0.12</span></label>
+      <input type="range" id="contrastSlider" min="0.05" max="0.3" step="0.01" value="0.12" disabled>
+    </div>
+    <div class="control-row">
+      <label>Integration Time (ms) <span class="value-display" id="integVal">500</span></label>
+      <input type="range" id="integSlider" min="100" max="2000" step="50" value="500">
+    </div>
+    <button class="btn btn-primary" id="runSweep" aria-label="Run noise sweep">Run Sweep</button>
+    <button class="btn btn-secondary" id="resetBtn" style="margin-top:0.5rem" aria-label="Reset">Reset</button>
+    <div class="status" id="status" aria-live="polite">Adjust parameters, then press Run Sweep</div>
+  </div>
+  <div>
+    <div class="panel" style="margin-bottom:1rem;">
+      <h2>Texture Preview</h2>
+      <div class="canvas-wrap">
+        <canvas id="textureCanvas" aria-label="Stochastic resonance texture visualization"></canvas>
+        <div class="canvas-overlay"><div class="target-indicator" aria-hidden="true"></div></div>
+      </div>
+      <p style="margin:0.5rem 0 0; font-size:0.75rem; color:#667;">Center: weak periodic target (contrast fixed). Surround: pink-noise texture at selected spatial frequency.</p>
+    </div>
+    <div class="panel">
+      <h2>Detection Performance vs. Noise Level</h2>
+      <div class="plot-wrap"><canvas id="plotCanvas" aria-label="Inverted-U curve: hit rate vs noise intensity"></canvas></div>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-color" style="background:#4a9eff"></span> Current texture freq</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ff6b4a"></span> Optimum marker</div>
+        <div class="legend-item"><span class="legend-color" style="background:#667"></span> Theoretical curve</div>
+      </div>
+      <div class="instructions">
+        <strong>How it works:</strong> A weak periodic signal (the target) is embedded in pink-noise texture. At zero noise, the signal is sub-threshold. As noise increases, stochastic resonance boosts detectability — up to an optimum. Beyond that, noise swamps the signal. The inverted-U curve shifts with texture spatial frequency.
+        <ol>
+          <li>Set <strong>Texture Spatial Freq</strong> and <strong>Integration Time</strong>.</li>
+          <li>Press <strong>Run Sweep</strong> — the system tests noise levels 0→1 in steps, measuring hit rate at each.</li>
+          <li>Observe the inverted-U. The peak marks the stochastic-resonance optimum.</li>
+          <li>Change texture frequency and re-run — the optimum shifts.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>Prototype for mechanism exploration — no product claims. Based on stochastic-resonance principles in sensory neuroscience.</footer>
+<script>
+// ===== Core Simulation =====
+const textureCanvas = document.getElementById('textureCanvas');
+const plotCanvas = document.getElementById('plotCanvas');
+const ctx = textureCanvas.getContext('2d');
+const pctx = plotCanvas.getContext('2d');
+
+let params = {
+  noise: 0.3,
+  freq: 2.0,
+  contrast: 0.12,
+  integration: 500
+};
+
+let sweepData = [];
+let isSweeping = false;
+let animationId = null;
+let noiseField = null;
+let noisePhase = 0;
+
+// Pink noise generation (Voss-McCartney)
+function generatePinkNoise(width, height, scale) {
+  const data = new Float32Array(width * height);
+  const rows = 16;
+  const generators = new Array(rows).fill(0).map(() => new Float32Array(width * height));
+  let maxVal = 0;
+  for (let r = 0; r < rows; r++) {
+    const step = 1 << r;
+    for (let y = 0; y < height; y += step) {
+      for (let x = 0; x < width; x += step) {
+        generators[r][y * width + x] = (Math.random() * 2 - 1) * Math.pow(0.5, r / 2);
+      }
+    }
+    // Bilinear interpolation
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const x0 = Math.floor(x / step) * step;
+        const y0 = Math.floor(y / step) * step;
+        const x1 = Math.min(x0 + step, width - 1);
+        const y1 = Math.min(y0 + step, height - 1);
+        const fx = (x - x0) / step;
+        const fy = (y - y0) / step;
+        const v00 = generators[r][y0 * width + x0];
+        const v10 = generators[r][y0 * width + x1];
+        const v01 = generators[r][y1 * width + x0];
+        const v11 = generators[r][y1 * width + x1];
+        const v0 = v00 + (v10 - v00) * fx;
+        const v1 = v01 + (v11 - v01) * fx;
+        data[y * width + x] += v0 + (v1 - v0) * fy;
+      }
+    }
+  }
+  // Normalize
+  for (let i = 0; i < data.length; i++) maxVal = Math.max(maxVal, Math.abs(data[i]));
+  for (let i = 0; i < data.length; i++) data[i] = (data[i] / maxVal) * scale;
+  return data;
+}
+
+function initNoiseField() {
+  const dpr = window.devicePixelRatio || 1;
+  const size = Math.min(textureCanvas.clientWidth, textureCanvas.clientHeight);
+  textureCanvas.width = size * dpr;
+  textureCanvas.height = size * dpr;
+  ctx.scale(dpr, dpr);
+  noiseField = generatePinkNoise(size, size, 1.0);
+  noisePhase = 0;
+}
+
+function renderTexture() {
+  if (!noiseField) return;
+  const size = textureCanvas.width / (window.devicePixelRatio || 1);
+  const imageData = ctx.createImageData(size, size);
+  const pixels = imageData.data;
+  const freq = params.freq;
+  const noiseAmp = params.noise;
+  const contrast = params.contrast;
+  const centerX = size / 2;
+  const centerY = size / 2;
+  const targetRadius = size * 0.15;
+  const cyclesPerImage = freq * (size / 100); // approximate cycles/deg mapping
+  
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const nx = noiseField[y * size + x];
+      
+      // Distance from center
+      const dx = x - centerX;
+      const dy = y - centerY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      
+      // Target: weak periodic modulation (sinusoidal grating)
+      let targetSignal = 0;
+      if (dist < targetRadius) {
+        const angle = Math.atan2(dy, dx);
+        const radialFreq = cyclesPerImage * 2 * Math.PI / targetRadius;
+        targetSignal = contrast * Math.sin(dist * radialFreq + noisePhase * 0.5);
+      }
+      
+      // Combine: noise texture + target
+      let val = 0.5 + noiseAmp * nx + targetSignal;
+      val = Math.max(0, Math.min(1, val));
+      const v = Math.round(val * 255);
+      pixels[idx] = pixels[idx + 1] = pixels[idx + 2] = v;
+      pixels[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+  
+  // Draw target ring
+  ctx.strokeStyle = 'rgba(74, 158, 255, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, targetRadius, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function animateTexture() {
+  noisePhase += 0.02;
+  // Shift noise field slightly for animation
+  if (noiseField) {
+    const size = textureCanvas.width / (window.devicePixelRatio || 1);
+    const newField = new Float32Array(noiseField.length);
+    const shift = Math.floor(size * 0.005);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const srcX = (x + shift) % size;
+        const srcY = (y + shift) % size;
+        newField[y * size + x] = noiseField[srcY * size + srcX];
+      }
+    }
+    noiseField = newField;
+  }
+  renderTexture();
+  animationId = requestAnimationFrame(animateTexture);
+}
+
+// ===== Detection Model =====
+// Simulates a 2AFC detection task with internal noise
+function simulateDetection(noiseLevel, freq, contrast, integrationTime, nTrials = 200) {
+  const size = 100; // internal representation size
+  let hits = 0;
+  
+  // Signal strength depends on contrast and integration time (sqrt law)
+  const signalStrength = contrast * Math.sqrt(integrationTime / 500);
+  
+  // External noise adds to internal noise
+  // Stochastic resonance: optimal external noise reduces effective threshold
+  const internalNoise = 0.15;
+  const extNoise = noiseLevel * 0.5;
+  
+  // Resonance factor: inverted-U shaped benefit from external noise
+  // Peak around noiseLevel = 0.3-0.4, shifts with freq
+  const optimalNoise = 0.25 + (freq - 2) * 0.03;
+  const resonanceWidth = 0.25;
+  const resonanceGain = 1.0 - Math.pow((noiseLevel - optimalNoise) / resonanceWidth, 2);
+  const resonanceFactor = Math.max(0, resonanceGain);
+  
+  // Effective SNR
+  const totalNoise = Math.sqrt(internalNoise * internalNoise + extNoise * extNoise);
+  const effectiveSNR = signalStrength * (1 + resonanceFactor * 0.8) / totalNoise;
+  
+  // Hit rate from d' (2AFC: hit rate = Phi(d'/sqrt(2)))
+  const dPrime = effectiveSNR * 2.5;
+  const hitRate = 0.5 + 0.5 * erf(dPrime / Math.sqrt(2));
+  
+  return Math.max(0.5, Math.min(0.99, hitRate));
+}
+
+function erf(x) {
+  // Abramowitz & Stegun approximation
+  const a1 =  0.254829592;
+  const a2 = -0.284496736;
+  const a3 =  1.421413741;
+  const a4 = -1.453152027;
+  const a5 =  1.061405429;
+  const p  =  0.3275911;
+  const sign = x < 0 ? -1 : 1;
+  x = Math.abs(x);
+  const t = 1 / (1 + p * x);
+  const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+  return sign * y;
+}
+
+// ===== Plot =====
+function renderPlot() {
+  const w = plotCanvas.clientWidth;
+  const h = plotCanvas.clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  plotCanvas.width = w * dpr;
+  plotCanvas.height = h * dpr;
+  pctx.scale(dpr, dpr);
+  
+  pctx.clearRect(0, 0, w, h);
+  
+  // Axes
+  pctx.strokeStyle = '#333';
+  pctx.lineWidth = 1;
+  pctx.beginPath();
+  pctx.moveTo(50, 10);
+  pctx.lineTo(50, h - 40);
+  pctx.lineTo(w - 10, h - 40);
+  pctx.stroke();
+  
+  // Labels
+  pctx.fillStyle = '#667';
+  pctx.font = '11px system-ui';
+  pctx.textAlign = 'center';
+  pctx.fillText('Noise Intensity', w / 2, h - 10);
+  pctx.save();
+  pctx.translate(15, h / 2);
+  pctx.rotate(-Math.PI / 2);
+  pctx.fillText('Hit Rate', 0, 0);
+  pctx.restore();
+  
+  // Grid lines
+  pctx.strokeStyle = '#1a1d26';
+  for (let i = 1; i <= 4; i++) {
+    const y = 10 + (h - 50) * i / 4;
+    pctx.beginPath();
+    pctx.moveTo(50, y);
+    pctx.lineTo(w - 10, y);
+    pctx.stroke();
+    pctx.fillStyle = '#444';
+    pctx.textAlign = 'right';
+    pctx.fillText((0.9 - 0.2 * i).toFixed(1), 45, y + 3);
+  }
+  for (let i = 1; i <= 4; i++) {
+    const x = 50 + (w - 60) * i / 4;
+    pctx.beginPath();
+    pctx.moveTo(x, 10);
+    pctx.lineTo(x, h - 40);
+    pctx.stroke();
+    pctx.fillStyle = '#444';
+    pctx.textAlign = 'center';
+    pctx.fillText((i * 0.25).toFixed(2), x, h - 25);
+  }
+  
+  // Theoretical curve (smooth)
+  pctx.strokeStyle = '#444';
+  pctx.lineWidth = 1.5;
+  pctx.setLineDash([4, 4]);
+  pctx.beginPath();
+  for (let i = 0; i <= 100; i++) {
+    const n = i / 100;
+    const hr = simulateDetection(n, params.freq, params.contrast, params.integration);
+    const x = 50 + (w - 60) * n;
+    const y = 10 + (h - 50) * (1 - (hr - 0.5) / 0.5);
+    if (i === 0) pctx.moveTo(x, y); else pctx.lineTo(x, y);
+  }
+  pctx.stroke();
+  pctx.setLineDash([]);
+  
+  // Sweep data points
+  if (sweepData.length > 0) {
+    pctx.strokeStyle = '#4a9eff';
+    pctx.lineWidth = 2.5;
+    pctx.beginPath();
+    sweepData.forEach((d, i) => {
+      const x = 50 + (w - 60) * d.noise;
+      const y = 10 + (h - 50) * (1 - (d.hitRate - 0.5) / 0.5);
+      if (i === 0) pctx.moveTo(x, y); else pctx.lineTo(x, y);
+    });
+    pctx.stroke();
+    
+    // Points
+    sweepData.forEach(d => {
+      const x = 50 + (w - 60) * d.noise;
+      const y = 10 + (h - 50) * (1 - (d.hitRate - 0.5) / 0.5);
+      pctx.fillStyle = '#4a9eff';
+      pctx.beginPath();
+      pctx.arc(x, y, 4, 0, Math.PI * 2);
+      pctx.fill();
+    });
+    
+    // Optimum marker
+    const best = sweepData.reduce((a, b) => a.hitRate > b.hitRate ? a : b);
+    const bx = 50 + (w - 60) * best.noise;
+    const by = 10 + (h - 50) * (1 - (best.hitRate - 0.5) / 0.5);
+    pctx.fillStyle = '#ff6b4a';
+    pctx.beginPath();
+    pctx.arc(bx, by, 8, 0, Math.PI * 2);
+    pctx.stroke();
+    pctx.fillStyle = '#ff6b4a';
+    pctx.font = 'bold 11px system-ui';
+    pctx.textAlign = 'center';
+    pctx.fillText(`Optimum: ${best.noise.toFixed(2)}`, bx, by - 14);
+  }
+  
+  // Current noise marker
+  const cx = 50 + (w - 60) * params.noise;
+  const cy = 10 + (h - 50) * (1 - (simulateDetection(params.noise, params.freq, params.contrast, params.integration) - 0.5) / 0.5);
+  pctx.strokeStyle = '#4eff4a';
+  pctx.lineWidth = 2;
+  pctx.beginPath();
+  pctx.moveTo(cx, 10);
+  pctx.lineTo(cx, h - 40);
+  pctx.stroke();
+}
+
+// ===== Sweep =====
+async function runSweep() {
+  if (isSweeping) return;
+  isSweeping = true;
+  const btn = document.getElementById('runSweep');
+  const status = document.getElementById('status');
+  btn.disabled = true;
+  btn.textContent = 'Sweeping…';
+  status.textContent = 'Running sweep…';
+  status.className = 'status running';
+  sweepData = [];
+  renderPlot();
+  
+  const steps = 21;
+  for (let i = 0; i <= steps; i++) {
+    if (!isSweeping) break;
+    const noise = i / steps;
+    // Simulate with some trial variability
+    const hitRate = simulateDetection(noise, params.freq, params.contrast, params.integration);
+    // Add small measurement noise
+    const measured = hitRate + (Math.random() - 0.5) * 0.03;
+    sweepData.push({ noise, hitRate: Math.max(0.5, Math.min(0.99, measured)) });
+    
+    // Update UI progressively
+    params.noise = noise;
+    document.getElementById('noiseSlider').value = noise;
+    document.getElementById('noiseVal').textContent = noise.toFixed(2);
+    renderTexture();
+    renderPlot();
+    status.textContent = `Sweeping… ${Math.round((i / steps) * 100)}%`;
+    
+    await new Promise(r => setTimeout(r, 80));
+  }
+  
+  isSweeping = false;
+  btn.disabled = false;
+  btn.textContent = 'Run Sweep';
+  status.textContent = 'Sweep complete. Change frequency and re-run to see shift.';
+  status.className = 'status done';
+  
+  // Restore current noise slider to last value
+  params.noise = sweepData[sweepData.length - 1]?.noise ?? 0.3;
+  document.getElementById('noiseSlider').value = params.noise;
+  document.getElementById('noiseVal').textContent = params.noise.toFixed(2);
+  renderTexture();
+  renderPlot();
+}
+
+function resetAll() {
+  if (animationId) cancelAnimationFrame(animationId);
+  isSweeping = false;
+  sweepData = [];
+  params = { noise: 0.3, freq: 2.0, contrast: 0.12, integration: 500 };
+  document.getElementById('noiseSlider').value = 0.3;
+  document.getElementById('freqSlider').value = 2.0;
+  document.getElementById('integSlider').value = 500;
+  document.getElementById('noiseVal').textContent = '0.30';
+  document.getElementById('freqVal').textContent = '2.0';
+  document.getElementById('integVal').textContent = '500';
+  document.getElementById('runSweep').disabled = false;
+  document.getElementById('runSweep').textContent = 'Run Sweep';
+  document.getElementById('status').textContent = 'Adjust parameters, then press Run Sweep';
+  document.getElementById('status').className = 'status';
+  initNoiseField();
+  renderTexture();
+  renderPlot();
+  animateTexture();
+}
+
+// ===== Event Listeners =====
+document.getElementById('noiseSlider').addEventListener('input', e => {
+  params.noise = parseFloat(e.target.value);
+  document.getElementById('noiseVal').textContent = params.noise.toFixed(2);
+  renderTexture();
+  renderPlot();
+});
+
+document.getElementById('freqSlider').addEventListener('input', e => {
+  params.freq = parseFloat(e.target.value);
+  document.getElementById('freqVal').textContent = params.freq.toFixed(1);
+  renderTexture();
+  renderPlot();
+});
+
+document.getElementById('integSlider').addEventListener('input', e => {
+  params.integration = parseInt(e.target.value);
+  document.getElementById('integVal').textContent = params.integration;
+  renderTexture();
+  renderPlot();
+});
+
+document.getElementById('runSweep').addEventListener('click', runSweep);
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+
+// Resize handling
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    initNoiseField();
+    renderTexture();
+    renderPlot();
+  }, 150);
+});
+
+// Init
+initNoiseField();
+renderTexture();
+renderPlot();
+animateTexture();
+</script>
+</body>
+</html>
