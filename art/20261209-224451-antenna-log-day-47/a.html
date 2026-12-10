@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Antenna Log: Day 47</title>
+<style>
+:root {
+  --bg: #0a0a0a;
+  --fg: #00ff88;
+  --fg-dim: #00aa55;
+  --fg-bright: #88ffcc;
+  --cursor: #00ff88;
+  --scanline: rgba(0, 255, 136, 0.03);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+@font-face { font-family: 'Terminal'; src: local('Monospace'), local('Menlo'), local('Consolas'), local('Monospace'); }
+html, body { height: 100%; overflow: hidden; background: var(--bg); }
+body {
+  font-family: 'Terminal', monospace;
+  color: var(--fg);
+  font-size: clamp(12px, 2.5vw, 16px);
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 2px, var(--scanline) 2px, var(--scanline) 4px),
+    radial-gradient(ellipse at center, #0f1a0f 0%, var(--bg) 70%);
+}
+.terminal {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 3vw, 24px);
+  gap: clamp(8px, 1.5vw, 16px);
+  min-height: 0;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--fg-dim);
+  padding-bottom: 8px;
+}
+.timestamp { font-weight: bold; letter-spacing: 0.05em; }
+.antennae { display: flex; gap: clamp(16px, 4vw, 32px); }
+.antenna {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.antenna-label { font-size: 0.75em; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.1em; }
+.antenna-value {
+  font-size: 1.2em;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-bright);
+  text-shadow: 0 0 8px var(--fg);
+}
+.log-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+.log-container::-webkit-scrollbar { width: 6px; }
+.log-container::-webkit-scrollbar-track { background: transparent; }
+.log-container::-webkit-scrollbar-thumb { background: var(--fg-dim); border-radius: 3px; }
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.log-line {
+  opacity: 0;
+  transform: translateY(4px);
+  animation: fadeIn 0.3s ease-out forwards;
+  transition: color 0.2s;
+}
+.log-line.np { color: var(--fg-bright); border-left: 2px solid var(--fg-bright); padding-left: 8px; margin-left: -2px; }
+.log-line.vibration { color: var(--fg); background: rgba(0, 255, 136, 0.05); padding-left: 8px; margin-left: -2px; border-left: 2px solid var(--fg); }
+.log-line.synthetic { color: #ff6644; border-left: 2px solid #ff6644; padding-left: 8px; margin-left: -2px; }
+@keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--fg-dim);
+  padding-top: 8px;
+  font-size: 0.85em;
+  color: var(--fg-dim);
+}
+.cursor { display: inline-block; width: 0.6em; height: 1.2em; background: var(--cursor); animation: blink 1s step-end infinite; vertical-align: text-bottom; margin-left: 2px; }
+@keyframes blink { 50% { opacity: 0; } }
+.hint { opacity: 0.5; transition: opacity 0.3s; }
+body.interacting .hint { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .log-line { animation: none; opacity: 1; transform: none; }
+  .cursor { animation: none; }
+  body { background: var(--bg); }
+}
+@media (max-width: 480px) {
+  .antennae { gap: 12px; }
+  .antenna-value { font-size: 1em; }
+}
+</style>
+</head>
+<body>
+<div class="terminal">
+  <header class="header">
+    <div class="timestamp" id="timestamp">Day 47, 06:12</div>
+    <div class="antennae">
+      <div class="antenna"><span class="antenna-label">L antenna</span><span class="antenna-value" id="antL">0.00 µg/µm³</span></div>
+      <div class="antenna"><span class="antenna-label">R antenna</span><span class="antenna-value" id="antR">0.00 µg/µm³</span></div>
+    </div>
+  </header>
+  <div class="log-container" id="logContainer">
+    <div class="log" id="log"></div>
+  </div>
+  <footer class="footer">
+    <span>Minute <span id="minuteCount">0</span> / <span id="totalMinutes">0</span></span>
+    <span class="hint" id="hint">Click, tap, move, or press any key → advance 1 minute</span>
+  </footer>
+</div>
+<script>
+// ===== Math utilities =====
+function modPow(base, exp, mod) {
+  let result = 1n;
+  base = BigInt(base) % BigInt(mod);
+  exp = BigInt(exp);
+  mod = BigInt(mod);
+  while (exp > 0) {
+    if (exp & 1n) result = (result * base) % mod;
+    base = (base * base) % mod;
+    exp >>= 1n;
+  }
+  return Number(result);
+}
+function modInv(a, p) { return modPow(a, p - 2, p); }
+// Elliptic curve point operations over F_p: y^2 = x^3 + a*x + b
+function ecAdd(p, a, P, Q) {
+  if (!P) return Q;
+  if (!Q) return P;
+  if (P.x === Q.x && (P.y + Q.y) % p === 0) return null;
+  let lambda;
+  if (P.x === Q.x && P.y === Q.y) {
+    lambda = ((3 * P.x * P.x + a) * modInv(2 * P.y, p)) % p;
+  } else {
+    lambda = ((Q.y - P.y) * modInv((Q.x - P.x + p) % p, p)) % p;
+  }
+  const x3 = (lambda * lambda - P.x - Q.x) % p;
+  const y3 = (lambda * (P.x - x3) - P.y) % p;
+  return { x: (x3 + p) % p, y: (y3 + p) % p };
+}
+function ecMul(p, a, P, n) {
+  let R = null;
+  let Q = P;
+  while (n > 0) {
+    if (n & 1) R = ecAdd(p, a, R, Q);
+    Q = ecAdd(p, a, Q, Q);
+    n >>= 1;
+  }
+  return R;
+}
+function countPoints(p, a, b) {
+  let count = 1; // point at infinity
+  for (let x = 0; x < p; x++) {
+    const rhs = (x * x * x + a * x + b) % p;
+    if (rhs === 0) count += 1;
+    else if (modPow(rhs, (p - 1) / 2, p) === 1) count += 2;
+  }
+  return count;
+}
+function findGenerator(p, a, b, order) {
+  const points = [];
+  for (let x = 0; x < p; x++) {
+    const rhs = (x * x * x + a * x + b) % p;
+    if (rhs === 0) points.push({ x, y: 0 });
+    else if (modPow(rhs, (p - 1) / 2, p) === 1) {
+      // find sqrt - brute force for small p
+      for (let y = 1; y < p; y++) if ((y * y) % p === rhs) { points.push({ x, y }); break; }
+    }
+  }
+  for (const P of points) {
+    let ord = 1;
+    let Q = P;
+    while (Q) { Q = ecAdd(p, a, Q, P); if (Q) ord++; else break; }
+    if (ord === order) return P;
+  }
+  return points[0] || null;
+}
+function pointOrder(p, a, P) {
+  if (!P) return 0;
+  let ord = 1;
+  let Q = P;
+  while (Q) { Q = ecAdd(p, a, Q, P); if (Q) ord++; else break; }
+  return ord;
+}
+function formatPoint(P) { return P ? `(${P.x},${P.y})` : '∞'; }
+
+// ===== Simulation state =====
+const state = {
+  day: 47,
+  hour: 6,
+  minute: 12,
+  totalMinutes: 0,
+  antL: 0,
+  antR: 0,
+  trailPoints: [], // {x, y, primeIndex}
+  syntheticTrail: null,
+  nextNPAt: 10,
+  syntheticAt: null,
+  primes: [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47],
+  primeIdx: 0,
+  // Curve params for main trail
+  curveP: 19,
+  curveA: 2,
+  curveB: 3,
+  curveOrder: 0,
+  generator: null,
+  // Synthetic curve
+  synthP: 13,
+  synthA: 1,
+  synthB: 1,
+  synthOrder: 0,
+  synthGenerator: null,
+};
+
+// Initialize curve math
+state.curveOrder = countPoints(state.curveP, state.curveA, state.curveB);
+state.generator = findGenerator(state.curveP, state.curveA, state.curveB, state.curveOrder);
+state.synthOrder = countPoints(state.synthP, state.synthA, state.synthB);
+// Pick a non-primitive generator for synthetic trail
+const synthPoints = [];
+for (let x = 0; x < state.synthP; x++) {
+  const rhs = (x * x * x + state.synthA * x + state.synthB) % state.synthP;
+  if (rhs === 0) synthPoints.push({ x, y: 0 });
+  else if (modPow(rhs, (state.synthP - 1) / 2, state.synthP) === 1) {
+    for (let y = 1; y < state.synthP; y++) if ((y * y) % state.synthP === rhs) { synthPoints.push({ x, y }); break; }
+  }
+}
+for (const P of synthPoints) {
+  const ord = pointOrder(state.synthP, state.synthA, P);
+  if (ord > 1 && ord < state.synthOrder) { state.synthGenerator = P; break; }
+}
+if (!state.synthGenerator) state.synthGenerator = synthPoints[0];
+
+const logEl = document.getElementById('log');
+const container = document.getElementById('logContainer');
+const timestampEl = document.getElementById('timestamp');
+const antLEl = document.getElementById('antL');
+const antREl = document.getElementById('antR');
+const minuteCountEl = document.getElementById('minuteCount');
+const totalMinutesEl = document.getElementById('totalMinutes');
+const hintEl = document.getElementById('hint');
+
+function vibrate(pattern) {
+  if (navigator.vibrate) {
+    try { navigator.vibrate(pattern); } catch (e) {}
+  }
+}
+function addLogLine(text, className = '') {
+  const line = document.createElement('div');
+  line.className = 'log-line' + (className ? ' ' + className : '');
+  line.textContent = text;
+  logEl.appendChild(line);
+  container.scrollTop = container.scrollHeight;
+  // Limit lines
+  while (logEl.children.length > 200) logEl.removeChild(logEl.firstChild);
+}
+function updateDisplay() {
+  const h = String(state.hour).padStart(2, '0');
+  const m = String(state.minute).padStart(2, '0');
+  timestampEl.textContent = `Day ${state.day}, ${h}:${m}`;
+  antLEl.textContent = `${state.antL.toFixed(2)} µg/µm³`;
+  antREl.textContent = `${state.antR.toFixed(2)} µg/µm³`;
+  minuteCountEl.textContent = state.totalMinutes;
+  totalMinutesEl.textContent = state.totalMinutes;
+}
+function advanceMinute() {
+  state.totalMinutes++;
+  state.minute++;
+  if (state.minute >= 60) { state.minute = 0; state.hour++; }
+  if (state.hour >= 24) { state.hour = 0; state.day++; }
+  
+  // Antenna readings: discrete pheromone concentrations
+  // Simulate plume structure with intermittent spikes
+  const baseL = Math.random() < 0.3 ? Math.random() * 2.5 : Math.random() * 0.3;
+  const baseR = Math.random() < 0.3 ? Math.random() * 2.5 : Math.random() * 0.3;
+  state.antL = baseL;
+  state.antR = baseR;
+  
+  // Event generation
+  const roll = Math.random();
+  if (roll < 0.15) {
+    // Brood-care pheromone spike
+    const side = Math.random() < 0.5 ? 'L' : 'R';
+    const val = 1.5 + Math.random() * 3;
+    if (side === 'L') state.antL = val; else state.antR = val;
+    addLogLine(`Brood-care pheromone spike. ${side}: ${val.toFixed(1)}. ${side === 'L' ? 'R' : 'L'}: ${(side === 'L' ? state.antR : state.antL).toFixed(1)}.`);
+  } else if (roll < 0.25) {
+    // Trail marker
+    if (state.primeIdx < state.primes.length) {
+      const p = state.primes[state.primeIdx];
+      const x = p % state.curveP;
+      const rhs = (x * x * x + state.curveA * x + state.curveB) % state.curveP;
+      let y = 0;
+      for (let yy = 0; yy < state.curveP; yy++) if ((yy * yy) % state.curveP === rhs) { y = yy; break; }
+      state.trailPoints.push({ x, y, primeIndex: state.primeIdx, prime: p });
+      addLogLine(`Trail marker at (${x},${y}) — prime index ${state.primeIdx} (p=${p}).`);
+      state.primeIdx++;
+    }
+  } else if (roll < 0.35) {
+    // Vibrational burst
+    const freq = Math.random() < 0.7 ? 200 : 50;
+    const dur = freq === 200 ? 0.4 : 1.2;
+    const pulses = freq === 200 ? 12 : 8;
+    addLogLine(`Vibrational burst: ${pulses} pulses, ${freq} Hz, duration ${dur}s.`, 'vibration');
+    vibrate(freq === 200 ? [50, 30, 50] : [200, 100, 200]);
+  } else if (roll < 0.42) {
+    // Alarm pheromone
+    const val = 4 + Math.random() * 2;
+    state.antL = val; state.antR = val;
+    addLogLine(`Alarm pheromone cloud. L: ${val.toFixed(1)}. R: ${val.toFixed(1)}. Nest disturbance.`);
+  } else if (roll < 0.48) {
+    // Recruitment
+    addLogLine(`Recruitment signal. Tandem run initiated. Follower acquired.`);
+  } else if (roll < 0.52) {
+    // Food find
+    addLogLine(`Food contact. Cuticular hydrocarbon profile: C25, C27, C29. Quality high.`);
+  }
+  
+  // Neuroprosthetic insights every ~10 minutes
+  if (state.totalMinutes >= state.nextNPAt) {
+    if (!state.syntheticAt) {
+      // First NP: main trail analysis
+      const genStr = state.generator ? `g=${formatPoint(state.generator)}` : 'g=∞';
+      const primitive = state.generator && pointOrder(state.curveP, state.curveA, state.generator) === state.curveOrder;
+      addLogLine(`[NP] Curve point count: ${state.curveOrder}. Generator ${genStr} is ${primitive ? 'primitive' : 'not primitive'}. Trail ${primitive ? 'viable' : 'degenerate'}.`, 'np');
+      state.syntheticAt = state.totalMinutes + 15 + Math.floor(Math.random() * 10);
+    } else if (state.totalMinutes >= state.syntheticAt) {
+      // Synthetic trail appears
+      const synthGenOrder = pointOrder(state.synthP, state.synthA, state.synthGenerator);
+      addLogLine(`[NP] Synthetic trail at ${String(state.hour).padStart(2,'0')}:${String(state.minute).padStart(2,'0')}. Point count: ${state.synthOrder}. Generator g=${formatPoint(state.synthGenerator)} — order ${synthGenOrder}. Not primitive. Unfollowable.`, 'np synthetic');
+      state.syntheticAt = null;
+      state.nextNPAt = state.totalMinutes + 20 + Math.floor(Math.random() * 15);
+    } else {
+      // Periodic curve updates
+      addLogLine(`[NP] Curve point count: ${state.curveOrder}. Generator g=${formatPoint(state.generator)} is primitive. Trail viable.`, 'np');
+    }
+    state.nextNPAt = state.totalMinutes + 10 + Math.floor(Math.random() * 8);
+  }
+  
+  updateDisplay();
+}
+
+// Initial log lines
+addLogLine(`Antenna Log: Day ${state.day} initialized.`);
+addLogLine(`Neuroprosthetic v0.7 online. Sampling F_${state.curveP} curve: y² = x³ + ${state.curveA}x + ${state.curveB}.`);
+addLogLine(`Trail prime sequence seeded: ${state.primes.slice(0, 5).join(', ')}...`);
+updateDisplay();
+
+// ===== Interaction handling =====
+let lastMove = 0;
+function handleInteraction(e) {
+  if (e.type === 'mousemove' || e.type === 'pointermove') {
+    const now = performance.now();
+    if (now - lastMove < 80) return; // throttle
+    lastMove = now;
+  }
+  document.body.classList.add('interacting');
+  advanceMinute();
+  clearTimeout(state.hintTimer);
+  state.hintTimer = setTimeout(() => document.body.classList.remove('interacting'), 3000);
+  if (e.cancelable) e.preventDefault();
+}
+
+['click', 'keydown', 'touchstart'].forEach(evt => window.addEventListener(evt, handleInteraction, { passive: false }));
+window.addEventListener('mousemove', handleInteraction, { passive: true });
+window.addEventListener('pointermove', handleInteraction, { passive: true });
+
+// Wake lock for mobile
+let wakeLock = null;
+async function requestWakeLock() {
+  try { wakeLock = await navigator.wakeLock.request('screen'); }
+  catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') requestWakeLock();
+});
+requestWakeLock();
+
+// Prevent zoom on double tap
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 300) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+</script>
+</body>
+</html>
