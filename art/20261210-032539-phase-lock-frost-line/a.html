@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Phase-Lock / Frost-Line</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    min-height: 100vh; 
+    background: linear-gradient(180deg, #0a0e1a 0%, #141828 40%, #1a1f3a 70%, #0d1020 100%);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #e8eef6;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  #canvas-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 4/3;
+    margin: 2vh auto 0;
+    border-radius: 8px;
+    box-shadow: 0 0 60px rgba(0,0,0,0.8), inset 0 0 1px rgba(255,255,255,0.05);
+    background: radial-gradient(ellipse at 50% 30%, rgba(60,90,140,0.15) 0%, transparent 70%);
+  }
+  svg { display: block; width: 100%; height: 100%; }
+  #ui {
+    position: absolute;
+    bottom: 2vh;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #playBtn {
+    pointer-events: auto;
+    padding: 16px 48px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #0d1020;
+    background: linear-gradient(135deg, #f0f4ff 0%, #c8d4f0 100%);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: 0 4px 24px rgba(100,140,220,0.4), inset 0 1px 0 rgba(255,255,255,0.6);
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  #playBtn:hover { transform: scale(1.02); box-shadow: 0 6px 32px rgba(100,140,220,0.6); }
+  #playBtn:active { transform: scale(0.98); }
+  #playBtn.playing { background: linear-gradient(135deg, #4a3a5a 0%, #2a1a3a 100%); color: #a888c8; cursor: default; }
+  #timeline {
+    pointer-events: auto;
+    width: 80%;
+    max-width: 700px;
+    height: 6px;
+    background: rgba(20,30,60,0.8);
+    border-radius: 3px;
+    overflow: hidden;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);
+  }
+  #progress {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #6a9cff 0%, #a8c8ff 50%, #f0e8ff 100%);
+    border-radius: 3px;
+    transition: width 0.5s linear;
+    box-shadow: 0 0 8px rgba(130,170,255,0.6);
+  }
+  #timeDisplay { font-size: 0.8rem; letter-spacing: 0.1em; color: #88a0c8; font-variant-numeric: tabular-nums; }
+  #phaseInfo { font-size: 0.7rem; color: #6a88b0; letter-spacing: 0.05em; text-align: center; max-width: 700px; line-height: 1.5; }
+  @media (max-width: 600px) { #canvas-wrap { margin: 1vh auto 0; } #timeline { width: 90%; } }
+</style>
+</head>
+<body>
+<div id="canvas-wrap">
+  <svg id="svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid meet"></svg>
+  <div id="ui">
+    <button id="playBtn">Play</button>
+    <div id="timeline"><div id="progress"></div></div>
+    <div id="timeDisplay">0:00 / 12:00</div>
+    <div id="phaseInfo">Awaiting playback…</div>
+  </div>
+</div>
+<script>
+// ===== PHASE-LOCK / FROST-LINE ===== //
+// Generative 12-min Web Audio piece
+// Two sequencers, phase-lock, SNP disruption, frost-field
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById('svg');
+const playBtn = document.getElementById('playBtn');
+const progress = document.getElementById('progress');
+const timeDisplay = document.getElementById('timeDisplay');
+const phaseInfo = document.getElementById('phaseInfo');
+
+// ---- Audio Context & Master Timing ----
+let audioCtx = null;
+let startTime = 0;
+let animationId = null;
+let isPlaying = false;
+
+// ---- Musical Material ----
+// Cold-hardiness gene set melody (MIDI notes, relative to C3 = 48)
+// Based on VvCBF/COR gene expression patterns - sparse, rising intervals
+const GENE_MELODY = [
+  { note: 0,   dur: 1.0, vel: 0.7 },  // C3 - CBF1 baseline
+  { note: 5,   dur: 0.5, vel: 0.6 },  // F3 - COR15a
+  { note: 7,   dur: 0.5, vel: 0.65 }, // G3 - COR47
+  { note: 12,  dur: 1.0, vel: 0.8 },  // C4 - CBF3 peak
+  { note: 10,  dur: 0.5, vel: 0.55 }, // A#3 - DREB1
+  { note: 14,  dur: 0.5, vel: 0.6 },  // D4 - ICE1
+  { note: 12,  dur: 1.5, vel: 0.75 }, // C4 - sustain
+  { note: -5,  dur: 1.0, vel: 0.4 },  // G2 - low regulatory
+];
+const MELODY_DURATION = GENE_MELODY.reduce((s, n) => s + n.dur, 0); // ~6.5 beats
+
+// Just-intoned resonance chords (ratios from fundamental)
+const LOCK_CHORD_RATIOS = [1, 5/4, 3/2, 7/4, 2, 5/2]; // warm major-7 with harmonic 7th
+const UNLOCK_CHORD_RATIOS = [1, 16/15, 8/7, 7/5, 10/7, 7/4]; // dissonant cluster
+
+// ---- Phase Lock Schedule ----
+// Time in seconds, target gap in ms
+const PHASE_SCHEDULE = [
+  { t: 0,     gap: 200 },
+  { t: 60,    gap: 100 },  // threshold crossing -> first resonance
+  { t: 150,   gap: 50 },
+  { t: 240,   gap: 12 },
+  { t: 280,   gap: 3 },
+  { t: 300,   gap: 0 },    // 5:00 lock
+  { t: 312,   gap: 'SNP' }, // 5:12 SNP strike
+  { t: 324,   gap: 3 },
+  { t: 360,   gap: 12 },
+  { t: 420,   gap: 50 },
+  { t: 480,   gap: 100 },  // threshold crossing -> dissonance
+  { t: 540,   gap: 200 },
+  { t: 720,   gap: 200 },  // 12:00 end
+];
+
+// ---- State ----
+let seqA = { phase: 0, nextNoteIdx: 0, nextNoteTime: 0, osc: null, gain: null };
+let seqB = { phase: 0, nextNoteIdx: 0, nextNoteTime: 0, osc: null, gain: null };
+let currentGap = 200; // ms
+let targetGap = 200;
+let snpTriggered = false;
+let snpError = 0; // the single-sample error
+let lockChordActive = false;
+let unlockChordActive = false;
+let frostGrains = [];
+let frostIntensity = 0;
+let ghostPulseNext = 0;
+
+// ---- Visual State ----
+let particles = [];
+let frostParticles = [];
+let resonanceRings = [];
+let lastResonanceTime = -1;
+
+// ===== AUDIO ENGINE =====
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+  
+  // Master gain
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(audioCtx.destination);
+  
+  // Sequencer A - warm sine with subtle harmonics
+  seqA.gain = audioCtx.createGain();
+  seqA.gain.gain.value = 0;
+  seqA.gain.connect(masterGain);
+  
+  // Sequencer B - slightly brighter timbre
+  seqB.gain = audioCtx.createGain();
+  seqB.gain.gain.value = 0;
+  seqB.gain.connect(masterGain);
+  
+  // Frost field - granular noise bus
+  const frostGain = audioCtx.createGain();
+  frostGain.gain.value = 0;
+  frostGain.connect(masterGain);
+  
+  // Resonance bus
+  const resonanceGain = audioCtx.createGain();
+  resonanceGain.gain.value = 0;
+  resonanceGain.connect(masterGain);
+  
+  // Store refs
+  audioCtx.masterGain = masterGain;
+  audioCtx.frostGain = frostGain;
+  audioCtx.resonanceGain = resonanceGain;
+  
+  // Schedule first notes
+  scheduleSequencer(seqA, 0);
+  scheduleSequencer(seqB, currentGap / 1000);
+}
+
+function noteToFreq(midiNote) {
+  return 440 * Math.pow(2, (midiNote - 69) / 12);
+}
+
+function playNote(seq, midiNote, velocity, when, duration) {
+  const freq = noteToFreq(48 + midiNote); // base C3
+  
+  // Main oscillator
+  const osc = audioCtx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  
+  // Add subtle 2nd harmonic for warmth
+  const osc2 = audioCtx.createOscillator();
+  osc2.type = 'sine';
+  osc2.frequency.value = freq * 2;
+  
+  const noteGain = audioCtx.createGain();
+  noteGain.gain.value = 0;
+  
+  const harmonicGain = audioCtx.createGain();
+  harmonicGain.gain.value = 0;
+  
+  osc.connect(noteGain);
+  osc2.connect(harmonicGain);
+  noteGain.connect(seq.gain);
+  harmonicGain.connect(seq.gain);
+  
+  // Envelope - slow attack, long decay
+  const attack = 0.15;
+  const decay = duration * 0.7;
+  const now = when;
+  noteGain.gain.setValueAtTime(0, now);
+  noteGain.gain.linearRampToValueAtTime(velocity * 0.4, now + attack);
+  noteGain.gain.exponentialRampToValueAtTime(0.001, now + attack + decay);
+  
+  harmonicGain.gain.setValueAtTime(0, now);
+  harmonicGain.gain.linearRampToValueAtTime(velocity * 0.08, now + attack);
+  harmonicGain.gain.exponentialRampToValueAtTime(0.001, now + attack + decay);
+  
+  osc.start(now);
+  osc.stop(now + attack + decay + 0.1);
+  osc2.start(now);
+  osc2.stop(now + attack + decay + 0.1);
+}
+
+function scheduleSequencer(seq, initialOffset) {
+  const now = audioCtx.currentTime;
+  let t = now + initialOffset;
+  seq.nextNoteTime = t;
+  seq.nextNoteIdx = 0;
+  
+  function scheduleNext() {
+    if (!isPlaying) return;
+    
+    const note = GENE_MELODY[seq.nextNoteIdx];
+    const beatDur = (6 * 60) / (MELODY_DURATION * 4); // 6 min per cycle, 4 cycles = 24h
+    
+    playNote(seq, note.note, note.vel, seq.nextNoteTime, beatDur * note.dur);
+    
+    seq.nextNoteTime += beatDur * note.dur;
+    seq.nextNoteIdx = (seq.nextNoteIdx + 1) % GENE_MELODY.length;
+    
+    // Schedule next if within lookahead
+    if (seq.nextNoteTime < audioCtx.currentTime + 2.0) {
+      scheduleNext();
+    } else {
+      // Use setTimeout to continue scheduling
+      const delay = (seq.nextNoteTime - audioCtx.currentTime - 0.5) * 1000;
+      if (delay > 0 && delay < 10000) {
+        setTimeout(scheduleNext, delay);
+      }
+    }
+  }
+  
+  scheduleNext();
+}
+
+function playResonanceChord(ratios, isLock, when) {
+  const fund = 130.81; // C3
+  const chordGain = audioCtx.createGain();
+  chordGain.connect(audioCtx.resonanceGain);
+  
+  ratios.forEach((ratio, i) => {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = fund * ratio;
+    const g = audioCtx.createGain();
+    g.gain.value = 0;
+    osc.connect(g);
+    g.connect(chordGain);
+    
+    const attack = isLock ? 0.5 : 0.1;
+    const decay = isLock ? 8.0 : 1.5;
+    const vel = isLock ? 0.15 : 0.12;
+    
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(vel / ratios.length, when + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + attack + decay);
+    
+    osc.start(when);
+    osc.stop(when + attack + decay + 0.5);
+  });
+  
+  // Visual resonance ring
+  resonanceRings.push({ time: when, isLock, radius: 0, maxRadius: 300, life: decay + attack });
+}
+
+// Frost field - granular synthesis from synthesized ice cracks
+function spawnFrostGrain(when) {
+  if (!isPlaying) return;
+  
+  const grainDur = 0.05 + Math.random() * 0.15;
+  const env = audioCtx.createGain();
+  env.gain.value = 0;
+  env.connect(audioCtx.frostGain);
+  
+  // Ice crack: filtered noise + transient click
+  const bufferSize = audioCtx.sampleRate * grainDur;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  
+  // Transient click at start
+  const clickLen = Math.min(441, bufferSize);
+  for (let i = 0; i < clickLen; i++) {
+    const t = i / clickLen;
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 20) * (1 - t);
+  }
+  // Filtered noise tail
+  let filterState = 0;
+  for (let i = clickLen; i < bufferSize; i++) {
+    const white = Math.random() * 2 - 1;
+    filterState = filterState * 0.92 + white * 0.08; // lowpass
+    data[i] = filterState * Math.exp(-(i - clickLen) / (bufferSize * 0.3));
+  }
+  
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(env);
+  
+  // Random pitch variation (playbackRate)
+  src.playbackRate.value = 0.5 + Math.random() * 1.5;
+  
+  const gain = frostIntensity * (0.02 + Math.random() * 0.03);
+  env.gain.setValueAtTime(0, when);
+  env.gain.linearRampToValueAtTime(gain, when + 0.005);
+  env.gain.exponentialRampToValueAtTime(0.0001, when + grainDur);
+  
+  src.start(when);
+  src.stop(when + grainDur + 0.01);
+  
+  // Visual particle
+  frostParticles.push({
+    x: Math.random() * 800,
+    y: 600,
+    vx: (Math.random() - 0.5) * 0.5,
+    vy: -0.5 - Math.random() * 1.5,
+    size: 1 + Math.random() * 3,
+    opacity: 0.3 + Math.random() * 0.5,
+    life: 1.0,
+    decay: 0.002 + Math.random() * 0.005
+  });
+}
+
+function scheduleFrostField() {
+  if (!isPlaying) return;
+  const now = audioCtx.currentTime;
+  const rate = Math.max(1, frostIntensity * 50); // grains per second
+  const nextTime = now + (1 / rate) * (0.5 + Math.random());
+  
+  if (nextTime < startTime + 720) {
+    spawnFrostGrain(nextTime);
+    setTimeout(scheduleFrostField, (nextTime - now) * 1000);
+  }
+}
+
+function playGhostPulse(when) {
+  const osc = audioCtx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = 65.41; // C2
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0;
+  osc.connect(gain);
+  gain.connect(audioCtx.masterGain);
+  
+  gain.gain.setValueAtTime(0, when);
+  gain.gain.linearRampToValueAtTime(0.15, when + 0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + 2.0);
+  
+  osc.start(when);
+  osc.stop(when + 2.5);
+  
+  // Visual pulse
+  resonanceRings.push({ time: when, isLock: false, radius: 0, maxRadius: 400, life: 2.5, isGhost: true });
+}
+
+// ===== PHASE LOGIC =====
+function updatePhaseSchedule(elapsed) {
+  // Find current segment
+  for (let i = 0; i < PHASE_SCHEDULE.length - 1; i++) {
+    const curr = PHASE_SCHEDULE[i];
+    const next = PHASE_SCHEDULE[i + 1];
+    
+    if (elapsed >= curr.t && elapsed < next.t) {
+      if (curr.gap === 'SNP' && !snpTriggered) {
+        triggerSNP();
+      }
+      
+      if (typeof curr.gap === 'number' && typeof next.gap === 'number') {
+        const prog = (elapsed - curr.t) / (next.t - curr.t);
+        targetGap = curr.gap + (next.gap - curr.gap) * prog;
+      } else if (typeof curr.gap === 'number') {
+        targetGap = curr.gap;
+      }
+      
+      // Check threshold crossings for resonances
+      const prevGap = currentGap;
+      currentGap = targetGap;
+      
+      // Lock resonances (gap falling below 100ms)
+      if (prevGap > 100 && currentGap <= 100 && !lockChordActive && elapsed < 300) {
+        playResonanceChord(LOCK_CHORD_RATIOS, true, audioCtx.currentTime);
+        lockChordActive = true;
+      }
+      if (prevGap > 50 && currentGap <= 50 && elapsed < 300) {
+        playResonanceChord(LOCK_CHORD_RATIOS, true, audioCtx.currentTime);
+      }
+      if (prevGap > 12 && currentGap <= 12 && elapsed < 300) {
+        playResonanceChord(LOCK_CHORD_RATIOS, true, audioCtx.currentTime);
+      }
+      if (prevGap > 3 && currentGap <= 3 && elapsed < 300) {
+        playResonanceChord(LOCK_CHORD_RATIOS, true, audioCtx.currentTime);
+      }
+      if (prevGap > 0 && currentGap <= 0 && elapsed >= 300 && elapsed < 312) {
+        // Full lock - sustained chord
+        if (!lockChordActive) {
+          playResonanceChord(LOCK_CHORD_RATIOS, true, audioCtx.currentTime);
+          lockChordActive = true;
+        }
+      }
+      
+      // Unlock resonances (gap rising above thresholds after SNP)
+      if (prevGap < 3 && currentGap >= 3 && elapsed > 312 && !unlockChordActive) {
+        playResonanceChord(UNLOCK_CHORD_RATIOS, false, audioCtx.currentTime);
+        unlockChordActive = true;
+      }
+      if (prevGap < 12 && currentGap >= 12 && elapsed > 312) {
+        playResonanceChord(UNLOCK_CHORD_RATIOS, false, audioCtx.currentTime);
+      }
+      if (prevGap < 50 && currentGap >= 50 && elapsed > 312) {
+        playResonanceChord(UNLOCK_CHORD_RATIOS, false, audioCtx.currentTime);
+      }
+      if (prevGap < 100 && currentGap >= 100 && elapsed > 312) {
+        playResonanceChord(UNLOCK_CHORD_RATIOS, false, audioCtx.currentTime);
+      }
+      
+      break;
+    }
+  }
+  
+  // Ghost pulse every 24 seconds after 7:00 (420s)
+  if (elapsed >= 420 && elapsed >= ghostPulseNext) {
+    playGhostPulse(audioCtx.currentTime);
+    ghostPulseNext = Math.ceil(elapsed / 24) * 24;
+  }
+}
+
+function triggerSNP() {
+  snpTriggered = true;
+  // Single-sample write error: at 44.1kHz, 1 sample = 22.676 µs
+  // But we interpret as a phase error in the clock generator
+  // Random error between 5-50ms (enough to break lock)
+  snpError = (Math.random() * 45 + 5) * (Math.random() > 0.5 ? 1 : -1);
+  
+  // Apply to Sequencer B's phase immediately
+  // This is the "single-sample write-error in the code generating Sequencer B's clock"
+  seqB.phase += snpError / 1000; // convert to seconds
+  
+  // Visual marker
+  resonanceRings.push({ time: audioCtx.currentTime, isLock: false, radius: 0, maxRadius: 200, life: 1.0, isSNP: true });
+  
+  // Reset lock chord
+  lockChordActive = false;
+  unlockChordActive = false;
+}
+
+// ===== VISUAL ENGINE =====
+function initVisual() {
+  // Clear
+  svg.innerHTML = '';
+  
+  // Defs
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  
+  // Gradients
+  const gradA = document.createElementNS(SVG_NS, 'linearGradient');
+  gradA.id = 'gradA';
+  gradA.setAttribute('x1', '0%'); gradA.setAttribute('y1', '0%');
+  gradA.setAttribute('x2', '100%'); gradA.setAttribute('y2', '100%');
+  gradA.innerHTML = '<stop offset="0%" stop-color="#6ab0ff"/><stop offset="100%" stop-color="#a8e0ff"/>'; defs.appendChild(gradA);
+  
+  const gradB = document.createElementNS(SVG_NS, 'linearGradient');
+  gradB.id = 'gradB';
+  gradB.setAttribute('x1', '0%'); gradB.setAttribute('y1', '0%');
+  gradB.setAttribute('x2', '100%'); gradB.setAttribute('y2', '100%');
+  gradB.innerHTML = '<stop offset="0%" stop-color="#ffb06a"/><stop offset="100%" stop-color="#ffd8a8"/>'; defs.appendChild(gradB);
+  
+  const gradLock = document.createElementNS(SVG_NS, 'radialGradient');
+  gradLock.id = 'gradLock';
+  gradLock.innerHTML = '<stop offset="0%" stop-color="#fff8e8"/><stop offset="70%" stop-color="#ffd880"/><stop offset="100%" stop-color="#ffb040" stop-opacity="0"/>'; defs.appendChild(gradLock);
+  
+  const gradFrost = document.createElementNS(SVG_NS, 'linearGradient');
+  gradFrost.id = 'gradFrost';
+  gradFrost.setAttribute('x1', '0%'); gradFrost.setAttribute('y1', '0%');
+  gradFrost.setAttribute('x2', '0%'); gradFrost.setAttribute('y2', '100%');
+  gradFrost.innerHTML = '<stop offset="0%" stop-color="#c8f0ff"/><stop offset="100%" stop-color="#4080c0"/>'; defs.appendChild(gradFrost);
+  
+  const gradBg = document.createElementNS(SVG_NS, 'radialGradient');
+  gradBg.id = 'gradBg';
+  gradBg.innerHTML = '<stop offset="0%" stop-color="#1a2540"/><stop offset="100%" stop-color="#080c18"/>'; defs.appendChild(gradBg);
+  
+  svg.appendChild(defs);
+  
+  // Background
+  const bg = document.createElementNS(SVG_NS, 'rect');
+  bg.setAttribute('width', '800'); bg.setAttribute('height', '600');
+  bg.setAttribute('fill', 'url(#gradBg)');
+  svg.appendChild(bg);
+  
+  // Center line
+  const centerLine = document.createElementNS(SVG_NS, 'line');
+  centerLine.setAttribute('x1', '400'); centerLine.setAttribute('y1', '0');
+  centerLine.setAttribute('x2', '400'); centerLine.setAttribute('y2', '600');
+  centerLine.setAttribute('stroke', 'rgba(100,140,200,0.1)'); centerLine.setAttribute('stroke-width', '1');
+  centerLine.setAttribute('stroke-dasharray', '10,20');
+  svg.appendChild(centerLine);
+  
+  // Phase circles group
+  const phaseGroup = document.createElementNS(SVG_NS, 'g');
+  phaseGroup.id = 'phaseGroup';
+  svg.appendChild(phaseGroup);
+  
+  // Sequencer A circle (left)
+  const circleA = document.createElementNS(SVG_NS, 'circle');
+  circleA.id = 'circleA';
+  circleA.setAttribute('cx', '200'); circleA.setAttribute('cy', '300');
+  circleA.setAttribute('r', '120');
+  circleA.setAttribute('fill', 'none');
+  circleA.setAttribute('stroke', 'url(#gradA)');
+  circleA.setAttribute('stroke-width', '3');
+  circleA.setAttribute('opacity', '0.8');
+  phaseGroup.appendChild(circleA);
+  
+  // Sequencer B circle (right)
+  const circleB = document.createElementNS(SVG_NS, 'circle');
+  circleB.id = 'circleB';
+  circleB.setAttribute('cx', '600'); circleB.setAttribute('cy', '300');
+  circleB.setAttribute('r', '120');
+  circleB.setAttribute('fill', 'none');
+  circleB.setAttribute('stroke', 'url(#gradB)');
+  circleB.setAttribute('stroke-width', '3');
+  circleB.setAttribute('opacity', '0.8');
+  phaseGroup.appendChild(circleB);
+  
+  // Phase indicators (rotating lines)
+  const indicatorA = document.createElementNS(SVG_NS, 'line');
+  indicatorA.id = 'indicatorA';
+  indicatorA.setAttribute('x1', '200'); indicatorA.setAttribute('y1', '300');
+  indicatorA.setAttribute('x2', '200'); indicatorA.setAttribute('y2', '180');
+  indicatorA.setAttribute('stroke', '#6ab0ff');
+  indicatorA.setAttribute('stroke-width', '2');
+  indicatorA.setAttribute('opacity', '0.9');
+  phaseGroup.appendChild(indicatorA);
+  
+  const indicatorB = document.createElementNS(SVG_NS, 'line');
+  indicatorB.id = 'indicatorB';
+  indicatorB.setAttribute('x1', '600'); indicatorB.setAttribute('y1', '300');
+  indicatorB.setAttribute('x2', '600'); indicatorB.setAttribute('y2', '180');
+  indicatorB.setAttribute('stroke', '#ffb06a');
+  indicatorB.setAttribute('stroke-width', '2');
+  indicatorB.setAttribute('opacity', '0.9');
+  phaseGroup.appendChild(indicatorB);
+  
+  // Downbeat markers (small circles on circumference)
+  const downbeatA = document.createElementNS(SVG_NS, 'circle');
+  downbeatA.id = 'downbeatA';
+  downbeatA.setAttribute('r', '8');
+  downbeatA.setAttribute('fill', '#6ab0ff');
+  downbeatA.setAttribute('opacity', '1');
+  phaseGroup.appendChild(downbeatA);
+  
+  const downbeatB = document.createElementNS(SVG_NS, 'circle');
+  downbeatB.id = 'downbeatB';
+  downbeatB.setAttribute('r', '8');
+  downbeatB.setAttribute('fill', '#ffb06a');
+  downbeatB.setAttribute('opacity', '1');
+  phaseGroup.appendChild(downbeatB);
+  
+  // Gap visualization - line between downbeats
+  const gapLine = document.createElementNS(SVG_NS, 'line');
+  gapLine.id = 'gapLine';
+  gapLine.setAttribute('stroke', '#fff8e8');
+  gapLine.setAttribute('stroke-width', '2');
+  gapLine.setAttribute('opacity', '0.6');
+  gapLine.setAttribute('stroke-dasharray', '4,4');
+  phaseGroup.appendChild(gapLine);
+  
+  // Lock glow (center)
+  const lockGlow = document.createElementNS(SVG_NS, 'circle');
+  lockGlow.id = 'lockGlow';
+  lockGlow.setAttribute('cx', '400'); lockGlow.setAttribute('cy', '300');
+  lockGlow.setAttribute('r', '0');
+  lockGlow.setAttribute('fill', 'url(#gradLock)');
+  lockGlow.setAttribute('opacity', '0');
+  svg.appendChild(lockGlow);
+  
+  // Resonance rings group
+  const ringGroup = document.createElementNS(SVG_NS, 'g');
+  ringGroup.id = 'ringGroup';
+  svg.appendChild(ringGroup);
+  
+  // Frost particles group
+  const frostGroup = document.createElementNS(SVG_NS, 'g');
+  frostGroup.id = 'frostGroup';
+  svg.appendChild(frostGroup);
+  
+  // Gene expression waves (background)
+  const waveGroup = document.createElementNS(SVG_NS, 'g');
+  waveGroup.id = 'waveGroup';
+  waveGroup.setAttribute('opacity', '0.15');
+  svg.appendChild(waveGroup);
+  
+  // Draw static wave patterns
+  for (let w = 0; w < 3; w++) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('stroke', w % 2 === 0 ? '#6ab0ff' : '#ffb06a');
+    path.setAttribute('stroke-width', '1');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('d', generateWavePath(w));
+    waveGroup.appendChild(path);
+  }
+  
+  // Labels
+  const labelA = document.createElementNS(SVG_NS, 'text');
+  labelA.setAttribute('x', '200'); labelA.setAttribute('y', '460');
+  labelA.setAttribute('text-anchor', 'middle');
+  labelA.setAttribute('font-size', '11');
+  labelA.setAttribute('fill', '#6ab0ff');
+  labelA.setAttribute('letter-spacing', '0.1em');
+  labelA.textContent = 'SUBGENOME A  (V. vinifera)'; phaseGroup.appendChild(labelA);
+  
+  const labelB = document.createElementNS(SVG_NS, 'text');
+  labelB.setAttribute('x', '600'); labelB.setAttribute('y', '460');
+  labelB.setAttribute('text-anchor', 'middle');
+  labelB.setAttribute('font-size', '11');
+  labelB.setAttribute('fill', '#ffb06a');
+  labelB.setAttribute('letter-spacing', '0.1em');
+  labelB.textContent = 'SUBGENOME B  (J. Seyve 23.416)'; phaseGroup.appendChild(labelB);
+  
+  const title = document.createElementNS(SVG_NS, 'text');
+  title.setAttribute('x', '400'); title.setAttribute('y', '40');
+  title.setAttribute('text-anchor', 'middle');
+  title.setAttribute('font-size', '14');
+  title.setAttribute('fill', '#c8e0ff');
+  title.setAttribute('letter-spacing', '0.15em');
+  title.setAttribute('font-weight', '300');
+  title.textContent = 'PHASE-LOCK / FROST-LINE'; svg.appendChild(title);
+  
+  const subtitle = document.createElementNS(SVG_NS, 'text');
+  subtitle.setAttribute('x', '400'); subtitle.setAttribute('y', '580');
+  subtitle.setAttribute('text-anchor', 'middle');
+  subtitle.setAttribute('font-size', '9');
+  subtitle.setAttribute('fill', '#5878a0');
+  subtitle.setAttribute('letter-spacing', '0.08em');
+  subtitle.textContent = 'Traminette cold hardiness · circadian phase-lock · SNP at 5:12 · 12:00 frost'; svg.appendChild(subtitle);
+}
+
+function generateWavePath(seed) {
+  let d = 'M 0 300 ';
+  for (let x = 0; x <= 800; x += 4) {
+    const y = 300 + Math.sin(x * 0.01 + seed * 2.1) * 30 * Math.exp(-Math.abs(x - 400) / 600)
+      + Math.sin(x * 0.03 + seed * 1.7) * 15 * Math.exp(-Math.abs(x - 400) / 400);
+    d += `L ${x} ${y} `;
+  }
+  return d;
+}
+
+function updateVisual(elapsed) {
+  const phaseGroup = document.getElementById('phaseGroup');
+  const ringGroup = document.getElementById('ringGroup');
+  const frostGroup = document.getElementById('frostGroup');
+  const lockGlow = document.getElementById('lockGlow');
+  
+  // Calculate phase positions (24h cycle compressed to 6 min = 360s)
+  const cycleDur = 360; // seconds
+  const phaseA = (elapsed % cycleDur) / cycleDur * Math.PI * 2;
+  const phaseB = ((elapsed + currentGap / 1000) % cycleDur) / cycleDur * Math.PI * 2;
+  
+  // Update indicators
+  const r = 120;
+  document.getElementById('indicatorA').setAttribute('x2', 200 + Math.sin(phaseA) * r);
+  document.getElementById('indicatorA').setAttribute('y2', 300 - Math.cos(phaseA) * r);
+  document.getElementById('indicatorB').setAttribute('x2', 600 + Math.sin(phaseB) * r);
+  document.getElementById('indicatorB').setAttribute('y2', 300 - Math.cos(phaseB) * r);
+  
+  // Downbeat markers (at phase 0 = top)
+  const dbA_x = 200 + Math.sin(0) * r; // always at top for visual reference
+  const dbA_y = 300 - Math.cos(0) * r;
+  document.getElementById('downbeatA').setAttribute('cx', dbA_x);
+  document.getElementById('downbeatA').setAttribute('cy', dbA_y);
+  
+  const dbB_x = 600 + Math.sin(0) * r;
+  const dbB_y = 300 - Math.cos(0) * r;
+  document.getElementById('downbeatB').setAttribute('cx', dbB_x);
+  document.getElementById('downbeatB').setAttribute('cy', dbB_y);
+  
+  // Gap line - show temporal gap as spatial separation at top
+  const gapPx = Math.min(300, (currentGap / 200) * 300);
+  document.getElementById('gapLine').setAttribute('x1', 400 - gapPx);
+  document.getElementById('gapLine').setAttribute('y1', 180);
+  document.getElementById('gapLine').setAttribute('x2', 400 + gapPx);
+  document.getElementById('gapLine').setAttribute('y2', 180);
+  
+  // Lock glow
+  if (currentGap <= 5 && elapsed >= 300 && elapsed < 312) {
+    const intensity = 1 - currentGap / 5;
+    lockGlow.setAttribute('r', 80 + intensity * 120);
+    lockGlow.setAttribute('opacity', intensity * 0.6);
+  } else {
+    lockGlow.setAttribute('opacity', 0);
+  }
+  
+  // Circle pulse on downbeats
+  const beatPhaseA = (elapsed % (cycleDur / 4)) / (cycleDur / 4); // 4 beats per cycle
+  const beatPhaseB = ((elapsed + currentGap / 1000) % (cycleDur / 4)) / (cycleDur / 4);
+  
+  const pulseA = 1 + Math.max(0, 0.15 * Math.exp(-beatPhaseA * 8));
+  const pulseB = 1 + Math.max(0, 0.15 * Math.exp(-beatPhaseB * 8));
+  document.getElementById('circleA').setAttribute('r', 120 * pulseA);
+  document.getElementById('circleB').setAttribute('r', 120 * pulseB);
+  
+  // Color shift during lock/unlock
+  if (elapsed < 312) {
+    document.getElementById('circleB').setAttribute('stroke', 'url(#gradB)');
+  } else {
+    // Shift toward red/dissonant
+    const unlockProg = Math.min(1, (elapsed - 312) / 120);
+    document.getElementById('circleB').setAttribute('stroke', unlockProg > 0.5 ? '#ff6a6a' : 'url(#gradB)');
+  }
+  
+  // Resonance rings
+  const now = audioCtx ? audioCtx.currentTime : 0;
+  ringGroup.innerHTML = '';
+  resonanceRings = resonanceRings.filter(ring => {
+    const age = now - ring.time;
+    if (age > ring.life) return false;
+    
+    const prog = age / ring.life;
+    const radius = ring.maxRadius * prog;
+    const opacity = (1 - prog) * (ring.isGhost ? 0.4 : ring.isSNP ? 0.6 : 0.8);
+    
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', '400');
+    circle.setAttribute('cy', '300');
+    circle.setAttribute('r', radius);
+    circle.setAttribute('fill', 'none');
+    circle.setAttribute('stroke', ring.isLock ? '#fff8e8' : ring.isGhost ? '#80c0ff' : ring.isSNP ? '#ff6a6a' : '#ff6a6a');
+    circle.setAttribute('stroke-width', ring.isLock ? 2 : ring.isGhost ? 1 : 3);
+    circle.setAttribute('opacity', opacity);
+    if (ring.isLock) circle.setAttribute('stroke-dasharray', '8,4');
+    ringGroup.appendChild(circle);
+    
+    return true;
+  });
+  
+  // Frost particles
+  frostGroup.innerHTML = '';
+  frostParticles = frostParticles.filter(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= p.decay;
+    p.vy += 0.005; // gravity
+    
+    if (p.life <= 0 || p.y > 620 || p.x < -20 || p.x > 820) return false;
+    
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', p.x);
+    circle.setAttribute('cy', p.y);
+    circle.setAttribute('r', p.size * p.life);
+    circle.setAttribute('fill', 'url(#gradFrost)');
+    circle.setAttribute('opacity', p.opacity * p.life);
+    frostGroup.appendChild(circle);
+    
+    return true;
+  });
+  
+  // Frost intensity visual - overlay
+  if (frostIntensity > 0) {
+    let frostOverlay = document.getElementById('frostOverlay');
+    if (!frostOverlay) {
+      frostOverlay = document.createElementNS(SVG_NS, 'rect');
+      frostOverlay.id = 'frostOverlay';
+      frostOverlay.setAttribute('width', '800');
+      frostOverlay.setAttribute('height', '600');
+      frostOverlay.setAttribute('fill', 'url(#gradFrost)');
+      frostOverlay.setAttribute('opacity', '0');
+      frostOverlay.setAttribute('pointer-events', 'none');
+      svg.insertBefore(frostOverlay, document.getElementById('phaseGroup'));
+    }
+    frostOverlay.setAttribute('opacity', Math.min(0.4, frostIntensity * 0.3));
+  }
+  
+  // Update info text
+  let infoText = '';
+  if (elapsed < 300) {
+    infoText = `Converging… gap: ${currentGap.toFixed(1)} ms`;
+  } else if (elapsed < 312) {
+    infoText = 'PHASE LOCKED · cold-response genes synchronized';
+  } else if (elapsed < 313) {
+    infoText = `SNP STRIKE · single-sample clock error: ${snpError.toFixed(2)} ms`;
+  } else if (elapsed < 420) {
+    infoText = `Lock shattered · gap widening: ${currentGap.toFixed(1)} ms`;
+  } else if (elapsed < 720) {
+    infoText = 'Frost-field ascending · circadian ghost pulses every 24s';
+  }
+  phaseInfo.textContent = infoText;
+}
+
+// ===== MAIN LOOP =====
+function animate() {
+  if (!isPlaying) return;
+  
+  const elapsed = audioCtx.currentTime - startTime;
+  
+  if (elapsed >= 720) {
+    stop();
+    return;
+  }
+  
+  // Update progress
+  progress.style.width = (elapsed / 720 * 100) + '%';
+  
+  // Format time
+  const m = Math.floor(elapsed / 60);
+  const s = Math.floor(elapsed % 60).toString().padStart(2, '0');
+  timeDisplay.textContent = `${m}:${s} / 12:00`;
+  
+  // Update phase schedule
+  updatePhaseSchedule(elapsed);
+  
+  // Frost intensity ramp
+  if (elapsed > 300) {
+    frostIntensity = Math.min(1, (elapsed - 300) / 180); // ramps to 1 by 7:00
+  }
+  
+  // Sequencer gains - fade in/out
+  const fadeIn = Math.min(1, elapsed / 30);
+  let fadeOut = 1;
+  if (elapsed > 420) fadeOut = Math.max(0, 1 - (elapsed - 420) / 180);
+  seqA.gain.gain.value = 0.4 * fadeIn * fadeOut;
+  seqB.gain.gain.value = 0.4 * fadeIn * fadeOut;
+  
+  // Resonance gain
+  audioCtx.resonanceGain.gain.value = elapsed < 312 ? 0.3 : 0.25;
+  
+  // Frost gain
+  audioCtx.frostGain.gain.value = frostIntensity * 0.25;
+  
+  // Visual
+  updateVisual(elapsed);
+  
+  animationId = requestAnimationFrame(animate);
+}
+
+function start() {
+  if (isPlaying) return;
+  
+  initAudio();
+  initVisual();
+  
+  // Resume audio context if suspended
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  
+  // Reset state
+  startTime = audioCtx.currentTime;
+  currentGap = 200;
+  targetGap = 200;
+  snpTriggered = false;
+  snpError = 0;
+  lockChordActive = false;
+  unlockChordActive = false;
+  frostIntensity = 0;
+  ghostPulseNext = 420;
+  resonanceRings = [];
+  frostParticles = [];
+  
+  isPlaying = true;
+  playBtn.textContent = 'Playing…';
+  playBtn.classList.add('playing');
+  playBtn.disabled = true;
+  
+  // Start frost field scheduler
+  scheduleFrostField();
+  
+  animate();
+}
+
+function stop() {
+  isPlaying = false;
+  if (animationId) cancelAnimationFrame(animationId);
+  
+  // Fade out
+  if (audioCtx) {
+    const now = audioCtx.currentTime;
+    audioCtx.masterGain.gain.exponentialRampToValueAtTime(0.001, now + 1);
+  }
+  
+  playBtn.textContent = 'Replay';
+  playBtn.classList.remove('playing');
+  playBtn.disabled = false;
+  phaseInfo.textContent = 'Complete. The vine did not make it. Press Replay for a new render.';
+}
+
+playBtn.addEventListener('click', () => {
+  if (!isPlaying) start();
+});
+
+// Initialize visual on load
+initVisual();
+
+// Handle visibility change
+ document.addEventListener('visibilitychange', () => {
+  if (document.hidden && isPlaying) {
+    // Keep audio running but pause visual
+    cancelAnimationFrame(animationId);
+  } else if (!document.hidden && isPlaying) {
+    animate();
+  }
+});
+
+</script>
+</body>
+</html>
