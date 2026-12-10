@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <linearGradient id="viridis" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#440154"/><stop offset="25%" stop-color="#3b528b"/><stop offset="50%" stop-color="#21918c"/><stop offset="75%" stop-color="#5ec962"/><stop offset="100%" stop-color="#fde725"/>
+    </linearGradient>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="4" height="4">
+      <path d="M-2,2 l4,-4 M0,4 l4,-4 M2,6 l4,-4" stroke="#222" stroke-width="0.5"/>
+    </pattern>
+    <marker id="tri" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto-start-reverse">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#222"/>
+    </marker>
+    <symbol id="heart-lung" viewBox="-6 -6 12 12">
+      <path d="M0,-2 C-2,-4 -4,-1 -4,2 C-4,5 0,8 0,10 C0,8 4,5 4,2 C4,-1 2,-4 0,-2 Z" fill="#222" opacity="0.8"/>
+      <path d="M-3,2 Q-3,0 -1,0 Q1,0 1,2" fill="none" stroke="#222" stroke-width="0.5" opacity="0.6"/>
+      <path d="M3,2 Q3,0 1,0 Q-1,0 -1,2" fill="none" stroke="#222" stroke-width="0.5" opacity="0.6"/>
+    </symbol>
+  </defs>
+  <!-- Carbon plenums: outer 100-unit margin hatched -->
+  <rect x="0" y="0" width="1000" height="100" fill="url(#hatch)"/>
+  <rect x="0" y="900" width="1000" height="100" fill="url(#hatch)"/>
+  <rect x="0" y="100" width="100" height="800" fill="url(#hatch)"/>
+  <rect x="900" y="100" width="100" height="800" fill="url(#hatch)"/>
+  <!-- Absolute boundary hairline -->
+  <rect x="0.25" y="0.25" width="999.5" height="999.5" fill="none" stroke="#000" stroke-width="0.5"/>
+  <!-- Hexagonal lattice: 31x31, centered 500,500, spacing 26, row spacing 22.517 -->
+  <g id="lattice">
+    <!-- Simulated Φ field: radial gradient with noise-like variation -->
+    <!-- We'll compute per-node opacity from a deterministic pseudo-field -->
+  </g>
+  <!-- Laureate's Circuit: spiral in and out -->
+  <path id="circuit" fill="none" stroke="#222" stroke-width="1.2" opacity="0.9" d=""/>
+  <!-- Physiology sample glyphs along circuit -->
+  <g id="samples"/>
+  <!-- Robotic arm endpoints (4 triangles tangent to path) -->
+  <g id="arms"/>
+  <!-- Color bar legend lower-left -->
+  <g id="legend" transform="translate(30, 870)">
+    <rect x="0" y="0" width="160" height="12" fill="url(#viridis)"/>
+    <rect x="0" y="0" width="160" height="12" fill="none" stroke="#222" stroke-width="0.5"/>
+    <text x="0" y="-4" font-family="system-ui, sans-serif" font-size="7" fill="#222" text-anchor="start">Φ = 0</text>
+    <text x="160" y="-4" font-family="system-ui, sans-serif" font-size="7" fill="#222" text-anchor="end">Φ = 1</text>
+    <text x="80" y="24" font-family="system-ui, sans-serif" font-size="7" fill="#222" text-anchor="middle">integrated information (opacity)</text>
+  </g>
+  <script><![CDATA[
+    // Parameters
+    const N = 31;
+    const spacing = 26;
+    const rowSpacing = spacing * Math.sqrt(3) / 2; // ~22.517
+    const cx = 500, cy = 500;
+    const startX = cx - (N-1)*spacing/2; // 110
+    const startY = cy - (N-1)*rowSpacing/2; // ~162
+    
+    // Deterministic pseudo-random for Φ field
+    function hash(x, y) {
+      let h = (x * 127 + y * 311) % 10007;
+      h = (h * h * 73) % 10007;
+      return h / 10007;
+    }
+    function phiField(i, j) {
+      // Radial base with hexagonal symmetry modulation
+      const dx = (j - (N-1)/2) * spacing;
+      const dy = (i - (N-1)/2) * rowSpacing;
+      const r = Math.sqrt(dx*dx + dy*dy);
+      const maxR = Math.sqrt(((N-1)/2*spacing)**2 + ((N-1)/2*rowSpacing)**2);
+      const radial = 1 - Math.pow(r / maxR, 1.2);
+      const noise = hash(i, j) * 0.3 - 0.15;
+      const hexMod = Math.cos(dx * 0.05) * Math.cos(dy * 0.05) * 0.1;
+      return Math.max(0, Math.min(1, radial + noise + hexMod));
+    }
+    
+    // Build lattice
+    const lattice = document.getElementById('lattice');
+    for (let i = 0; i < N; i++) {
+      const y = startY + i * rowSpacing;
+      const offsetX = (i % 2) * spacing / 2;
+      for (let j = 0; j < N; j++) {
+        const x = startX + offsetX + j * spacing;
+        const phi = phiField(i, j);
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', x);
+        circle.setAttribute('cy', y);
+        circle.setAttribute('r', 4);
+        circle.setAttribute('fill', 'url(#viridis)');
+        circle.setAttribute('fill-opacity', phi.toFixed(3));
+        circle.setAttribute('stroke', 'none');
+        lattice.appendChild(circle);
+      }
+    }
+    
+    // Laureate's Circuit: spiral in then out
+    // Parametric: r(t) = Rmax * (1 - t) for t in [0,1] (in), then Rmax * (t-1) for t in [1,2] (out)
+    // theta(t) = 6π * t (3 turns in, 3 turns out)
+    // Stay within lattice bounds: max radius ~350 (from center to lattice edge ~390, keep 60 from wall -> 330, but lattice only to ~390)
+    // Actually wall is at 100/900, so 60 from wall = 160/840. Center 500, so max radius 340.
+    const Rmax = 330;
+    const turns = 3;
+    const points = [];
+    const sampleCount = 600;
+    for (let k = 0; k <= sampleCount; k++) {
+      const t = k / sampleCount;
+      let r, theta;
+      if (t <= 0.5) {
+        const u = t * 2;
+        r = Rmax * (1 - u);
+        theta = turns * 2 * Math.PI * u;
+      } else {
+        const u = (t - 0.5) * 2;
+        r = Rmax * u;
+        theta = turns * 2 * Math.PI * (1 + u);
+      }
+      const x = cx + r * Math.cos(theta);
+      const y = cy + r * Math.sin(theta);
+      // Clamp to stay within 60 of absolute boundary (160-840)
+      const clampedX = Math.max(160, Math.min(840, x));
+      const clampedY = Math.max(160, Math.min(840, y));
+      points.push([clampedX, clampedY]);
+    }
+    // Build path string
+    let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+    for (let i = 1; i < points.length; i++) {
+      d += ` L${points[i][0].toFixed(1)},${points[i][1].toFixed(1)}`;
+    }
+    document.getElementById('circuit').setAttribute('d', d);
+    
+    // Compute tangents at sample points for glyphs and arms
+    function getTangent(idx) {
+      const n = points.length;
+      const i0 = Math.max(0, idx - 1);
+      const i1 = Math.min(n - 1, idx + 1);
+      const dx = points[i1][0] - points[i0][0];
+      const dy = points[i1][1] - points[i0][1];
+      const len = Math.hypot(dx, dy);
+      return len > 0 ? [dx/len, dy/len] : [1, 0];
+    }
+    
+    // Physiology glyphs: every ~40 points along path
+    const samplesG = document.getElementById('samples');
+    for (let i = 20; i < points.length; i += 40) {
+      const [x, y] = points[i];
+      const [tx, ty] = getTangent(i);
+      // Place glyph slightly offset normal to path
+      const nx = -ty, ny = tx;
+      const gx = x + nx * 10;
+      const gy = y + ny * 10;
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '#heart-lung');
+      use.setAttribute('x', gx - 6);
+      use.setAttribute('y', gy - 6);
+      use.setAttribute('width', '12');
+      use.setAttribute('height', '12');
+      samplesG.appendChild(use);
+    }
+    
+    // Four robotic arm endpoints: at 25%, 50%, 75%, 85% of path
+    const armsG = document.getElementById('arms');
+    const armFractions = [0.25, 0.5, 0.75, 0.85];
+    for (const frac of armFractions) {
+      const idx = Math.round(frac * (points.length - 1));
+      const [x, y] = points[idx];
+      const [tx, ty] = getTangent(idx);
+      // Triangle pointing along tangent, size ~8
+      const size = 8;
+      const x1 = x + tx * size;
+      const y1 = y + ty * size;
+      const x2 = x - tx * size/2 - ty * size/2;
+      const y2 = y - ty * size/2 + tx * size/2;
+      const x3 = x - tx * size/2 + ty * size/2;
+      const y3 = y - ty * size/2 - tx * size/2;
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+      poly.setAttribute('points', `${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)} ${x3.toFixed(1)},${y3.toFixed(1)}`);
+      poly.setAttribute('fill', '#222');
+      poly.setAttribute('opacity', '0.85');
+      armsG.appendChild(poly);
+    }
+  ]]></script>
+</svg>
