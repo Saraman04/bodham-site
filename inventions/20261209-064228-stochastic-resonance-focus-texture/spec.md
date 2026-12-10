@@ -1,7 +1,7 @@
 ## The problem
 - Many people experience attentional variability (students, professionals, meditators, individuals with ADHD traits) and want a subtle, non‑distracting way to improve sustained focus, calm, meditation depth, sleep onset, and emotional regulation.
 - Existing haptic interventions use overt rhythmic cues (heartbeat‑like vibration at ~1 Hz) or sub‑threshold noise for peripheral somatosensory enhancement, but **no controlled study links wrist‑worn sub‑threshold noise to sustained attention** (none found).
-- Heartbeat‑like vibration (~1 Hz, double pulse) shows modest anxiety reduction (Azevedo 2017: n=52, 25 vib/27 control, g=0.77 STAI; skin conductance g=0.54) and an 8‑week RCT in ADHD (Bartlett 2024, n=110 randomized, 49 at baseline, 32 at 8 weeks, HR‑linked vs fixed rate) but requires conscious perception and does not target stochastic‑resonance mechanisms.
+- Heartbeat‑like vibration (~1 Hz, double pulse) shows modest anxiety reduction (Azevedo 2017: n=52, 25 vib/27 control, g=0.77 STAI; skin conductance g=0.54) and an 8‑week RCT in ADHD (Bartlett 2024, n=110 randomized, HR‑linked vs fixed rate over 8 weeks) but requires conscious perception and does not target stochastic‑resonance mechanisms.
 - Sub‑threshold vibrotactile noise wristbands (e.g., TheraBracelet concept; registry number not checked) are used for hand sensation via stochastic resonance, not for attention or calm.
 
 ## How it works
@@ -57,7 +57,7 @@
 - **Within‑subject sham‑controlled design** with catch‑trial verification of sub‑threshold status.
 
 ## Viability
-- **Who it helps**: adults with mild attentional variability (students, remote workers, meditators) seeking a non‑pharmacological wellness tool for focus, calm, meditation support, and sleep onset. **Not a medical treatment for ADHD, anxiety, or insomnia.**
-- **Build requirements**: off‑the‑shelf MCU, wideband voice‑coil tactor, 120 mAh Li‑Po, silicone band, 2‑layer flex‑rigid PCB. Prototype assemblable in a university maker‑space (reflow + hand‑solder).
-- **Rough BOM cost (prototype, 1 unit)**: MCU $8, voice‑coil tactor $12, battery $3, accelerometer $2, PCB $10, silicone band $5, misc $5 → **~$45**.
-- **Easiest first test**: bench validation — drive tactor with pink noise (50–300 Hz, ±3 dB) from MCU, measure output with laser vibrometer or accelerometer on silicone pad; confirm flatness and sub‑threshold amplitude range (0.1–10 µm displacement). Then run a 5‑person pilot calibration (staircase ×3, catch trials) to verify ≤5% false detection at 0.9× threshold.
+- **Who it helps**: adults with mild attentional variability (students, remote workers, meditators) seeking a non‑pharmacological wellness tool for focus, calm, meditation support, and sleep onset.
+- **What it takes to build**: custom flex‑rigid PCB (2‑layer), voice‑coil tactor (TEAX35C10‑4), 120 mAh Li‑Po pouch, nRF52840 module, silicone enclosure (shore 30 A, IP68), USB‑C charging, BLE firmware for pink‑noise generation and staircase calibration.
+- **Rough cost** (prototype, 10 units): MCU $8, actuator $12, battery $3, PCB $15, enclosure $10, sensors $2, assembly $20 → ~$70/unit. At 1k units: ~$35/unit.
+- **Easiest first test**: bench validation of actuator bandwidth (50–300 Hz ±3 dB) and staircase calibration firmware on a breadboard with nRF52840 DK, TEAX35C10‑4, and 120 mAh cell; verify 24 h runtime at 5 mA avg and sub‑threshold catch‑trial logic with 5 volunteers.
