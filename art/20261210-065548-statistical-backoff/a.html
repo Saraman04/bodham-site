@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Statistical Backoff</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #0a0a0f; font-family: system-ui, sans-serif; touch-action: none; }
+canvas { display: block; width: 100vw; height: 100vh; }
+#legend {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 24px; padding: 12px 20px;
+  background: rgba(10,10,20,0.85); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px; backdrop-filter: blur(8px);
+  opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  z-index: 10;
+}
+body:hover #legend, body:focus-within #legend { opacity: 1; }
+.legend-item { display: flex; align-items: center; gap: 8px; color: #ccc; font-size: 12px; }
+.legend-swatch { width: 16px; height: 16px; border-radius: 50%; }
+.legend-swatch.signal { background: radial-gradient(circle at 30% 30%, #ffeb3b, #f57f17); box-shadow: 0 0 8px #ffeb3b; }
+.legend-swatch.noise { background: radial-gradient(circle at 30% 30%, #64b5f6, #1565c0); box-shadow: 0 0 8px #64b5f6; }
+.legend-swatch.transmit { background: radial-gradient(circle at 30% 30%, #fff, #ffeb3b); box-shadow: 0 0 12px #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+#fdr-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; height: 6px;
+  background: linear-gradient(90deg, #0d47a1, #1565c0, #0d47a1);
+  transform-origin: left center; transform: scaleX(0);
+  box-shadow: 0 -2px 20px rgba(21,101,192,0.6);
+  z-index: 5;
+}
+#mode-hint {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+  color: rgba(255,255,255,0.5); font-size: 13px; letter-spacing: 0.5px;
+  opacity: 0; transition: opacity 0.4s; pointer-events: none; z-index: 10;
+}
+body:hover #mode-hint { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fdr-bar"></div>
+<div id="mode-hint">Click: add signal  •  Shift+Click: add noise  •  Drag node: rewire  •  Space: clear</div>
+<div id="legend">
+  <div class="legend-item"><div class="legend-swatch signal"></div><span>True signal (Beta p-values)</span></div>
+  <div class="legend-item"><div class="legend-swatch noise"></div><span>Noisy sensor (Uniform p-values)</span></div>
+  <div class="legend-item"><div class="legend-swatch transmit"></div><span>Transmitting</span></div>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.width = innerWidth * DPR;
+  H = canvas.height = innerHeight * DPR;
+  canvas.style.width = innerWidth + 'px';
+  canvas.style.height = innerHeight + 'px';
+  ctx.scale(DPR, DPR);
+  cw = innerWidth; ch = innerHeight;
+}
+let cw, ch;
+resize();
+window.addEventListener('resize', resize);
+
+// Audio context
+let audioCtx = null;
+let droneOsc = null;
+let droneGain = null;
+let droneLFO = null;
+let droneLFOGain = null;
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  // Low drone
+  droneOsc = audioCtx.createOscillator();
+  droneOsc.type = 'sine';
+  droneOsc.frequency.value = 55;
+  droneGain = audioCtx.createGain();
+  droneGain.gain.value = 0.08;
+  droneLFO = audioCtx.createOscillator();
+  droneLFO.type = 'sine';
+  droneLFO.frequency.value = 0.5;
+  droneLFOGain = audioCtx.createGain();
+  droneLFOGain.gain.value = 0;
+  droneLFO.connect(droneLFOGain).connect(droneOsc.frequency);
+  droneOsc.connect(droneGain).connect(audioCtx.destination);
+  droneOsc.start();
+  droneLFO.start();
+}
+function playTone(freq, duration = 0.15) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  const now = audioCtx.currentTime;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.15, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+function updateDrone(fdrLevel) {
+  if (!droneLFO || !droneLFOGain) return;
+  // FDR level 0-1 maps to LFO rate 0.5-2 Hz and depth 0-3 Hz
+  droneLFO.frequency.value = 0.5 + fdrLevel * 1.5;
+  droneLFOGain.gain.value = fdrLevel * 3;
+  droneGain.gain.value = 0.05 + fdrLevel * 0.05;
+}
+
+// Node class
+class Node {
+  constructor(x, y, isSignal = true) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.isSignal = isSignal;
+    this.pValue = isSignal ? Math.random() ** 2 * 0.05 + Math.random() * 0.01 : Math.random();
+    this.baseFreq = 220 + Math.random() * 660;
+    this.backoff = 0;
+    this.maxBackoff = 1 + Math.random() * 2;
+    this.glow = 0;
+    this.targetGlow = 0;
+    this.transmitFlash = 0;
+    this.connections = new Set();
+    this.dragging = false;
+    this.radius = 14;
+  }
+  distanceTo(other) {
+    const dx = this.x - other.x;
+    const dy = this.y - other.y;
+    return Math.hypot(dx, dy);
+  }
+}
+
+const nodes = [];
+const TARGET_FDR = 0.05;
+let globalBackoffMultiplier = 1;
+let fdrLevel = 0;
+let fdrBarWidth = 0;
+let hoveredNode = null;
+let draggedNode = null;
+let lastTime = performance.now();
+
+// Initialize with some nodes
+function seedNodes() {
+  nodes.length = 0;
+  const count = 20 + Math.floor(Math.random() * 15);
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const r = Math.min(cw, ch) * 0.3 + Math.random() * Math.min(cw, ch) * 0.15;
+    const x = cw/2 + Math.cos(angle) * r;
+    const y = ch/2 + Math.sin(angle) * r;
+    nodes.push(new Node(x, y, Math.random() < 0.7));
+  }
+  // Create MINA-style topology: some hubs, some mesh
+  const hubIndices = [];
+  for (let i = 0; i < Math.min(4, nodes.length); i++) {
+    hubIndices.push(Math.floor(Math.random() * nodes.length));
+  }
+  nodes.forEach((n, i) => {
+    // Connect to 2-4 nearest neighbors
+    const distances = nodes.map((o, j) => ({ j, d: n.distanceTo(o) })).filter(d => d.j !== i).sort((a,b) => a.d - b.d);
+    const connectCount = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < connectCount && k < distances.length; k++) {
+      n.connections.add(distances[k].j);
+      nodes[distances[k].j].connections.add(i);
+    }
+    // Hubs get extra connections
+    if (hubIndices.includes(i)) {
+      nodes.forEach((o, j) => {
+        if (i !== j && Math.random() < 0.3) {
+          n.connections.add(j);
+          o.connections.add(i);
+        }
+      });
+    }
+  });
+}
+seedNodes();
+
+function computeBHThreshold(pValues) {
+  if (pValues.length === 0) return 0;
+  const sorted = [...pValues].sort((a,b) => a-b);
+  const m = sorted.length;
+  let threshold = 0;
+  for (let k = 1; k <= m; k++) {
+    const crit = (k / m) * TARGET_FDR;
+    if (sorted[k-1] <= crit) threshold = crit;
+    else break;
+  }
+  return threshold;
+}
+
+function computeFDR(pValues, threshold) {
+  if (pValues.length === 0 || threshold === 0) return 0;
+  const discoveries = pValues.filter(p => p <= threshold).length;
+  if (discoveries === 0) return 0;
+  const expectedFalse = pValues.filter(p => p <= threshold).reduce((sum, p) => sum + p, 0);
+  return Math.min(1, expectedFalse / discoveries);
+}
+
+function updatePhysics(dt) {
+  const pValues = nodes.map(n => n.pValue);
+  const threshold = computeBHThreshold(pValues);
+  const fdr = computeFDR(pValues, threshold);
+  fdrLevel += (fdr - fdrLevel) * 0.02;
+  globalBackoffMultiplier = 1 + fdrLevel * 8;
+  fdrBarWidth += (fdrLevel * 0.95 - fdrBarWidth) * 0.1;
+  document.getElementById('fdr-bar').style.transform = `scaleX(${fdrBarWidth})`;
+  updateDrone(fdrLevel);
+
+  nodes.forEach((n, i) => {
+    // Spring forces for connections
+    n.connections.forEach(j => {
+      const o = nodes[j];
+      const dx = o.x - n.x;
+      const dy = o.y - n.y;
+      const dist = Math.hypot(dx, dy) || 0.001;
+      const targetDist = Math.min(cw, ch) * 0.18;
+      const force = (dist - targetDist) * 0.0008;
+      const fx = (dx / dist) * force;
+      const fy = (dy / dist) * force;
+      if (!n.dragging) { n.vx += fx; n.vy += fy; }
+      if (!o.dragging) { o.vx -= fx; o.vy -= fy; }
+    });
+    // Repulsion from all nodes
+    nodes.forEach((o, j) => {
+      if (i === j) return;
+      const dx = n.x - o.x;
+      const dy = n.y - o.y;
+      const dist = Math.hypot(dx, dy) || 0.001;
+      if (dist < 80) {
+        const force = (80 - dist) * 0.02;
+        n.vx += (dx / dist) * force;
+        n.vy += (dy / dist) * force;
+      }
+    });
+    // Boundary
+    const margin = 60;
+    if (n.x < margin) n.vx += (margin - n.x) * 0.005;
+    if (n.x > cw - margin) n.vx -= (n.x - (cw - margin)) * 0.005;
+    if (n.y < margin) n.vy += (margin - n.y) * 0.005;
+    if (n.y > ch - margin - 40) n.vy -= (n.y - (ch - margin - 40)) * 0.005;
+
+    // Damping
+    n.vx *= 0.92;
+    n.vy *= 0.92;
+    if (!n.dragging) {
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+    }
+
+    // Glow based on proximity to threshold
+    if (threshold > 0) {
+      const ratio = n.pValue / threshold;
+      n.targetGlow = ratio <= 1 ? 1 - ratio * 0.7 : 0.1;
+    } else {
+      n.targetGlow = 0.1;
+    }
+    n.glow += (n.targetGlow - n.glow) * 0.05;
+
+    // Backoff timer
+    if (n.backoff > 0) {
+      n.backoff -= dt * 0.001 / globalBackoffMultiplier;
+      if (n.backoff <= 0) {
+        // Transmit!
+        n.transmitFlash = 1;
+        playTone(n.baseFreq);
+        // Pulse along edges
+        n.connections.forEach(j => {
+          nodes[j].transmitFlash = Math.max(nodes[j].transmitFlash, 0.6);
+        });
+        // Reset backoff with exponential increase based on FDR
+        n.backoff = n.maxBackoff * globalBackoffMultiplier * (0.5 + Math.random());
+      }
+    } else {
+      n.backoff = n.maxBackoff * globalBackoffMultiplier * (0.5 + Math.random());
+    }
+    n.transmitFlash *= 0.92;
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cw, ch);
+  
+  // Subtle background grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < cw; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ch); ctx.stroke();
+  }
+  for (let y = 0; y < ch; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cw, y); ctx.stroke();
+  }
+
+  // Connections
+  const drawn = new Set();
+  nodes.forEach((n, i) => {
+    n.connections.forEach(j => {
+      if (drawn.has(`${j}-${i}`)) return;
+      drawn.add(`${i}-${j}`);
+      const o = nodes[j];
+      const dx = o.x - n.x;
+      const dy = o.y - n.y;
+      const dist = Math.hypot(dx, dy);
+      const intensity = Math.max(n.transmitFlash, o.transmitFlash);
+      
+      ctx.beginPath();
+      ctx.moveTo(n.x, n.y);
+      ctx.lineTo(o.x, o.y);
+      if (intensity > 0.1) {
+        ctx.strokeStyle = `rgba(255,235,59,${0.15 + intensity * 0.6})`;
+        ctx.lineWidth = 1.5 + intensity * 3;
+        ctx.shadowColor = '#ffeb3b';
+        ctx.shadowBlur = 8 + intensity * 12;
+      } else {
+        ctx.strokeStyle = 'rgba(100,181,246,0.12)';
+        ctx.lineWidth = 0.8;
+        ctx.shadowBlur = 0;
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    });
+  });
+
+  // Nodes
+  nodes.forEach(n => {
+    const r = n.radius;
+    const backoffRatio = n.backoff / (n.maxBackoff * globalBackoffMultiplier);
+    
+    // Outer glow when near threshold
+    if (n.glow > 0.15) {
+      const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, r * 3.5);
+      if (n.isSignal) {
+        grad.addColorStop(0, `rgba(255,235,59,${n.glow * 0.3})`);
+        grad.addColorStop(1, 'rgba(255,235,59,0)');
+      } else {
+        grad.addColorStop(0, `rgba(100,181,246,${n.glow * 0.25})`);
+        grad.addColorStop(1, 'rgba(100,181,246,0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Backoff ring
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r + 4, -Math.PI/2, -Math.PI/2 + Math.PI * 2 * (1 - backoffRatio));
+    ctx.strokeStyle = n.isSignal ? 'rgba(255,235,59,0.6)' : 'rgba(100,181,246,0.5)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Node body
+    const grad = ctx.createRadialGradient(n.x - r*0.3, n.y - r*0.3, 0, n.x, n.y, r);
+    if (n.transmitFlash > 0.2) {
+      grad.addColorStop(0, '#fff');
+      grad.addColorStop(0.3, '#ffeb3b');
+      grad.addColorStop(1, n.isSignal ? '#f57f17' : '#1565c0');
+    } else if (n.isSignal) {
+      grad.addColorStop(0, '#fff8e1');
+      grad.addColorStop(0.5, '#ffeb3b');
+      grad.addColorStop(1, '#f57f17');
+    } else {
+      grad.addColorStop(0, '#e3f2fd');
+      grad.addColorStop(0.5, '#64b5f6');
+      grad.addColorStop(1, '#1565c0');
+    }
+    ctx.fillStyle = grad;
+    ctx.shadowColor = n.transmitFlash > 0.2 ? '#ffeb3b' : (n.isSignal ? '#ffeb3b' : '#64b5f6');
+    ctx.shadowBlur = n.transmitFlash > 0.2 ? 20 : (n.glow * 15 + 5);
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Inner pulse when transmitting
+    if (n.transmitFlash > 0.1) {
+      ctx.strokeStyle = `rgba(255,255,255,${n.transmitFlash * 0.8})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r + 4 + n.transmitFlash * 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // p-value indicator (tiny dot)
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Hover highlight
+  if (hoveredNode) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4,4]);
+    ctx.beginPath();
+    ctx.arc(hoveredNode.x, hoveredNode.y, hoveredNode.radius + 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(now - lastTime, 50);
+  lastTime = now;
+  updatePhysics(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Interaction
+function getNodeAt(x, y) {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (Math.hypot(n.x - x, n.y - y) < n.radius + 8) return { node: n, index: i };
+  }
+  return null;
+}
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  hoveredNode = getNodeAt(x, y)?.node || null;
+});
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.touches[0].clientX - rect.left;
+    const y = e.touches[0].clientY - rect.top;
+    hoveredNode = getNodeAt(x, y)?.node || null;
+  }
+}, { passive: true });
+
+canvas.addEventListener('mousedown', e => {
+  initAudio();
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const hit = getNodeAt(x, y);
+  if (hit) {
+    draggedNode = hit.node;
+    draggedNode.dragging = true;
+    draggedNode.vx = 0;
+    draggedNode.vy = 0;
+  } else if (!e.shiftKey) {
+    // Add signal node
+    nodes.push(new Node(x, y, true));
+    connectNewNode(nodes.length - 1);
+  } else {
+    // Add noise node
+    nodes.push(new Node(x, y, false));
+    connectNewNode(nodes.length - 1);
+  }
+});
+
+canvas.addEventListener('touchstart', e => {
+  initAudio();
+  if (e.touches.length) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.touches[0].clientX - rect.left;
+    const y = e.touches[0].clientY - rect.top;
+    const hit = getNodeAt(x, y);
+    if (hit) {
+      draggedNode = hit.node;
+      draggedNode.dragging = true;
+      draggedNode.vx = 0;
+      draggedNode.vy = 0;
+      e.preventDefault();
+    }
+  }
+}, { passive: false });
+
+function connectNewNode(index) {
+  const n = nodes[index];
+  // Connect to 2-3 nearest
+  const distances = nodes.map((o, j) => ({ j, d: n.distanceTo(o) })).filter(d => d.j !== index).sort((a,b) => a.d - b.d);
+  for (let k = 0; k < 3 && k < distances.length; k++) {
+    n.connections.add(distances[k].j);
+    nodes[distances[k].j].connections.add(index);
+  }
+  // Maybe become a hub
+  if (Math.random() < 0.15) {
+    nodes.forEach((o, j) => {
+      if (j !== index && Math.random() < 0.25) {
+        n.connections.add(j);
+        o.connections.add(index);
+      }
+    });
+  }
+}
+
+window.addEventListener('mousemove', e => {
+  if (draggedNode) {
+    const rect = canvas.getBoundingClientRect();
+    draggedNode.x = e.clientX - rect.left;
+    draggedNode.y = e.clientY - rect.top;
+  }
+});
+window.addEventListener('touchmove', e => {
+  if (draggedNode && e.touches.length) {
+    const rect = canvas.getBoundingClientRect();
+    draggedNode.x = e.touches[0].clientX - rect.left;
+    draggedNode.y = e.touches[0].clientY - rect.top;
+    e.preventDefault();
+  }
+}, { passive: false });
+
+window.addEventListener('mouseup', () => {
+  if (draggedNode) {
+    draggedNode.dragging = false;
+    draggedNode = null;
+  }
+});
+window.addEventListener('touchend', () => {
+  if (draggedNode) {
+    draggedNode.dragging = false;
+    draggedNode = null;
+  }
+});
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    seedNodes();
+  }
+});
+
+// Prevent context menu
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>

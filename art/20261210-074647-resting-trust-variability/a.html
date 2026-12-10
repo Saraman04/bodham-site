@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Resting Trust Variability</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    @font-face { font-family: 'System'; src: local('system-ui'); }
+    :root {
+      --paper: #faf8f3;
+      --ink: #2d2a26;
+      --ink-light: #6b6760;
+      --strap: #c9b896;
+      --strap-dark: #a69472;
+      --pulse: #d47a5a;
+      --pulse-bright: #e89d7a;
+      --dot-dim: #e8e4dc;
+      --dot-bright: #c45a3a;
+      --shadow: rgba(45,42,38,0.08);
+      --shadow-strong: rgba(45,42,38,0.15);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #1a1816;
+        --ink: #e8e4dc;
+        --ink-light: #a69d90;
+        --strap: #4a4235;
+        --strap-dark: #363028;
+        --pulse: #e89d7a;
+        --pulse-bright: #f0b898;
+        --dot-dim: #2d2822;
+        --dot-bright: #e89d7a;
+        --shadow: rgba(0,0,0,0.3);
+        --shadow-strong: rgba(0,0,0,0.5);
+      }
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: clamp(16px, 3vh, 32px) clamp(12px, 3vw, 24px);
+      overflow-x: hidden;
+      touch-action: none;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 520px;
+      aspect-ratio: 4/3;
+      border-radius: 16px;
+      background: linear-gradient(180deg, var(--paper) 0%, #f0ebe3 100%);
+      box-shadow: 0 4px 24px var(--shadow), 0 1px 3px var(--shadow-strong);
+      overflow: hidden;
+      touch-action: none;
+    }
+    @media (prefers-color-scheme: dark) {
+      .canvas-wrap {
+        background: linear-gradient(180deg, var(--paper) 0%, #141210 100%);
+      }
+    }
+    svg { display: block; width: 100%; height: 100%; }
+    .wristband {
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .wristband:active { transform: scale(0.98); }
+    .wristband.pulsing { animation: pulseBand 0.12s ease-out; }
+    @keyframes pulseBand { 0% { transform: scale(1); } 50% { transform: scale(1.04); } 100% { transform: scale(1); } }
+    .strap { fill: var(--strap); filter: drop-shadow(0 2px 4px var(--shadow));
+      transition: fill 0.3s ease; }
+    .strap-inner { fill: var(--strap-dark); }
+    .motor { fill: #3a3630; filter: drop-shadow(0 1px 2px var(--shadow-strong)); }
+    .eink-bg { fill: var(--dot-dim); stroke: var(--ink-light); stroke-width: 0.5;
+      transition: fill 0.4s ease; }
+    .eink-dot { fill: var(--pulse); transition: fill 0.3s ease, r 0.3s ease;
+      filter: drop-shadow(0 0 0 transparent); }
+    .eink-dot.glow { filter: drop-shadow(0 0 8px var(--pulse)) drop-shadow(0 0 16px var(--pulse-bright)); }
+    .pulse-line { stroke: var(--pulse); stroke-width: 2.5; stroke-dasharray: 8 12;
+      stroke-linecap: round; opacity: 0.7;
+      filter: drop-shadow(0 0 4px var(--pulse));
+      transition: stroke-dashoffset 0.1s linear, opacity 0.3s ease, stroke-width 0.3s ease;
+    }
+    .pulse-line.active { animation: dashFlow 1.2s linear infinite; opacity: 1; stroke-width: 3.5;
+      filter: drop-shadow(0 0 6px var(--pulse)) drop-shadow(0 0 12px var(--pulse-bright)); }
+    @keyframes dashFlow { to { stroke-dashoffset: -20; } }
+    .pulse-ring { fill: none; stroke: var(--pulse); stroke-width: 2; stroke-linecap: round;
+      opacity: 0; transform-origin: center; }
+    .pulse-ring.anim { animation: ringExpand 0.6s ease-out forwards; }
+    @keyframes ringExpand { 0% { stroke-dashoffset: 0; opacity: 0.8; stroke-width: 3; r: 18; } 100% { opacity: 0; stroke-width: 0.5; r: 48; } }
+    .promise-btn {
+      position: absolute;
+      bottom: clamp(12px, 2vh, 20px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      padding: 0 16px;
+      pointer-events: auto;
+      z-index: 10;
+    }
+    .btn {
+      background: var(--ink);
+      color: var(--paper);
+      border: none;
+      border-radius: 28px;
+      padding: 12px 24px;
+      font-size: clamp(13px, 2.5vw, 15px);
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 2px 8px var(--shadow), 0 1px 2px var(--shadow-strong);
+      transition: transform 0.1s ease, background 0.2s ease, box-shadow 0.2s ease;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.95); box-shadow: 0 1px 4px var(--shadow); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn.secondary { background: transparent; color: var(--ink); border: 1.5px solid var(--ink-light); }
+    .btn.secondary:active { background: var(--ink-light); color: var(--paper); }
+    .phase-indicator {
+      position: absolute;
+      top: clamp(12px, 2vh, 20px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(12px, 2.2vw, 14px);
+      font-weight: 500;
+      color: var(--ink-light);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      transition: color 0.3s ease, opacity 0.3s ease;
+    }
+    .phase-indicator.calibrating { color: var(--pulse); }
+    .phase-indicator.trust { color: var(--ink); }
+    .baseline-graph {
+      position: absolute;
+      bottom: clamp(60px, 10vh, 80px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80%;
+      max-width: 320px;
+      height: 48px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    .baseline-graph.visible { opacity: 1; }
+    .sound-toggle {
+      position: absolute;
+      top: clamp(12px, 2vh, 20px);
+      right: clamp(12px, 2vw, 20px);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink-light);
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 8px var(--shadow);
+      transition: border-color 0.2s ease, background 0.2s ease;
+      touch-action: manipulation;
+      z-index: 10;
+    }
+    .sound-toggle.active { border-color: var(--pulse); background: rgba(212,122,90,0.1); }
+    .sound-toggle svg { width: 20px; height: 20px; stroke: var(--ink); transition: stroke 0.2s ease; }
+    .sound-toggle.active svg { stroke: var(--pulse); }
+    .sound-toggle:active { transform: scale(0.92); }
+    .stats {
+      position: absolute;
+      top: clamp(12px, 2vh, 20px);
+      left: clamp(12px, 2vw, 20px);
+      font-size: clamp(11px, 2vw, 13px);
+      color: var(--ink-light);
+      line-height: 1.6;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    }
+    .stats.visible { opacity: 1; }
+    .stat-row { display: flex; gap: 8px; align-items: baseline; }
+    .stat-label { opacity: 0.7; }
+    .stat-value { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .missed-indicator {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .missed-indicator.show { opacity: 1; }
+    .missed-text {
+      background: var(--ink);
+      color: var(--paper);
+      padding: 16px 32px;
+      border-radius: 12px;
+      font-size: clamp(16px, 3.5vw, 22px);
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      box-shadow: 0 8px 32px var(--shadow-strong);
+      animation: missedPop 0.4s ease-out;
+    }
+    @keyframes missedPop { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    .hint {
+      position: fixed;
+      bottom: clamp(16px, 3vh, 24px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(12px, 2.2vw, 14px);
+      color: var(--ink-light);
+      opacity: 0.7;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      padding: 0 24px;
+    }
+    .hint.hidden { opacity: 0; pointer-events: none; }
+    @media (max-width: 480px) { .btn { padding: 10px 18px; font-size: 13px; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas-wrap" id="canvasWrap">
+    <svg id="svg" viewBox="0 0 520 390" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="phase-indicator" id="phaseIndicator">Calibrating</div>
+    <div class="sound-toggle" id="soundToggle" aria-label="Toggle sound" role="button" tabindex="0">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="19" y1="5" x2="23" y2="9"/><line x1="19" y1="19" x2="23" y2="15"/></svg>
+    </div>
+    <div class="stats" id="stats">
+      <div class="stat-row"><span class="stat-label">Kept:</span><span class="stat-value" id="statKept">0</span></div>
+      <div class="stat-row"><span class="stat-label">Missed:</span><span class="stat-value" id="statMissed">0</span></div>
+      <div class="stat-row"><span class="stat-label">Baseline:</span><span class="stat-value" id="statBaseline">—</span></div>
+    </div>
+    <div class="baseline-graph" id="baselineGraph"><svg id="graphSvg" viewBox="0 0 320 48" preserveAspectRatio="none"></svg></div>
+    <div class="missed-indicator" id="missedIndicator"><div class="missed-text">missed beat</div></div>
+    <div class="promise-btn" id="promiseBtns"></div>
+  </div>
+  <div class="hint" id="hint">Tap a promise to keep it. Long-press a band to miss one.</div>
+
+  <script>
+    // ===== CONFIG =====
+    const PROMISES = [
+      "I'll text when I leave",
+      "I'll bring coffee",
+      "I'll call at 8",
+      "I'll pick up groceries",
+      "I'll send the file",
+      "I'll water the plants"
+    ];
+    const CALIBRATION_TARGET = 12;
+    const PULSE_DURATION = 120;
+    const HICAZ_PENTATONIC = [293.66, 311.13, 369.99, 440.00, 466.16]; // D Eb F# A Bb
+    
+    // ===== STATE =====
+    let phase = 'calibrating'; // 'calibrating' | 'trust'
+    let keptCount = 0;
+    let missedCount = 0;
+    let intervals = [];
+    let lastPulseTime = 0;
+    let baselineInterval = null;
+    let soundEnabled = true;
+    let audioCtx = null;
+    let pulseTimeout = null;
+    let graphAnimationId = null;
+    let graphPoints = [];
+    let isMobile = /Mobi|Android/i.test(navigator.userAgent);
+    
+    // ===== DOM =====
+    const svg = document.getElementById('svg');
+    const phaseEl = document.getElementById('phaseIndicator');
+    const soundBtn = document.getElementById('soundToggle');
+    const statsEl = document.getElementById('stats');
+    const statKept = document.getElementById('statKept');
+    const statMissed = document.getElementById('statMissed');
+    const statBaseline = document.getElementById('statBaseline');
+    const graphSvg = document.getElementById('graphSvg');
+    const missedEl = document.getElementById('missedIndicator');
+    const promiseContainer = document.getElementById('promiseBtns');
+    const hintEl = document.getElementById('hint');
+    const wrap = document.getElementById('canvasWrap');
+    
+    // ===== AUDIO =====
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playPulse(freqIndex) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const freq = HICAZ_PENTATONIC[freqIndex % HICAZ_PENTATONIC.length];
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.12, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    }
+    
+    // ===== SVG CONSTRUCTION =====
+    const NS = 'http://www.w3.org/2000/svg';
+    function el(tag, attrs = {}, children = []) {
+      const e = document.createElementNS(NS, tag);
+      Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v));
+      children.forEach(c => e.appendChild(c));
+      return e;
+    }
+    function txt(content) { return document.createTextNode(content); }
+    
+    // Wristband geometry
+    const BAND_W = 140, BAND_H = 72, RADIUS = 18;
+    const MOTOR_R = 14, EINK_R = 10;
+    const LEFT_CX = 130, RIGHT_CX = 390, CY = 195;
+    
+    function makeBand(cx, id, side) {
+      const g = el('g', { class: 'wristband', id, 'data-side': side });
+      // Strap body
+      g.appendChild(el('path', {
+        class: 'strap',
+        d: `M${cx - BAND_W/2} ${CY - BAND_H/2 + RADIUS}
+           Q${cx - BAND_W/2} ${CY - BAND_H/2} ${cx - BAND_W/2 + RADIUS} ${CY - BAND_H/2}
+           H${cx + BAND_W/2 - RADIUS}
+           Q${cx + BAND_W/2} ${CY - BAND_H/2} ${cx + BAND_W/2} ${CY - BAND_H/2 + RADIUS}
+           V${CY + BAND_H/2 - RADIUS}
+           Q${cx + BAND_W/2} ${CY + BAND_H/2} ${cx + BAND_W/2 - RADIUS} ${CY + BAND_H/2}
+           H${cx - BAND_W/2 + RADIUS}
+           Q${cx - BAND_W/2} ${CY + BAND_H/2} ${cx - BAND_W/2} ${CY + BAND_H/2 - RADIUS}
+           Z`
+      }));
+      // Inner strap detail
+      g.appendChild(el('path', {
+        class: 'strap-inner',
+        d: `M${cx - BAND_W/2 + 12} ${CY - BAND_H/2 + RADIUS + 4}
+           Q${cx - BAND_W/2 + 12} ${CY - BAND_H/2 + 8} ${cx - BAND_W/2 + RADIUS + 4} ${CY - BAND_H/2 + 8}
+           H${cx + BAND_W/2 - RADIUS - 4}
+           Q${cx + BAND_W/2 - 8} ${CY - BAND_H/2 + 8} ${cx + BAND_W/2 - 8} ${CY - BAND_H/2 + RADIUS + 4}
+           V${CY + BAND_H/2 - RADIUS - 4}
+           Q${cx + BAND_W/2 - 8} ${CY + BAND_H/2 - 8} ${cx + BAND_W/2 - RADIUS - 4} ${CY + BAND_H/2 - 8}
+           H${cx - BAND_W/2 + RADIUS + 4}
+           Q${cx - BAND_W/2 + 12} ${CY + BAND_H/2 - 8} ${cx - BAND_W/2 + 12} ${CY + BAND_H/2 - RADIUS - 4}
+           Z`
+      }));
+      // Motor housing
+      const motorX = side === 'left' ? cx + 28 : cx - 28;
+      g.appendChild(el('circle', { class: 'motor', cx: motorX, cy: CY, r: MOTOR_R }));
+      // E-ink background
+      const einkX = side === 'left' ? cx - 30 : cx + 30;
+      g.appendChild(el('circle', { class: 'eink-bg', cx: einkX, cy: CY, r: EINK_R + 2 }));
+      // E-ink dot (the living baseline)
+      const dot = el('circle', { class: 'eink-dot', id: `dot-${side}`, cx: einkX, cy: CY, r: 3 });
+      g.appendChild(dot);
+      // Pulse rings container
+      const rings = el('g', { id: `rings-${side}` });
+      for (let i = 0; i < 3; i++) {
+        rings.appendChild(el('circle', { class: 'pulse-ring', cx: einkX, cy: CY, r: 18 + i * 6, 'data-index': i }));
+      }
+      g.appendChild(rings);
+      return g;
+    }
+    
+    // Pulse line between bands
+    const pulseLine = el('path', { class: 'pulse-line', id: 'pulseLine' });
+    
+    // Assemble SVG
+    svg.appendChild(makeBand(LEFT_CX, 'band-left', 'left'));
+    svg.appendChild(makeBand(RIGHT_CX, 'band-right', 'right'));
+    svg.appendChild(pulseLine);
+    updatePulseLine();
+    
+    function updatePulseLine() {
+      const leftDot = document.getElementById('dot-left');
+      const rightDot = document.getElementById('dot-right');
+      if (!leftDot || !rightDot) return;
+      const x1 = parseFloat(leftDot.getAttribute('cx'));
+      const y1 = parseFloat(leftDot.getAttribute('cy'));
+      const x2 = parseFloat(rightDot.getAttribute('cx'));
+      const y2 = parseFloat(rightDot.getAttribute('cy'));
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2 - 30;
+      pulseLine.setAttribute('d', `M${x1} ${y1} Q${midX} ${midY} ${x2} ${y2}`);
+    }
+    
+    // ===== PROMISE BUTTONS =====
+    function renderPromises() {
+      promiseContainer.innerHTML = '';
+      PROMISES.forEach((p, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = p;
+        btn.addEventListener('click', () => keepPromise(i));
+        btn.addEventListener('touchstart', () => keepPromise(i), { passive: true });
+        promiseContainer.appendChild(btn);
+      });
+      // Add miss button in trust mode
+      if (phase === 'trust') {
+        const missBtn = document.createElement('button');
+        missBtn.className = 'btn secondary';
+        missBtn.textContent = 'Miss a promise';
+        missBtn.addEventListener('click', () => missPromise());
+        missBtn.addEventListener('touchstart', () => missPromise(), { passive: true });
+        promiseContainer.appendChild(missBtn);
+      }
+    }
+    
+    // ===== INTERACTIONS =====
+    function keepPromise(idx) {
+      if (phase !== 'calibrating' && phase !== 'trust') return;
+      const now = performance.now();
+      
+      if (phase === 'calibrating') {
+        if (lastPulseTime > 0) {
+          intervals.push(now - lastPulseTime);
+        }
+        lastPulseTime = now;
+        keptCount++;
+        triggerPulse('left');
+        triggerPulse('right');
+        activatePulseLine();
+        updateStats();
+        updateGraph();
+        
+        if (keptCount >= CALIBRATION_TARGET) {
+          finishCalibration();
+        }
+      } else {
+        // Trust mode - normal pulse
+        triggerPulse('left');
+        triggerPulse('right');
+        activatePulseLine();
+        keptCount++;
+        updateStats();
+        updateGraph();
+      }
+      hideHint();
+    }
+    
+    function missPromise() {
+      if (phase !== 'trust') return;
+      missedCount++;
+      triggerMiss();
+      updateStats();
+      updateGraph();
+    }
+    
+    // Long press on band to miss (alternative interaction)
+    let pressTimer = null;
+    ['band-left', 'band-right'].forEach(id => {
+      const band = document.getElementById(id);
+      const start = (e) => {
+        if (phase !== 'trust') return;
+        e.preventDefault();
+        pressTimer = setTimeout(() => {
+          missPromise();
+          band.classList.add('pulsing');
+          setTimeout(() => band.classList.remove('pulsing'), 150);
+        }, 600);
+      };
+      const end = () => { clearTimeout(pressTimer); };
+      band.addEventListener('mousedown', start);
+      band.addEventListener('mouseup', end);
+      band.addEventListener('mouseleave', end);
+      band.addEventListener('touchstart', start, { passive: false });
+      band.addEventListener('touchend', end);
+      band.addEventListener('touchcancel', end);
+    });
+    
+    // ===== PULSE VISUALS =====
+    function triggerPulse(side) {
+      const band = document.getElementById(`band-${side}`);
+      const dot = document.getElementById(`dot-${side}`);
+      const rings = document.getElementById(`rings-${side}`);
+      
+      band.classList.add('pulsing');
+      setTimeout(() => band.classList.remove('pulsing'), 150);
+      
+      // Dot expands and glows
+      dot.classList.add('glow');
+      animateDot(dot, 3, 14, 120);
+      setTimeout(() => {
+        animateDot(dot, 14, 3, 300);
+        setTimeout(() => dot.classList.remove('glow'), 300);
+      }, 120);
+      
+      // Expanding rings
+      if (rings) {
+        const ringEls = rings.querySelectorAll('.pulse-ring');
+        ringEls.forEach((ring, i) => {
+          setTimeout(() => {
+            ring.classList.remove('anim');
+            void ring.offsetWidth;
+            ring.classList.add('anim');
+            ring.setAttribute('r', 18 + i * 6);
+          }, i * 40);
+        });
+      }
+      
+      // Sound
+      const freqIdx = Math.floor(keptCount / 2) % HICAZ_PENTATONIC.length;
+      playPulse(freqIdx);
+    }
+    
+    function animateDot(dot, from, to, dur) {
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const r = from + (to - from) * eased;
+        dot.setAttribute('r', r.toFixed(2));
+        if (t < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+    
+    function activatePulseLine() {
+      pulseLine.classList.add('active');
+      clearTimeout(pulseTimeout);
+      pulseTimeout = setTimeout(() => pulseLine.classList.remove('active'), 1200);
+    }
+    
+    function triggerMiss() {
+      // Silence - no pulse line, dots dim
+      pulseLine.classList.remove('active');
+      
+      ['left', 'right'].forEach(side => {
+        const dot = document.getElementById(`dot-${side}`);
+        dot.classList.remove('glow');
+        animateDot(dot, parseFloat(dot.getAttribute('r')) || 3, 2, 400);
+        dot.setAttribute('fill', 'var(--dot-dim)');
+        setTimeout(() => {
+          dot.setAttribute('fill', 'var(--pulse)');
+          animateDot(dot, 2, 3, 600);
+        }, 800);
+      });
+      
+      // Show missed indicator
+      missedEl.classList.add('show');
+      setTimeout(() => missedEl.classList.remove('show'), 1800);
+      
+      // Low somber tone
+      if (soundEnabled && audioCtx) {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 146.83; // D3
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.08, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 1.3);
+      }
+    }
+    
+    // ===== CALIBRATION COMPLETE =====
+    function finishCalibration() {
+      phase = 'trust';
+      phaseEl.textContent = 'Trust Mode';
+      phaseEl.classList.remove('calibrating');
+      phaseEl.classList.add('trust');
+      
+      // Compute baseline interval (median of last 8)
+      const recent = intervals.slice(-8);
+      if (recent.length) {
+        const sorted = [...recent].sort((a, b) => a - b);
+        baselineInterval = sorted[Math.floor(sorted.length / 2)];
+      } else {
+        baselineInterval = 3000;
+      }
+      
+      statBaseline.textContent = `${Math.round(baselineInterval)}ms`;
+      statsEl.classList.add('visible');
+      
+      // Show graph
+      document.getElementById('baselineGraph').classList.add('visible');
+      updateGraph();
+      
+      // Re-render buttons with miss option
+      renderPromises();
+      
+      // Start ambient pulse expectation (visual only)
+      startAmbientPulse();
+    }
+    
+    let ambientTimer = null;
+    function startAmbientPulse() {
+      if (phase !== 'trust') return;
+      // Visual heartbeat reminder every baseline interval
+      const interval = baselineInterval || 3000;
+      ambientTimer = setTimeout(() => {
+        if (phase === 'trust') {
+          // Subtle dot pulse on both bands
+          ['left', 'right'].forEach(side => {
+            const dot = document.getElementById(`dot-${side}`);
+            dot.classList.add('glow');
+            animateDot(dot, 3, 9, 200);
+            setTimeout(() => {
+              animateDot(dot, 9, 3, 400);
+              setTimeout(() => dot.classList.remove('glow'), 400);
+            }, 200);
+          });
+          pulseLine.classList.add('active');
+          setTimeout(() => pulseLine.classList.remove('active'), 800);
+          startAmbientPulse();
+        }
+      }, interval + Math.random() * 500 - 250);
+    }
+    
+    // ===== STATS & GRAPH =====
+    function updateStats() {
+      statKept.textContent = keptCount;
+      statMissed.textContent = missedCount;
+    }
+    
+    function updateGraph() {
+      const w = 320, h = 48;
+      const maxPoints = 40;
+      
+      // Build data points: kept promises as upward ticks, missed as gaps
+      if (phase === 'calibrating') {
+        // Show intervals as varying heights
+        const data = intervals.slice(-maxPoints);
+        if (data.length < 2) return;
+        const maxVal = Math.max(...data, 1000);
+        const minVal = Math.min(...data);
+        const range = maxVal - minVal || 1;
+        
+        let path = '';
+        data.forEach((val, i) => {
+          const x = (i / (maxPoints - 1)) * w;
+          const y = h - 4 - ((val - minVal) / range) * (h - 8);
+          if (i === 0) path += `M${x} ${y}`;
+          else path += ` L${x} ${y}`;
+        });
+        
+        graphSvg.innerHTML = '';
+        graphSvg.appendChild(el('path', {
+          d: path,
+          fill: 'none',
+          stroke: 'var(--pulse)',
+          'stroke-width': '2',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          opacity: '0.7'
+        }));
+        // Baseline reference line
+        if (baselineInterval) {
+          const by = h - 4 - ((baselineInterval - minVal) / range) * (h - 8);
+          graphSvg.appendChild(el('line', {
+            x1: 0, y1: by, x2: w, y2: by,
+            stroke: 'var(--ink-light)',
+            'stroke-width': '1',
+            'stroke-dasharray': '4 4',
+            opacity: '0.5'
+          }));
+        }
+      } else {
+        // Trust mode: show kept/missed as a living EKG-like trace
+        graphPoints.push({ kept: true, time: Date.now() });
+        if (graphPoints.length > maxPoints) graphPoints.shift();
+        
+        let path = '';
+        graphPoints.forEach((pt, i) => {
+          const x = (i / (maxPoints - 1)) * w;
+          const y = pt.kept ? h * 0.2 : h * 0.8;
+          if (i === 0) path += `M${x} ${h/2}`;
+          path += ` L${x} ${y}`;
+        });
+        
+        graphSvg.innerHTML = '';
+        graphSvg.appendChild(el('path', {
+          d: path,
+          fill: 'none',
+          stroke: 'var(--pulse)',
+          'stroke-width': '2.5',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          opacity: '0.85',
+          filter: 'drop-shadow(0 0 3px var(--pulse))'
+        }));
+        // Zero line
+        graphSvg.appendChild(el('line', {
+          x1: 0, y1: h/2, x2: w, y2: h/2,
+          stroke: 'var(--ink-light)',
+          'stroke-width': '0.5',
+          opacity: '0.3'
+        }));
+      }
+    }
+    
+    // ===== SOUND TOGGLE =====
+    soundBtn.addEventListener('click', toggleSound);
+    soundBtn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSound(); } });
+    
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      soundBtn.classList.toggle('active', soundEnabled);
+      soundBtn.setAttribute('aria-label', soundEnabled ? 'Disable sound' : 'Enable sound');
+      if (soundEnabled) ensureAudio();
+    }
+    
+    // ===== HINT =====
+    function hideHint() {
+      hintEl.classList.add('hidden');
+    }
+    
+    // ===== POINTER INTERACTION (subtle parallax) =====
+    let pointerX = 0, pointerY = 0;
+    wrap.addEventListener('pointermove', e => {
+      const rect = wrap.getBoundingClientRect();
+      pointerX = (e.clientX - rect.left) / rect.width - 0.5;
+      pointerY = (e.clientY - rect.top) / rect.height - 0.5;
+      
+      const bands = svg.querySelectorAll('.wristband');
+      bands.forEach(band => {
+        const side = band.getAttribute('data-side');
+        const mult = side === 'left' ? 1 : -1;
+        band.style.transform = `translate(${pointerX * 4 * mult}px, ${pointerY * 3}px)`;
+      });
+      pulseLine.style.transform = `translate(${pointerX * 2}px, ${pointerY * 1.5}px)`;
+    });
+    
+    wrap.addEventListener('pointerleave', () => {
+      svg.querySelectorAll('.wristband').forEach(b => b.style.transform = '');
+      pulseLine.style.transform = '';
+    });
+    
+    // Touch move for mobile
+    wrap.addEventListener('touchmove', e => {
+      if (e.touches[0]) {
+        const rect = wrap.getBoundingClientRect();
+        pointerX = (e.touches[0].clientX - rect.left) / rect.width - 0.5;
+        pointerY = (e.touches[0].clientY - rect.top) / rect.height - 0.5;
+        const bands = svg.querySelectorAll('.wristband');
+        bands.forEach(band => {
+          const side = band.getAttribute('data-side');
+          const mult = side === 'left' ? 1 : -1;
+          band.style.transform = `translate(${pointerX * 4 * mult}px, ${pointerY * 3}px)`;
+        });
+      }
+    }, { passive: true });
+    
+    // ===== INIT =====
+    renderPromises();
+    
+    // Ensure audio on first interaction
+    document.body.addEventListener('click', () => ensureAudio(), { once: true });
+    document.body.addEventListener('touchstart', () => ensureAudio(), { once: true, passive: true });
+    
+    // Resize handler for graph
+    window.addEventListener('resize', () => updateGraph());
+  </script>
+</body>
+</html>
