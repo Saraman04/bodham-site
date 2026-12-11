@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560" style="background:#fafafa;font-family:system-ui,sans-serif;font-size:11px">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 Z" fill="#333"/></marker>
+    <style>.label{fill:#222;font-weight:600}.note{fill:#555;font-size:9px}.title{fill:#111;font-size:14px;font-weight:700}.box{fill:none;stroke:#333;stroke-width:1.5;rx:4}.dash{stroke-dasharray:4,3}</style>
+  </defs>
+
+  <!-- Title -->
+  <text x="200" y="28" class="title" text-anchor="middle">Presence Proxy: High-φ Moment Transmission</text>
+  <text x="200" y="44" class="note" text-anchor="middle">Design sketch — sender selects, transmits only peak-complexity moments</text>
+
+  <!-- ===== SENDER SIDE ===== -->
+  <rect x="12" y="60" width="180" height="220" class="box"/>
+  <text x="102" y="78" class="label" text-anchor="middle">SENDER</text>
+
+  <!-- Phone + sensors -->
+  <rect x="22" y="90" width="70" height="110" class="box" fill="#e8f4fd"/>
+  <rect x="30" y="96" width="54" height="80" rx="4" fill="#fff" stroke="#999"/>
+  <rect x="42" y="100" width="30" height="4" rx="2" fill="#222"/><!-- camera -->
+  <text x="57" y="188" class="label" text-anchor="middle">Phone</text>
+  <text x="57" y="200" class="note" text-anchor="middle">IMU 100 Hz (accel+gyro)</text>
+
+  <!-- Wristband PPG -->
+  <ellipse cx="150" cy="145" rx="30" ry="18" class="box" fill="#ffe8e8"/>
+  <ellipse cx="150" cy="145" rx="22" ry="12" fill="#fff" stroke="#999"/>
+  <circle cx="150" cy="145" r="6" fill="#d00" opacity="0.6"/><!-- green LED -->
+  <text x="150" y="172" class="label" text-anchor="middle">Wristband</text>
+  <text x="150" y="183" class="note" text-anchor="middle">PPG 64 Hz (green LED)</text>
+
+  <!-- Processing pipeline -->
+  <rect x="22" y="210" width="160" height="60" class="box" fill="#f0f0f0"/>
+  <text x="102" y="224" class="label" text-anchor="middle">PROCESSING (10 s windows, 50% overlap)</text>
+  <text x="32" y="240" class="note">LZ78 complexity on PPG + |motion|</text>
+  <text x="32" y="252" class="note">Artifact reject: motion &gt;0.5g RMS or SQI&lt;0.7</text>
+  <text x="32" y="264" class="note">Top 5% → ~1–2 moments/min</text>
+
+  <!-- Payload -->
+  <rect x="22" y="280" width="160" height="70" class="box" fill="#fdf8e8"/>
+  <text x="102" y="294" class="label" text-anchor="middle">PAYLOAD per moment</text>
+  <text x="32" y="310" class="note">• Still frame: 320×240 JPEG ~8 KB</text>
+  <text x="32" y="322" class="note">• Haptic: 160 Hz sine, 300 ms, amp ∝ percentile</text>
+  <text x="32" y="334" class="note">• Meta: t, complexity, resp. phase (RSA)</text>
+
+  <!-- ===== TRANSMISSION ===== -->
+  <path d="M192,170 L208,170" stroke="#333" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="200" y="164" class="note" text-anchor="middle">BLE 5.0</text>
+
+  <!-- ===== RECEIVER SIDE ===== -->
+  <rect x="208" y="60" width="180" height="220" class="box"/>
+  <text x="298" y="78" class="label" text-anchor="middle">RECEIVER</text>
+
+  <!-- Wristband actuator -->
+  <ellipse cx="280" cy="135" rx="35" ry="20" class="box" fill="#e8ffe8"/>
+  <ellipse cx="280" cy="135" rx="26" ry="14" fill="#fff" stroke="#999"/>
+  <rect x="262" y="128" width="36" height="14" rx="2" fill="#2a7"/><!-- LRA -->
+  <text x="280" y="162" class="label" text-anchor="middle">Wristband</text>
+  <text x="280" y="173" class="note" text-anchor="middle">LRA 160 Hz resonance</text>
+  <text x="280" y="183" class="note" text-anchor="middle">200 mAh, BLE 5.0</text>
+
+  <!-- AR Glasses -->
+  <rect x="228" y="195" width="140" height="50" class="box" fill="#f4e8fd"/>
+  <rect x="234" y="201" width="128" height="38" rx="3" fill="#111" stroke="#333"/><!-- display area -->
+  <text x="298" y="252" class="label" text-anchor="middle">AR Glasses</text>
+  <text x="298" y="263" class="note" text-anchor="middle">mono micro-OLED 640×400</text>
+  <text x="298" y="273" class="note" text-anchor="middle">show still 3 s → fade</text>
+
+  <!-- Default state note -->
+  <rect x="218" y="285" width="160" height="40" class="box" fill="#f0f0f0" stroke-dasharray="4,3"/>
+  <text x="298" y="300" class="label" text-anchor="middle">DEFAULT STATE</text>
+  <text x="298" y="314" class="note" text-anchor="middle">Nothing. No background vibration, no feed.</text>
+
+  <!-- ===== RESPIRATORY ALIGNMENT (optional) ===== -->
+  <rect x="12" y="360" width="376" height="180" class="box"/>
+  <text x="200" y="378" class="label" text-anchor="middle">RESPIRATORY ALIGNMENT  (speculative, optional module)</text>
+
+  <text x="30" y="400" class="note">1. Pre-session: both run 2-min paced breathing @ 0.1 Hz (6 breaths/min)</text>
+  <text x="30" y="414" class="note">2. Receiver PPG→RSA phase; sender phase sent in metadata</text>
+  <text x="30" y="428" class="note">3. If |Δphase| &gt; π/2: receiver haptic cue to re-align (design TBD)</text>
+
+  <!-- Flow diagram mini -->
+  <path d="M60,450 L60,470 L340,470 L340,450" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="60" y="446" class="note" text-anchor="middle">Sender</text>
+  <text x="340" y="446" class="note" text-anchor="middle">Receiver</text>
+  <text x="200" y="465" class="note" text-anchor="middle">Selected moments only — minutes of silence punctuated by 300 ms pulse + still</text>
+
+  <!-- Key parameters summary -->
+  <rect x="12" y="480" width="376" height="70" class="box" fill="#fafafa"/>
+  <text x="200" y="496" class="label" text-anchor="middle">KEY PARAMETERS</text>
+  <text x="30" y="512" class="note">PPG 64 Hz  |  IMU 100 Hz  |  Window 10 s / 50% overlap  |  LZ78 binary (median threshold)</text>
+  <text x="30" y="524" class="note">Artifact: motion &gt;0.5g RMS, SQI&lt;0.7  |  Top 5% complexity  |  Haptic 160 Hz 300 ms  |  Still 320×240 JPEG ~8 KB</text>
+  <text x="30" y="536" class="note">Display 3 s fade  |  BLE 5.0  |  Optional resp. alignment @ 0.1 Hz pre-session</text>
+</svg>
