@@ -3,586 +3,692 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stochastic-Resonance Focus Texture — Prototype</title>
+<title>Prototype of Stochastic-Resonance Focus Texture</title>
 <style>
-  :root { --bg:#0b0d12; --fg:#e8e8ec; --muted:#8a8d93; --acc:#00d4aa; --acc2:#ff6b6b; --card:#141821; --border:#2a2f3a; }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.5;min-height:100vh;display:flex;flex-direction:column}
-  header{padding:1.5rem 1rem;text-align:center;border-bottom:1px solid var(--border);background:linear-gradient(180deg,rgba(0,212,170,0.08),transparent)}
-  h1{font-size:clamp(1.3rem,4vw,1.8rem);font-weight:600;letter-spacing:-0.02em}
-  .subtitle{color:var(--muted);font-size:0.9rem;margin-top:0.3rem}
-  main{flex:1;padding:1rem;display:grid;gap:1rem;grid-template-columns:1fr;max-width:980px;margin:0 auto;width:100%}
-  @media(min-width:900px){main{grid-template-columns:1.2fr 1fr;align-items:start}}
-  .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem}
-  .panel h2{font-size:0.95rem;font-weight:600;margin-bottom:0.8rem;color:var(--acc);text-transform:uppercase;letter-spacing:0.05em}
-  .control-row{display:flex;flex-direction:column;gap:0.3rem;margin-bottom:1rem}
-  .control-row label{display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;color:var(--muted)}
-  .control-row label span{color:var(--fg);font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace;min-width:3.5ch;text-align:right}
-  input[type=range]{width:100%;accent-color:var(--acc);height:6px;-webkit-appearance:none;background:var(--border);border-radius:3px;outline:none}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--acc);cursor:pointer;border:2px solid var(--bg);box-shadow:0 0 0 2px var(--acc)}
-  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);cursor:pointer;border:2px solid var(--bg)}
-  .btn-row{display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.5rem}
-  button{flex:1;min-width:120px;padding:0.7rem 1rem;border:none;border-radius:8px;font-size:0.9rem;font-weight:600;cursor:pointer;transition:transform 0.08s,opacity 0.2s;touch-action:manipulation}
-  button:active{transform:scale(0.98)}
-  button:disabled{opacity:0.5;cursor:not-allowed}
-  .btn-primary{background:var(--acc);color:#051014}
-  .btn-secondary{background:var(--border);color:var(--fg)}
-  .btn-danger{background:var(--acc2);color:#fff}
-  canvas{width:100%;height:auto;display:block;background:#080a0e;border-radius:8px;border:1px solid var(--border)}
-  .canvas-wrap{position:relative}
-  .legend{display:flex;gap:1rem;flex-wrap:wrap;margin-top:0.6rem;font-size:0.75rem;color:var(--muted)}
-  .legend-item{display:flex;align-items:center;gap:0.4rem}
-  .legend-color{width:12px;height:12px;border-radius:2px}
-  .instructions{font-size:0.85rem;color:var(--muted);line-height:1.6}
-  .instructions strong{color:var(--fg)}
-  .instructions ul{margin:0.5rem 0 0 1.2rem}
-  .status{font-size:0.8rem;color:var(--acc);min-height:1.2em;margin-top:0.5rem;font-family:ui-monospace,monospace}
-  .curve-info{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-top:0.8rem;font-size:0.75rem}
-  .curve-info div{background:var(--bg);padding:0.5rem;border-radius:6px;border:1px solid var(--border);text-align:center}
-  .curve-info .label{color:var(--muted);font-size:0.65rem;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.2rem}
-  .curve-info .value{color:var(--acc);font-family:ui-monospace,monospace;font-size:0.9rem}
-  footer{padding:1.5rem;text-align:center;color:var(--muted);font-size:0.8rem;border-top:1px solid var(--border);margin-top:1rem}
-  footer a{color:var(--acc);text-decoration:none}
-  footer a:hover{text-decoration:underline}
-  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  :root {
+    --bg: #0d0d0f;
+    --fg: #e8e8ec;
+    --muted: #7a7a8a;
+    --accent: #00d4aa;
+    --accent-dim: #00d4aa40;
+    --card: #16161a;
+    --border: #2a2a35;
+    --warn: #ff6b4a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.6;
+  }
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; width: 100%; flex: 1; display: flex; flex-direction: column; gap: 20px; }
+  header { text-align: center; padding: 8px 0 16px; }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .subtitle { color: var(--muted); font-size: 0.95rem; max-width: 600px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .section-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .section-title::before { content: ''; width: 8px; height: 8px; background: var(--accent); border-radius: 2px; }
+  /* Signal canvas */
+  .canvas-wrapper { position: relative; height: 180px; background: #0a0a0c; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
+  #signalCanvas { width: 100%; height: 100%; display: block; }
+  .canvas-labels { display: flex; justify-content: space-between; padding: 8px 4px 0; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .signal-legend { display: flex; gap: 16px; margin-top: 12px; flex-wrap: wrap; font-size: 0.75rem; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-color { width: 18px; height: 3px; border-radius: 2px; }
+  /* Controls */
+  .controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .control-group { display: flex; flex-direction: column; gap: 8px; }
+  label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .slider-wrap { position: relative; }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; border-radius: 3px; background: var(--border);
+    outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%; background: var(--accent);
+    cursor: pointer; box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgba(0,0,0,0.4);
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); box-shadow: 0 0 0 3px var(--accent-dim), 0 2px 8px rgba(0,0,0,0.5); }
+  input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: none; cursor: pointer; }
+  .slider-value { position: absolute; right: 0; top: -20px; font-size: 0.75rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .toggle-btn {
+    padding: 12px 20px; border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+    border-radius: 8px; font-size: 0.85rem; font-weight: 500; cursor: pointer;
+    transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .toggle-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+  .toggle-btn:not(.active):hover { border-color: var(--accent); color: var(--accent); }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .btn {
+    flex: 1; min-width: 140px; padding: 10px 16px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); border-radius: 8px; font-size: 0.8rem;
+    font-weight: 500; cursor: pointer; transition: all 0.15s;
+  }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn:not(.primary):hover { border-color: var(--accent); color: var(--accent); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  /* SNR Plot */
+  .plot-wrapper { position: relative; height: 280px; background: #0a0a0c; border-radius: 8px; border: 1px solid var(--border); }
+  #snrCanvas { width: 100%; height: 100%; display: block; }
+  .plot-info { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; flex-wrap: wrap; gap: 12px; }
+  .optimal-band { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--accent-dim); border: 1px solid var(--accent); border-radius: 8px; font-size: 0.85rem; }
+  .optimal-band .label { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .optimal-band .value { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metrics { display: flex; gap: 20px; font-size: 0.8rem; }
+  .metric { display: flex; flex-direction: column; gap: 2px; }
+  .metric .label { color: var(--muted); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .metric .value { color: var(--fg); font-weight: 500; }
+  /* Instructions */
+  .instructions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .instruction-step { display: flex; gap: 12px; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  .step-num { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: #000; font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+  .instruction-step p { font-size: 0.8rem; color: var(--fg); line-height: 1.5; }
+  .instruction-step p strong { color: var(--accent); }
+  footer { text-align: center; padding: 24px 16px; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--border); margin-top: auto; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+  @media (max-width: 480px) {
+    .container { padding: 16px 12px; gap: 16px; }
+    .card { padding: 16px; }
+    .plot-wrapper { height: 240px; }
+    .canvas-wrapper { height: 150px; }
+  }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
-<header>
-  <h1>Stochastic-Resonance Focus Texture</h1>
-  <p class="subtitle">Prototype — Interactive demonstration of the inverted-U detection curve</p>
-</header>
-<main>
-  <section class="panel" aria-labelledby="sim-title">
-    <h2 id="sim-title">Simulation</h2>
-    <div class="canvas-wrap">
-      <canvas id="simCanvas" width="720" height="400" aria-label="Stochastic resonance simulation: signal with noise, threshold line, and detection events"></canvas>
+<div class="container">
+  <header>
+    <h1>Prototype of Stochastic-Resonance Focus Texture</h1>
+    <p class="subtitle">Interactive demonstration of the inverted-U benefit of noise on weak signal detection</p>
+  </header>
+
+  <section class="card" aria-labelledby="signal-title">
+    <h2 class="section-title" id="signal-title">Live Signal View</h2>
+    <div class="canvas-wrapper">
+      <canvas id="signalCanvas" aria-label="Real-time signal visualization showing weak periodic signal plus controllable Gaussian noise"></canvas>
     </div>
-    <div class="legend" id="legend" aria-hidden="true"></div>
-    <div class="status" id="status" aria-live="polite">Ready. Adjust parameters and press "Run Trial" or "Sweep Noise".</div>
+    <div class="canvas-labels">
+      <span>Time →</span>
+      <span>Amplitude</span>
+    </div>
+    <div class="signal-legend">
+      <div class="legend-item"><span class="legend-color" style="background: #00d4aa;"></span> Signal + Noise</div>
+      <div class="legend-item"><span class="legend-color" style="background: #ff6b4a;"></span> Pure Signal (10 Hz)</div>
+      <div class="legend-item"><span class="legend-color" style="background: #7a7a8a;"></span> Detection Threshold</div>
+    </div>
   </section>
-  <section class="panel" aria-labelledby="controls-title">
-    <h2 id="controls-title">Controls</h2>
-    <div class="control-row">
-      <label>Signal Amplitude <span id="valSignal">0.30</span></label>
-      <input type="range" id="signalAmp" min="0.05" max="1.0" step="0.01" value="0.3" aria-label="Signal amplitude">
-    </div>
-    <div class="control-row">
-      <label>Noise Variance (σ²) <span id="valNoise">0.15</span></label>
-      <input type="range" id="noiseVar" min="0.01" max="1.0" step="0.01" value="0.15" aria-label="Noise variance">
-    </div>
-    <div class="control-row">
-      <label>Detection Threshold <span id="valThresh">0.50</span></label>
-      <input type="range" id="threshold" min="0.1" max="1.5" step="0.01" value="0.5" aria-label="Detection threshold">
-    </div>
-    <div class="control-row">
-      <label>Integration Window (cycles) <span id="valWindow">3</span></label>
-      <input type="range" id="window" min="1" max="10" step="1" value="3" aria-label="Integration window in signal cycles">
-    </div>
-    <div class="control-row">
-      <label>Signal Frequency (Hz) <span id="valFreq">1.0</span></label>
-      <input type="range" id="freq" min="0.2" max="5.0" step="0.1" value="1.0" aria-label="Signal frequency">
-    </div>
-    <div class="control-row">
-      <label>Sample Rate (Hz) <span id="valRate">200</span></label>
-      <input type="range" id="sampleRate" min="50" max="500" step="10" value="200" aria-label="Simulation sample rate">
+
+  <section class="card" aria-labelledby="controls-title">
+    <h2 class="section-title" id="controls-title">Parameters</h2>
+    <div class="controls-grid">
+      <div class="control-group">
+        <label>Signal Frequency <span id="freqVal" class="slider-value">10 Hz</span></label>
+        <div class="slider-wrap"><input type="range" id="freqSlider" min="1" max="40" value="10" step="1" aria-label="Signal frequency in Hz"></div>
+      </div>
+      <div class="control-group">
+        <label>Signal Amplitude <span id="ampVal" class="slider-value">0.15</span></label>
+        <div class="slider-wrap"><input type="range" id="ampSlider" min="0.05" max="0.5" value="0.15" step="0.01" aria-label="Weak signal amplitude (sub-threshold)"></div>
+      </div>
+      <div class="control-group">
+        <label>Noise Amplitude (σ) <span id="noiseVal" class="slider-value">0.00</span></label>
+        <div class="slider-wrap"><input type="range" id="noiseSlider" min="0" max="1" value="0" step="0.01" aria-label="Gaussian noise standard deviation"></div>
+      </div>
+      <div class="control-group">
+        <label>Detection Threshold <span id="threshVal" class="slider-value">0.50</span></label>
+        <div class="slider-wrap"><input type="range" id="threshSlider" min="0.2" max="0.9" value="0.5" step="0.01" aria-label="Threshold for signal detection"></div>
+      </div>
     </div>
     <div class="btn-row">
-      <button id="btnTrial" class="btn-primary" aria-label="Run a single detection trial">Run Trial</button>
-      <button id="btnSweep" class="btn-secondary" aria-label="Sweep noise levels and plot detection curve">Sweep Noise</button>
-      <button id="btnClear" class="btn-danger" aria-label="Clear the sweep curve">Clear Curve</button>
-    </div>
-    <div class="instructions">
-      <strong>How it works:</strong> A weak periodic signal (sine wave) is buried in Gaussian noise. The detector integrates over <em>N</em> cycles and checks if the averaged amplitude crosses the threshold. <strong>Stochastic resonance</strong> appears when moderate noise <em>helps</em> the weak signal cross threshold — too little noise: signal stays sub-threshold; too much: noise drowns the signal. The sweep reveals the characteristic <strong>inverted-U</strong> detection-rate vs. noise curve.
-      <ul>
-        <li><strong>Run Trial</strong> animates one detection at current noise level.</li>
-        <li><strong>Sweep Noise</strong> scans noise variance from 0.01 to 1.0 and plots detection rate (200 trials per point).</li>
-        <li>Adjust <strong>Signal Amplitude</strong> below threshold to see resonance; above threshold, noise only degrades detection.</li>
-      </ul>
-    </div>
-    <div class="curve-info" id="curveInfo" aria-live="polite">
-      <div><div class="label">Peak Detection</div><div class="value" id="peakDet">—</div></div>
-      <div><div class="label">Optimal σ²</div><div class="value" id="optNoise">—</div></div>
-      <div><div class="label">AUC (approx)</div><div class="value" id="aucVal">—</div></div>
+      <button class="toggle-btn" id="signalToggle" aria-pressed="true"><span class="toggle-icon">▸</span> Signal ON</button>
+      <button class="btn primary" id="autoScanBtn" aria-label="Auto-scan noise levels to trace inverted-U curve">Auto-Scan Noise</button>
+      <button class="btn" id="resetBtn" aria-label="Reset SNR curve data">Reset Curve</button>
     </div>
   </section>
-</main>
-<footer>
-  <p>Prototype for demonstration only — not a medical device. Based on stochastic resonance principle: <em>optimal sub-threshold noise can enhance weak-signal detection.</em></p>
-  <p><a href="https://en.wikipedia.org/wiki/Stochastic_resonance" target="_blank" rel="noopener">Learn more about stochastic resonance →</a></p>
-</footer>
+
+  <section class="card" aria-labelledby="snr-title">
+    <h2 class="section-title" id="snr-title">Detection Proxy vs Noise Level</h2>
+    <div class="plot-wrapper">
+      <canvas id="snrCanvas" aria-label="Inverted-U curve showing detection probability (SNR proxy) on Y axis vs noise amplitude on X axis"></canvas>
+    </div>
+    <div class="plot-info">
+      <div class="optimal-band" id="optimalBand" style="display:none;">
+        <span class="label">Optimal Noise Band</span>
+        <span class="value" id="optimalRange">—</span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span class="label">Current SNR Proxy</span><span class="value" id="currentSNR">0.00</span></div>
+        <div class="metric"><span class="label">Peak SNR Proxy</span><span class="value" id="peakSNR">0.00</span></div>
+        <div class="metric"><span class="label">Samples at Current σ</span><span class="value" id="sampleCount">0</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="instructions-title">
+    <h2 class="section-title" id="instructions-title">How to Use</h2>
+    <div class="instructions">
+      <div class="instruction-step"><span class="step-num">1</span><p>Toggle <strong>Signal ON/OFF</strong> to see the weak periodic signal (default 10 Hz, amplitude 0.15) — below detection threshold.</p></div>
+      <div class="instruction-step"><span class="step-num">2</span><p>Drag <strong>Noise Amplitude</strong> slider right to add Gaussian noise. Watch detection probability rise, peak, then fall — the <strong>stochastic resonance inverted-U</strong>.</p></div>
+      <div class="instruction-step"><span class="step-num">3</span><p>Press <strong>Auto-Scan</strong> to sweep noise 0→1 automatically and trace the full curve. The optimal noise band highlights where detection is maximized.</p></div>
+      <div class="instruction-step"><span class="step-num">4</span><p>Adjust <strong>Signal Frequency</strong>, <strong>Amplitude</strong>, or <strong>Threshold</strong> to explore how the resonance peak shifts. Reset Curve clears accumulated data.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Stochastic resonance: sub-threshold noise amplifies weak signals via non-monotonic SNR gain. No biometric data collected. Prototype for mechanism demonstration only.</p>
+  </footer>
+</div>
+
 <script>
-(() => {
-  const canvas = document.getElementById('simCanvas');
+// ===== Configuration =====
+const SIGNAL_CANVAS_W = 868; // logical width
+const SIGNAL_CANVAS_H = 180;
+const SNR_CANVAS_W = 868;
+const SNR_CANVAS_H = 280;
+const VISIBLE_DURATION_MS = 2000; // 2 seconds of signal visible
+const SAMPLE_RATE = 1000; // Hz for simulation
+const SNR_SAMPLE_WINDOW = 2000; // ms window for SNR estimation
+const AUTO_SCAN_STEPS = 101;
+const AUTO_SCAN_DWELL_MS = 80;
+
+// ===== State =====
+let signalOn = true;
+let signalFreq = 10;
+let signalAmp = 0.15;
+let noiseSigma = 0;
+let detectThresh = 0.5;
+let autoScanning = false;
+let autoScanIndex = 0;
+let lastAutoScanTime = 0;
+
+// Signal buffer for visualization (circular)
+const vizBufferSize = Math.ceil(SIGNAL_CANVAS_W * SAMPLE_RATE / 1000); // samples for 2s at 1kHz
+const vizBuffer = new Float32Array(vizBufferSize);
+const pureSignalBuffer = new Float32Array(vizBufferSize);
+let vizWriteIdx = 0;
+let t = 0; // time in seconds
+
+// SNR curve data: arrays of {noise, snr, count}
+const snrData = []; // raw measurements
+const snrBinned = new Array(101).fill(null).map(() => ({sum: 0, count: 0})); // binned by noise% (0-100)
+
+// ===== DOM Elements =====
+const signalCanvas = document.getElementById('signalCanvas');
+const snrCanvas = document.getElementById('snrCanvas');
+const freqSlider = document.getElementById('freqSlider');
+const ampSlider = document.getElementById('ampSlider');
+const noiseSlider = document.getElementById('noiseSlider');
+const threshSlider = document.getElementById('threshSlider');
+const signalToggle = document.getElementById('signalToggle');
+const autoScanBtn = document.getElementById('autoScanBtn');
+const resetBtn = document.getElementById('resetBtn');
+const freqVal = document.getElementById('freqVal');
+const ampVal = document.getElementById('ampVal');
+const noiseVal = document.getElementById('noiseVal');
+const threshVal = document.getElementById('threshVal');
+const currentSNR = document.getElementById('currentSNR');
+const peakSNR = document.getElementById('peakSNR');
+const sampleCount = document.getElementById('sampleCount');
+const optimalBand = document.getElementById('optimalBand');
+const optimalRange = document.getElementById('optimalRange');
+
+// ===== Canvas Setup =====
+function setupCanvas(canvas, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
   const ctx = canvas.getContext('2d');
-  const legend = document.getElementById('legend');
-  const statusEl = document.getElementById('status');
-  const curveInfo = {
-    peak: document.getElementById('peakDet'),
-    opt: document.getElementById('optNoise'),
-    auc: document.getElementById('aucVal')
-  };
-  const sliders = {
-    signal: document.getElementById('signalAmp'),
-    noise: document.getElementById('noiseVar'),
-    thresh: document.getElementById('threshold'),
-    window: document.getElementById('window'),
-    freq: document.getElementById('freq'),
-    rate: document.getElementById('sampleRate')
-  };
-  const valDisplays = {
-    signal: document.getElementById('valSignal'),
-    noise: document.getElementById('valNoise'),
-    thresh: document.getElementById('valThresh'),
-    window: document.getElementById('valWindow'),
-    freq: document.getElementById('valFreq'),
-    rate: document.getElementById('valRate')
-  };
-  const btnTrial = document.getElementById('btnTrial');
-  const btnSweep = document.getElementById('btnSweep');
-  const btnClear = document.getElementById('btnClear');
+  ctx.scale(dpr, dpr);
+  return ctx;
+}
 
-  // Colors
-  const COL = {
-    bg: '#080a0e',
-    grid: '#1e2330',
-    signal: '#00d4aa',
-    noise: '#ffaa44',
-    combined: '#ffffff',
-    threshold: '#ff6b6b',
-    detect: '#00d4aa',
-    miss: '#ff6b6b',
-    sweepLine: '#00d4aa',
-    sweepPoint: '#ffaa44',
-    text: '#e8e8ec',
-    muted: '#8a8d93'
-  };
+const sigCtx = setupCanvas(signalCanvas, SIGNAL_CANVAS_W, SIGNAL_CANVAS_H);
+const snrCtx = setupCanvas(snrCanvas, SNR_CANVAS_W, SNR_CANVAS_H);
 
-  // State
-  let sweepData = []; // {noiseVar, detRate}
-  let animState = null; // {t, samples, signal, noise, combined, detections, phase}
-  let animId = null;
-  let isSweeping = false;
+// ===== Signal Generation =====
+function generateSignalSample(time) {
+  if (!signalOn) return 0;
+  return signalAmp * Math.sin(2 * Math.PI * signalFreq * time);
+}
 
-  // Helpers
-  function lerp(a,b,t){return a+(b-a)*t}
-  function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+function generateNoise() {
+  if (noiseSigma <= 0) return 0;
+  // Box-Muller transform for Gaussian noise
+  const u1 = Math.random();
+  const u2 = Math.random();
+  return noiseSigma * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
 
-  // Generate signal + noise samples
-  function generateSamples(signalAmp, noiseVar, threshold, windowCycles, freq, sampleRate, durationSec) {
-    const n = Math.ceil(durationSec * sampleRate);
-    const dt = 1/sampleRate;
-    const signal = new Float32Array(n);
-    const noise = new Float32Array(n);
-    const combined = new Float32Array(n);
-    const sigma = Math.sqrt(noiseVar);
-    // Box-Muller for Gaussian noise
-    let z0, z1, u1, u2;
-    for(let i=0;i<n;i++){
-      const t = i*dt;
-      signal[i] = signalAmp * Math.sin(2*Math.PI*freq*t);
-      // Generate Gaussian noise
-      if(i%2===0){
-        u1 = Math.random(); u2 = Math.random();
-        z0 = Math.sqrt(-2*Math.log(u1)) * Math.cos(2*Math.PI*u2);
-        z1 = Math.sqrt(-2*Math.log(u1)) * Math.sin(2*Math.PI*u2);
-        noise[i] = sigma * z0;
-      }else{
-        noise[i] = sigma * z1;
-      }
-      combined[i] = signal[i] + noise[i];
-    }
-    // Detection: integrate over windowCycles cycles
-    const windowSamples = Math.round(windowCycles * sampleRate / freq);
-    const detections = [];
-    for(let i=0;i<=n-windowSamples;i+=windowSamples){
-      let sum=0;
-      for(let j=0;j<windowSamples;j++) sum += combined[i+j];
-      const avg = sum/windowSamples;
-      const detected = avg > threshold;
-      detections.push({index:i, avg, detected});
-    }
-    return {signal, noise, combined, detections, windowSamples, dt, n};
+// ===== Detection Proxy (SNR estimation) =====
+// We use a simple threshold-crossing detector on the signal+noise
+// SNR proxy = detection probability improvement over noise-only baseline
+let detectionWindow = []; // stores {signalPlusNoise, pureSignal, time}
+const DETECTION_WINDOW_MAX = SNR_SAMPLE_WINDOW; // ms
+
+function updateDetectionProxy(signalPlusNoise, pureSignal, now) {
+  detectionWindow.push({ spn: signalPlusNoise, ps: pureSignal, t: now });
+  // Remove old samples
+  const cutoff = now - DETECTION_WINDOW_MAX;
+  while (detectionWindow.length && detectionWindow[0].t < cutoff) detectionWindow.shift();
+  
+  if (detectionWindow.length < 100) return null;
+  
+  // Count threshold crossings where signal is positive (should detect) vs negative (false alarm)
+  let hits = 0, misses = 0, falseAlarms = 0, correctRejections = 0;
+  for (const d of detectionWindow) {
+    const detected = d.spn > detectThresh;
+    const signalPresent = d.ps > 0; // simplified: signal positive half-cycle
+    if (signalPresent && detected) hits++;
+    else if (signalPresent && !detected) misses++;
+    else if (!signalPresent && detected) falseAlarms++;
+    else correctRejections++;
   }
+  
+  const hitRate = hits / (hits + misses || 1);
+  const faRate = falseAlarms / (falseAlarms + correctRejections || 1);
+  
+  // d' (d-prime) as SNR proxy
+  const z = (p) => {
+    // Approximation of inverse normal CDF
+    if (p <= 0) return -4;
+    if (p >= 1) return 4;
+    const a = [0, 2.515517, 0.802853, 0.010328];
+    const b = [1, 1.432788, 0.189269, 0.001308];
+    const t = Math.sqrt(-2 * Math.log(p < 0.5 ? p : 1 - p));
+    const num = ((a[3] * t + a[2]) * t + a[1]) * t + a[0];
+    const den = ((b[3] * t + b[2]) * t + b[1]) * t + b[0];
+    return p < 0.5 ? -(t - num / den) : t - num / den;
+  };
+  const dprime = z(hitRate) - z(faRate);
+  
+  return Math.max(0, dprime); // SNR proxy
+}
 
-  // Draw static background (grid, axes)
-  function drawBackground(width, height, durationSec) {
-    ctx.fillStyle = COL.bg;
-    ctx.fillRect(0,0,width,height);
-    ctx.strokeStyle = COL.grid;
-    ctx.lineWidth = 1;
-    const margin = {top:40, right:20, bottom:40, left:60};
-    const plotW = width - margin.left - margin.right;
-    const plotH = height - margin.top - margin.bottom;
-    // Time grid lines
-    for(let i=0;i<=10;i++){
-      const x = margin.left + (i/10)*plotW;
-      ctx.beginPath(); ctx.moveTo(x, margin.top); ctx.lineTo(x, margin.top+plotH); ctx.stroke();
-      if(i<10){ ctx.fillStyle=COL.muted; ctx.font='10px monospace'; ctx.textAlign='center'; ctx.fillText((i*durationSec/10).toFixed(1)+'s', x, height-8); }
+// ===== Binning for SNR curve =====
+function binSNRMeasurement(noiseLevel, snr) {
+  const bin = Math.min(100, Math.round(noiseLevel * 100));
+  const b = snrBinned[bin];
+  b.sum += snr;
+  b.count++;
+}
+
+function getBinnedCurve() {
+  const curve = [];
+  for (let i = 0; i <= 100; i++) {
+    if (snrBinned[i].count > 0) {
+      curve.push({ x: i / 100, y: snrBinned[i].sum / snrBinned[i].count, count: snrBinned[i].count });
     }
-    // Amplitude grid lines
-    for(let i=0;i<=8;i++){
-      const y = margin.top + (i/8)*plotH;
-      ctx.beginPath(); ctx.moveTo(margin.left, y); ctx.lineTo(margin.left+plotW, y); ctx.stroke();
-      const val = 1.5 - (i/8)*3; // -1.5 to 1.5
-      ctx.fillStyle=COL.muted; ctx.font='10px monospace'; ctx.textAlign='right'; ctx.fillText(val.toFixed(1), margin.left-6, y+3);
-    }
-    // Axes
-    ctx.strokeStyle = COL.muted;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(margin.left, margin.top); ctx.lineTo(margin.left, margin.top+plotH); ctx.lineTo(margin.left+plotW, margin.top+plotH); ctx.stroke();
-    return {margin, plotW, plotH};
   }
+  return curve;
+}
 
-  // Map data value to canvas Y
-  function mapY(val, margin, plotH) {
-    // val range -1.5 to 1.5
-    return margin.top + plotH * (1.5 - val) / 3;
+function findOptimalBand() {
+  const curve = getBinnedCurve();
+  if (curve.length < 3) return null;
+  // Find peak
+  let peakIdx = 0;
+  for (let i = 1; i < curve.length; i++) {
+    if (curve[i].y > curve[peakIdx].y) peakIdx = i;
   }
-  function mapX(idx, n, margin, plotW) {
-    return margin.left + (idx/n)*plotW;
+  const peakY = curve[peakIdx].y;
+  // Find range where y >= 0.8 * peak (FWHM-ish)
+  const threshold = peakY * 0.7;
+  let left = peakIdx, right = peakIdx;
+  while (left > 0 && curve[left - 1].y >= threshold) left--;
+  while (right < curve.length - 1 && curve[right + 1].y >= threshold) right++;
+  return { left: curve[left].x, right: curve[right].x, peak: curve[peakIdx].x, peakY };
+}
+
+// ===== Rendering =====
+function renderSignalCanvas() {
+  const ctx = sigCtx;
+  const w = SIGNAL_CANVAS_W, h = SIGNAL_CANVAS_H;
+  const midY = h / 2;
+  const scale = h * 0.4; // amplitude scale
+  
+  ctx.clearRect(0, 0, w, h);
+  
+  // Grid lines
+  ctx.strokeStyle = '#1a1a25';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = midY + (i - 2) * scale;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
-
-  // Draw simulation frame
-  function drawSimFrame(data, showDetectionsUpTo) {
-    const width = canvas.width;
-    const height = canvas.height;
-    const durationSec = data.n / (1/data.dt);
-    const {margin, plotW, plotH} = drawBackground(width, height, durationSec);
-
-    // Threshold line
-    const thresh = parseFloat(sliders.thresh.value);
-    const threshY = mapY(thresh, margin, plotH);
-    ctx.strokeStyle = COL.threshold;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6,4]);
-    ctx.beginPath(); ctx.moveTo(margin.left, threshY); ctx.lineTo(margin.left+plotW, threshY); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = COL.threshold;
-    ctx.font = '11px monospace'; ctx.textAlign='left';
-    ctx.fillText('Threshold', margin.left+6, threshY-4);
-
-    // Draw signal (thin, green)
-    ctx.strokeStyle = COL.signal;
+  for (let i = 0; i <= 10; i++) {
+    const x = w * i / 10;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  
+  // Threshold line
+  ctx.strokeStyle = '#7a7a8a';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  const threshY = midY - detectThresh * scale;
+  ctx.beginPath(); ctx.moveTo(0, threshY); ctx.lineTo(w, threshY); ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Pure signal (reference)
+  if (signalOn) {
+    ctx.strokeStyle = '#ff6b4a';
     ctx.lineWidth = 1.5;
     ctx.globalAlpha = 0.6;
     ctx.beginPath();
-    for(let i=0;i<data.n;i++){
-      const x = mapX(i, data.n, margin, plotW);
-      const y = mapY(data.signal[i], margin, plotH);
-      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-    }
-    ctx.stroke();
-
-    // Draw noise (thin, orange)
-    ctx.strokeStyle = COL.noise;
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = 0.4;
-    ctx.beginPath();
-    for(let i=0;i<data.n;i++){
-      const x = mapX(i, data.n, margin, plotW);
-      const y = mapY(data.noise[i], margin, plotH);
-      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-    }
-    ctx.stroke();
-
-    // Draw combined (white, thicker)
-    ctx.strokeStyle = COL.combined;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.9;
-    ctx.beginPath();
-    for(let i=0;i<data.n;i++){
-      const x = mapX(i, data.n, margin, plotW);
-      const y = mapY(data.combined[i], margin, plotH);
-      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    for (let px = 0; px < w; px++) {
+      const idx = (vizWriteIdx - px + vizBufferSize) % vizBufferSize;
+      const val = pureSignalBuffer[idx];
+      const x = w - px;
+      const y = midY - val * scale;
+      if (px === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
-
-    // Draw detection markers up to showDetectionsUpTo
-    const windowSamples = data.windowSamples;
-    data.detections.forEach((det, idx) => {
-      if(idx > showDetectionsUpTo) return;
-      const xCenter = mapX(det.index + windowSamples/2, data.n, margin, plotW);
-      const yBase = margin.top + plotH + 8;
-      ctx.fillStyle = det.detected ? COL.detect : COL.miss;
-      ctx.beginPath();
-      ctx.arc(xCenter, yBase, 5, 0, Math.PI*2);
-      ctx.fill();
-      // Label
-      ctx.fillStyle = COL.text;
-      ctx.font = '9px monospace'; ctx.textAlign='center';
-      ctx.fillText(det.detected ? '✓' : '✗', xCenter, yBase+3);
-    });
-
-    // Legend
-    legend.innerHTML = '';
-    const items = [
-      {color: COL.signal, label: 'Signal (sine)'},
-      {color: COL.noise, label: 'Noise (Gaussian)'},
-      {color: COL.combined, label: 'Signal + Noise'},
-      {color: COL.threshold, label: 'Threshold', dash: true},
-      {color: COL.detect, label: 'Detected'},
-      {color: COL.miss, label: 'Missed'}
-    ];
-    items.forEach(it => {
-      const div = document.createElement('div');
-      div.className = 'legend-item';
-      const sw = document.createElement('span');
-      sw.className = 'legend-color';
-      sw.style.background = it.color;
-      if(it.dash) sw.style.background = 'repeating-linear-gradient(90deg,'+it.color+','+it.color+' 4px,transparent 4px,transparent 8px)';
-      div.appendChild(sw);
-      div.appendChild(document.createTextNode(it.label));
-      legend.appendChild(div);
-    });
   }
-
-  // Animation loop for single trial
-  function animateTrial() {
-    if(!animState) return;
-    const {data, currentDet, totalDets, startTime} = animState;
-    const elapsed = (performance.now() - startTime) / 1000;
-    const durationSec = data.n / (1/data.dt);
-    // Show detections progressively
-    const showUpTo = Math.min(totalDets-1, Math.floor(elapsed / durationSec * totalDets));
-    drawSimFrame(data, showUpTo);
-    if(showUpTo < totalDets-1 && elapsed < durationSec * 1.5){
-      animId = requestAnimationFrame(animateTrial);
-    }else{
-      // Final frame with all detections
-      drawSimFrame(data, totalDets-1);
-      const detectedCount = data.detections.filter(d=>d.detected).length;
-      statusEl.textContent = `Trial complete: ${detectedCount}/${totalDets} windows detected.`;
-      animState = null;
-      btnTrial.disabled = false;
-      btnSweep.disabled = false;
-    }
+  
+  // Signal + Noise
+  ctx.strokeStyle = '#00d4aa';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let px = 0; px < w; px++) {
+    const idx = (vizWriteIdx - px + vizBufferSize) % vizBufferSize;
+    const val = vizBuffer[idx];
+    const x = w - px;
+    const y = midY - val * scale;
+    if (px === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   }
+  ctx.stroke();
+  
+  // Current time marker
+  ctx.fillStyle = '#00d4aa';
+  ctx.fillRect(w - 2, midY - scale * 1.2, 2, scale * 2.4);
+}
 
-  function runTrial() {
-    if(animState || isSweeping) return;
-    btnTrial.disabled = true;
-    btnSweep.disabled = true;
-    const params = getParams();
-    const durationSec = params.window * 4; // show 4 windows
-    const data = generateSamples(params.signal, params.noise, params.thresh, params.window, params.freq, params.rate, durationSec);
-    animState = {
-      data,
-      currentDet: 0,
-      totalDets: data.detections.length,
-      startTime: performance.now()
-    };
-    statusEl.textContent = `Running trial... (signal=${params.signal}, noise σ²=${params.noise}, thresh=${params.thresh})`;
-    animateTrial();
+function renderSNRCanvas() {
+  const ctx = snrCtx;
+  const w = SNR_CANVAS_W, h = SNR_CANVAS_H;
+  const pad = { top: 20, right: 20, bottom: 40, left: 50 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  
+  ctx.clearRect(0, 0, w, h);
+  
+  // Axes
+  ctx.strokeStyle = var_border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, h - pad.bottom);
+  ctx.lineTo(w - pad.right, h - pad.bottom);
+  ctx.stroke();
+  
+  // Grid lines
+  ctx.strokeStyle = '#1a1a25';
+  for (let i = 1; i <= 4; i++) {
+    const y = pad.top + plotH * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
   }
-
-  function getParams() {
-    return {
-      signal: parseFloat(sliders.signal.value),
-      noise: parseFloat(sliders.noise.value),
-      thresh: parseFloat(sliders.thresh.value),
-      window: parseInt(sliders.window.value,10),
-      freq: parseFloat(sliders.freq.value),
-      rate: parseInt(sliders.rate.value,10)
-    };
+  for (let i = 1; i <= 5; i++) {
+    const x = pad.left + plotW * i / 5;
+    ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, h - pad.bottom); ctx.stroke();
   }
-
-  // Sweep noise variance
-  async function runSweep() {
-    if(isSweeping) return;
-    isSweeping = true;
-    btnTrial.disabled = true;
-    btnSweep.disabled = true;
-    btnClear.disabled = true;
-    sweepData = [];
-    statusEl.textContent = 'Sweeping noise variance...';
-
-    const params = getParams();
-    const noiseSteps = 30;
-    const trialsPerPoint = 200;
-    const durationSec = params.window * 2; // shorter for sweep
-
-    for(let step=0; step<noiseSteps; step++){
-      const noiseVar = 0.01 + (step/(noiseSteps-1))*0.99;
-      let detected = 0;
-      for(let t=0;t<trialsPerPoint;t++){
-        const data = generateSamples(params.signal, noiseVar, params.thresh, params.window, params.freq, params.rate, durationSec);
-        if(data.detections.some(d=>d.detected)) detected++;
-      }
-      const rate = detected / trialsPerPoint;
-      sweepData.push({noiseVar, detRate: rate});
-      // Update curve live
-      drawSweepCurve();
-      statusEl.textContent = `Sweeping... ${step+1}/${noiseSteps} (σ²=${noiseVar.toFixed(2)}, rate=${(rate*100).toFixed(1)}%)`;
-      // Yield to UI
-      await new Promise(r=>setTimeout(r,0));
-    }
-    analyzeSweep();
-    isSweeping = false;
-    btnTrial.disabled = false;
-    btnSweep.disabled = false;
-    btnClear.disabled = false;
-    statusEl.textContent = 'Sweep complete. Peak detection at optimal noise.';
+  
+  // Axis labels
+  ctx.fillStyle = '#7a7a8a';
+  ctx.font = '11px IBM Plex Sans';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const val = (1 - i / 4).toFixed(1);
+    ctx.fillText(val, pad.left - 8, pad.top + plotH * i / 4);
   }
-
-  function drawSweepCurve() {
-    if(sweepData.length===0) return;
-    const width = canvas.width;
-    const height = canvas.height;
-    const margin = {top:40, right:20, bottom:40, left:60};
-    const plotW = width - margin.left - margin.right;
-    const plotH = height - margin.top - margin.bottom;
-
-    // Clear
-    ctx.fillStyle = COL.bg;
-    ctx.fillRect(0,0,width,height);
-    // Grid
-    ctx.strokeStyle = COL.grid;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i <= 5; i++) {
+    const val = (i / 5).toFixed(1);
+    ctx.fillText(val, pad.left + plotW * i / 5, h - pad.bottom + 8);
+  }
+  
+  // Y axis title
+  ctx.save();
+  ctx.translate(12, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.fillText('Detection Proxy (d\')', 0, 0);
+  ctx.restore();
+  
+  // X axis title
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('Noise Amplitude (σ)', w / 2, h - 8);
+  
+  // Optimal band highlight
+  const optimal = findOptimalBand();
+  if (optimal) {
+    const x1 = pad.left + optimal.left * plotW;
+    const x2 = pad.left + optimal.right * plotW;
+    ctx.fillStyle = 'rgba(0, 212, 170, 0.12)';
+    ctx.fillRect(x1, pad.top, x2 - x1, plotH);
+    ctx.strokeStyle = 'rgba(0, 212, 170, 0.4)';
     ctx.lineWidth = 1;
-    for(let i=0;i<=10;i++){
-      const x = margin.left + (i/10)*plotW;
-      ctx.beginPath(); ctx.moveTo(x, margin.top); ctx.lineTo(x, margin.top+plotH); ctx.stroke();
-      ctx.fillStyle=COL.muted; ctx.font='10px monospace'; ctx.textAlign='center';
-      ctx.fillText((i*1.0/10).toFixed(2), x, height-8);
-    }
-    for(let i=0;i<=5;i++){
-      const y = margin.top + (i/5)*plotH;
-      ctx.beginPath(); ctx.moveTo(margin.left, y); ctx.lineTo(margin.left+plotW, y); ctx.stroke();
-      ctx.fillStyle=COL.muted; ctx.font='10px monospace'; ctx.textAlign='right';
-      ctx.fillText((1-i/5).toFixed(1), margin.left-6, y+3);
-    }
-    // Axes labels
-    ctx.fillStyle = COL.text;
-    ctx.font = '12px monospace'; ctx.textAlign='center';
-    ctx.fillText('Detection Rate', width/2, 20);
-    ctx.save(); ctx.translate(18, height/2); ctx.rotate(-Math.PI/2); ctx.fillText('Noise Variance (σ²)', 0, 0); ctx.restore();
-
-    // Draw curve
-    ctx.strokeStyle = COL.sweepLine;
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x1, pad.top); ctx.lineTo(x1, h - pad.bottom); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, pad.top); ctx.lineTo(x2, h - pad.bottom); ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // Peak marker
+    const peakX = pad.left + optimal.peak * plotW;
+    const peakY = pad.top + (1 - optimal.peakY / 3) * plotH; // assuming max d' ~3
+    ctx.fillStyle = '#00d4aa';
+    ctx.beginPath(); ctx.arc(peakX, peakY, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  
+  // Binned curve
+  const curve = getBinnedCurve();
+  if (curve.length >= 2) {
+    ctx.strokeStyle = '#00d4aa';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    sweepData.forEach((pt, i) => {
-      const x = margin.left + pt.noiseVar * plotW; // noiseVar 0-1
-      const y = margin.top + (1 - pt.detRate) * plotH;
-      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-    });
+    for (let i = 0; i < curve.length; i++) {
+      const x = pad.left + curve[i].x * plotW;
+      const y = pad.top + (1 - Math.min(curve[i].y / 3, 1)) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
     ctx.stroke();
-
+    
     // Points
-    ctx.fillStyle = COL.sweepPoint;
-    sweepData.forEach(pt => {
-      const x = margin.left + pt.noiseVar * plotW;
-      const y = margin.top + (1 - pt.detRate) * plotH;
-      ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI*2); ctx.fill();
-    });
-
-    // Legend
-    legend.innerHTML = '';
-    const items = [
-      {color: COL.sweepLine, label: 'Detection Rate vs Noise Variance'},
-      {color: COL.sweepPoint, label: 'Sweep points (200 trials each)'}
-    ];
-    items.forEach(it => {
-      const div = document.createElement('div');
-      div.className = 'legend-item';
-      const sw = document.createElement('span');
-      sw.className = 'legend-color';
-      sw.style.background = it.color;
-      div.appendChild(sw);
-      div.appendChild(document.createTextNode(it.label));
-      legend.appendChild(div);
-    });
-  }
-
-  function analyzeSweep() {
-    if(sweepData.length===0) return;
-    let maxRate = 0, optNoise = 0;
-    sweepData.forEach(pt => {
-      if(pt.detRate > maxRate){ maxRate = pt.detRate; optNoise = pt.noiseVar; }
-    });
-    // Approximate AUC (trapezoidal)
-    let auc = 0;
-    for(let i=1;i<sweepData.length;i++){
-      auc += (sweepData[i-1].detRate + sweepData[i].detRate)/2 * (sweepData[i].noiseVar - sweepData[i-1].noiseVar);
-    }
-    curveInfo.peak.textContent = (maxRate*100).toFixed(1)+'%';
-    curveInfo.opt.textContent = optNoise.toFixed(3);
-    curveInfo.auc.textContent = auc.toFixed(3);
-  }
-
-  function clearSweep() {
-    sweepData = [];
-    curveInfo.peak.textContent = '—';
-    curveInfo.opt.textContent = '—';
-    curveInfo.auc.textContent = '—';
-    // Redraw current simulation state
-    if(animState){
-      drawSimFrame(animState.data, animState.totalDets-1);
-    }else{
-      // Draw empty state with current params
-      const params = getParams();
-      const data = generateSamples(params.signal, params.noise, params.thresh, params.window, params.freq, params.rate, params.window*4);
-      drawSimFrame(data, data.detections.length-1);
-    }
-    statusEl.textContent = 'Curve cleared. Ready for new sweep or trial.';
-  }
-
-  // Slider updates
-  Object.keys(sliders).forEach(key => {
-    sliders[key].addEventListener('input', () => {
-      valDisplays[key].textContent = parseFloat(sliders[key].value).toFixed(key==='window'?0:2);
-      if(!isSweeping && !animState){
-        const params = getParams();
-        const data = generateSamples(params.signal, params.noise, params.thresh, params.window, params.freq, params.rate, params.window*4);
-        drawSimFrame(data, data.detections.length-1);
-      }
-    });
-  });
-
-  // Buttons
-  btnTrial.addEventListener('click', runTrial);
-  btnSweep.addEventListener('click', runSweep);
-  btnClear.addEventListener('click', clearSweep);
-
-  // Handle resize
-  function resize() {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.floor(rect.width);
-    canvas.width = w * dpr;
-    canvas.height = 400 * dpr;
-    canvas.style.width = w + 'px';
-    canvas.style.height = '400px';
-    ctx.scale(dpr, dpr);
-    if(!isSweeping){
-      if(animState){
-        drawSimFrame(animState.data, animState.totalDets-1);
-      }else if(sweepData.length>0){
-        drawSweepCurve();
-      }else{
-        const params = getParams();
-        const data = generateSamples(params.signal, params.noise, params.thresh, params.window, params.freq, params.rate, params.window*4);
-        drawSimFrame(data, data.detections.length-1);
+    ctx.fillStyle = '#00d4aa';
+    for (let i = 0; i < curve.length; i++) {
+      if (curve[i].count >= 3) {
+        const x = pad.left + curve[i].x * plotW;
+        const y = pad.top + (1 - Math.min(curve[i].y / 3, 1)) * plotH;
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
-  window.addEventListener('resize', resize);
+  
+  // Current noise position indicator
+  const curX = pad.left + noiseSigma * plotW;
+  ctx.strokeStyle = '#ff6b4a';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(curX, pad.top); ctx.lineTo(curX, h - pad.bottom); ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Current point on curve (if binned data exists)
+  const curBin = Math.min(100, Math.round(noiseSigma * 100));
+  if (snrBinned[curBin].count > 0) {
+    const curY = pad.top + (1 - Math.min((snrBinned[curBin].sum / snrBinned[curBin].count) / 3, 1)) * plotH;
+    ctx.fillStyle = '#ff6b4a';
+    ctx.beginPath(); ctx.arc(curX, curY, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0d0d0f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
 
-  // Initial draw
-  resize();
-  const params = getParams();
-  const data = generateSamples(params.signal, params.noise, params.thresh, params.window, params.freq, params.rate, params.window*4);
-  drawSimFrame(data, data.detections.length-1);
+// ===== Animation Loop =====
+let lastFrameTime = performance.now();
+function animate(now) {
+  const dt = (now - lastFrameTime) / 1000; // seconds
+  lastFrameTime = now;
+  
+  // Auto-scan logic
+  if (autoScanning) {
+    if (autoScanIndex === 0) {
+      noiseSigma = 0;
+      noiseSlider.value = 0;
+      noiseVal.textContent = '0.00';
+    }
+    
+    if (now - lastAutoScanTime >= AUTO_SCAN_DWELL_MS) {
+      autoScanIndex++;
+      if (autoScanIndex >= AUTO_SCAN_STEPS) {
+        autoScanning = false;
+        autoScanBtn.textContent = 'Auto-Scan Noise';
+        autoScanBtn.disabled = false;
+        signalToggle.disabled = false;
+        freqSlider.disabled = false;
+        ampSlider.disabled = false;
+        threshSlider.disabled = false;
+        noiseSlider.disabled = false;
+      } else {
+        noiseSigma = autoScanIndex / (AUTO_SCAN_STEPS - 1);
+        noiseSlider.value = noiseSigma;
+        noiseVal.textContent = noiseSigma.toFixed(2);
+        lastAutoScanTime = now;
+      }
+    }
+  }
+  
+  // Generate signal samples for visualization (run at display rate ~60fps)
+  // We'll generate multiple simulation steps per frame to fill buffers
+  const simStepsPerFrame = Math.max(1, Math.round(SAMPLE_RATE / 60));
+  for (let i = 0; i < simStepsPerFrame; i++) {
+    t += 1 / SAMPLE_RATE;
+    const pureSig = generateSignalSample(t);
+    const noise = generateNoise();
+    const combined = pureSig + noise;
+    
+    vizBuffer[vizWriteIdx] = combined;
+    pureSignalBuffer[vizWriteIdx] = pureSig;
+    vizWriteIdx = (vizWriteIdx + 1) % vizBufferSize;
+    
+    // Update detection proxy
+    const snr = updateDetectionProxy(combined, pureSig, t * 1000);
+    if (snr !== null) {
+      binSNRMeasurement(noiseSigma, snr);
+    }
+  }
+  
+  // Update UI metrics
+  const curBin = Math.min(100, Math.round(noiseSigma * 100));
+  if (snrBinned[curBin].count > 0) {
+    const avg = snrBinned[curBin].sum / snrBinned[curBin].count;
+    currentSNR.textContent = avg.toFixed(2);
+    sampleCount.textContent = snrBinned[curBin].count;
+  } else {
+    currentSNR.textContent = '0.00';
+    sampleCount.textContent = '0';
+  }
+  
+  const optimal = findOptimalBand();
+  if (optimal) {
+    peakSNR.textContent = optimal.peakY.toFixed(2);
+    optimalBand.style.display = 'flex';
+    optimalRange.textContent = `σ ∈ [${optimal.left.toFixed(2)}, ${optimal.right.toFixed(2)}] (peak ${optimal.peak.toFixed(2)})`;
+  } else {
+    peakSNR.textContent = '0.00';
+    optimalBand.style.display = 'none';
+  }
+  
+  renderSignalCanvas();
+  renderSNRCanvas();
+  
+  requestAnimationFrame(animate);
+}
 
-  // Cleanup on unload
-  window.addEventListener('beforeunload', () => {
-    if(animId) cancelAnimationFrame(animId);
-  });
-})();
+// ===== Event Handlers =====
+freqSlider.addEventListener('input', () => {
+  signalFreq = parseFloat(freqSlider.value);
+  freqVal.textContent = signalFreq + ' Hz';
+});
+
+ampSlider.addEventListener('input', () => {
+  signalAmp = parseFloat(ampSlider.value);
+  ampVal.textContent = signalAmp.toFixed(2);
+});
+
+noiseSlider.addEventListener('input', () => {
+  if (autoScanning) return;
+  noiseSigma = parseFloat(noiseSlider.value);
+  noiseVal.textContent = noiseSigma.toFixed(2);
+});
+
+threshSlider.addEventListener('input', () => {
+  detectThresh = parseFloat(threshSlider.value);
+  threshVal.textContent = detectThresh.toFixed(2);
+});
+
+signalToggle.addEventListener('click', () => {
+  signalOn = !signalOn;
+  signalToggle.classList.toggle('active', signalOn);
+  signalToggle.setAttribute('aria-pressed', signalOn);
+  signalToggle.querySelector('.toggle-icon').textContent = signalOn ? '▸' : '❚❚';
+  signalToggle.childNodes[1].textContent = signalOn ? ' Signal ON' : ' Signal OFF';
+});
+
+autoScanBtn.addEventListener('click', () => {
+  if (autoScanning) return;
+  autoScanning = true;
+  autoScanIndex = 0;
+  lastAutoScanTime = performance.now();
+  autoScanBtn.textContent = 'Scanning…';
+  autoScanBtn.disabled = true;
+  signalToggle.disabled = true;
+  freqSlider.disabled = true;
+  ampSlider.disabled = true;
+  threshSlider.disabled = true;
+  noiseSlider.disabled = true;
+});
+
+resetBtn.addEventListener('click', () => {
+  for (let i = 0; i <= 100; i++) {
+    snrBinned[i].sum = 0;
+    snrBinned[i].count = 0;
+  }
+  detectionWindow = [];
+  currentSNR.textContent = '0.00';
+  peakSNR.textContent = '0.00';
+  sampleCount.textContent = '0';
+  optimalBand.style.display = 'none';
+});
+
+// Handle resize
+window.addEventListener('resize', () => {
+  sigCtx.canvas.width = SIGNAL_CANVAS_W * (window.devicePixelRatio || 1);
+  sigCtx.canvas.height = SIGNAL_CANVAS_H * (window.devicePixelRatio || 1);
+  sigCtx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+  
+  snrCtx.canvas.width = SNR_CANVAS_W * (window.devicePixelRatio || 1);
+  snrCtx.canvas.height = SNR_CANVAS_H * (window.devicePixelRatio || 1);
+  snrCtx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+});
+
+// Start
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>
