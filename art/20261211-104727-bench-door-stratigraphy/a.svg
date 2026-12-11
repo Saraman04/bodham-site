@@ -1,0 +1,597 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1920 800" width="1920" height="800">
+  <defs>
+    <pattern id="carbonFiber" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#0a0a0a"/>
+      <path d="M0,4 L8,4 M4,0 L4,8" stroke="#141414" stroke-width="0.5" opacity="0.6"/>
+      <path d="M0,0 L8,8 M8,0 L0,8" stroke="#0f0f0f" stroke-width="0.3" opacity="0.4"/>
+      <rect x="1" y="1" width="6" height="6" fill="none" stroke="#1a1a1a" stroke-width="0.2" opacity="0.3"/>
+    </pattern>
+    <pattern id="carbonFiberDark" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="4" fill="#060606"/>
+      <line x1="0" y1="2" x2="4" y2="2" stroke="#0c0c0c" stroke-width="0.3"/>
+      <line x1="2" y1="0" x2="2" y2="4" stroke="#0c0c0c" stroke-width="0.3"/>
+    </pattern>
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00d4aa"/><stop offset="50%" stop-color="#00ffcc"/><stop offset="100%" stop-color="#00d4aa"/>
+    </linearGradient>
+    <linearGradient id="crimsonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#cc2244"/><stop offset="50%" stop-color="#ff3366"/><stop offset="100%" stop-color="#cc2244"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#cc9900"/><stop offset="50%" stop-color="#ffcc00"/><stop offset="100%" stop-color="#cc9900"/>
+    </linearGradient>
+    <linearGradient id="whiteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="50%" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="100%" stop-color="#cccccc"/>
+    </linearGradient>
+    <linearGradient id="handleGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00ffcc" stop-opacity="0"/><stop offset="50%" stop-color="#00ffcc" stop-opacity="0.6"/><stop offset="100%" stop-color="#00ffcc" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="branchPulse" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/><stop offset="70%" stop-color="#00ffcc" stop-opacity="0.3"/><stop offset="100%" stop-color="#00ffcc" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ridgeEffect" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="blur"/>
+      <feSpecularLighting in="blur" surfaceScale="8" specularConstant="1.2" specularExponent="30" lighting-color="#00ffcc" result="spec">
+        <feDistantLight azimuth="45" elevation="60"/>
+      </feSpecularLighting>
+      <feComposite in="SourceGraphic" in2="spec" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+    </filter>
+    <filter id="glowPulse" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="audioVisualizer" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="blur"/>
+      <feSpecularLighting in="blur" surfaceScale="5" specularConstant="1" specularExponent="20" lighting-color="#00ffcc" result="spec"/>
+      <feComposite in="SourceGraphic" in2="spec" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+    </filter>
+    <style><![CDATA[
+      .ribbon { cursor: pointer; transition: filter 150ms ease, stroke-width 150ms ease; }
+      .ribbon:hover { filter: url(#audioVisualizer); stroke-width: inherit; }
+      .branch-node { cursor: pointer; transition: r 200ms ease, opacity 200ms ease; }
+      .branch-node:hover { r: 10; opacity: 1; }
+      .tooltip { pointer-events: none; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; }
+      .tooltip-title { fill: #00ffcc; font-weight: 600; }
+      .tooltip-label { fill: #88ccaa; }
+      .tooltip-value { fill: #ffffff; }
+      .tooltip-bar { fill: #00ffcc; opacity: 0.6; }
+      .handle-glow { animation: pulse 3s ease-in-out infinite; }
+      @keyframes pulse { 0%,100% { opacity: 0.3; } 50% { opacity: 0.8; } }
+      .branch-pulse { animation: branchPulse 2s ease-in-out infinite; }
+      @keyframes branchPulse { 0%,100% { r: 6; opacity: 0.6; } 50% { r: 10; opacity: 1; } }
+      .decade-line { stroke: #1a1a1a; stroke-width: 0.5; stroke-dasharray: 4,4; }
+      .decade-label { fill: #335544; font-family: monospace; font-size: 9px; text-anchor: end; }
+      .league-label { fill: #00ffcc; font-family: 'SF Mono', monospace; font-size: 10px; font-weight: 600; text-anchor: start; }
+      .phi-total { fill: #00ffcc; font-family: 'SF Mono', monospace; font-size: 14px; font-weight: 600; text-anchor: end; }
+      .legend-swatch { cursor: default; }
+      .expanded { animation: expandIn 400ms ease-out; }
+      @keyframes expandIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    ]]></style>
+  </defs>
+
+  <!-- Background: carbon fiber -->
+  <rect width="1920" height="800" fill="url(#carbonFiber)"/>
+  <rect width="1920" height="800" fill="url(#carbonFiberDark)" opacity="0.4"/>
+  <rect x="0" y="0" width="1920" height="800" fill="none" stroke="#0f0f0f" stroke-width="2"/>
+
+  <!-- Decade grid lines (every 10 games) -->
+  <g id="gridLines">
+    <!-- Generated by script -->
+  </g>
+
+  <!-- Ribbon layers by league -->
+  <g id="layerNCAA" data-league="NCAA"/>
+  <g id="layerAHL" data-league="AHL"/>
+  <g id="layerNHL" data-league="NHL"/>
+
+  <!-- Branch nodes -->
+  <g id="branchNodes"/>
+
+  <!-- Door handle glow (right edge) -->
+  <g id="handleArea">
+    <rect x="1860" y="50" width="40" height="700" fill="url(#handleGlow)" class="handle-glow" opacity="0"/>
+    <rect x="1875" y="350" width="10" height="100" rx="5" fill="#00ffcc" opacity="0.2" filter="url(#glowPulse)"/>
+    <text x="1855" y="360" class="phi-total" id="phiTotalText">Φ-total: 0.00</text>
+    <text x="1855" y="380" class="phi-total" style="font-size:9px; fill:#558877;">CAREER Φ-AFFORDANCE</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend" transform="translate(20, 20)">
+    <rect x="0" y="0" width="180" height="140" fill="#060606" fill-opacity="0.9" stroke="#1a1a1a" stroke-width="1" rx="4"/>
+    <text x="10" y="18" class="legend-swatch" fill="#00ffcc" font-size="11px" font-weight="600">Φ-STRATIGRAPHY</text>
+    <text x="10" y="32" class="legend-swatch" fill="#558877" font-size="9px">Grant Hutton · 2019–2021 · 342 passages</text>
+    <g transform="translate(10, 44)">
+      <line x1="0" y1="0" x2="30" y2="0" stroke="url(#tealGrad)" stroke-width="3" class="legend-swatch"/>
+      <text x="38" y="4" class="legend-swatch" fill="#cccccc" font-size="9px">5v5 (teal)</text>
+    </g>
+    <g transform="translate(10, 60)">
+      <line x1="0" y1="0" x2="30" y2="0" stroke="url(#crimsonGrad)" stroke-width="3" class="legend-swatch"/>
+      <text x="38" y="4" class="legend-swatch" fill="#cccccc" font-size="9px">PK (crimson)</text>
+    </g>
+    <g transform="translate(10, 76)">
+      <line x1="0" y1="0" x2="30" y2="0" stroke="url(#goldGrad)" stroke-width="3" class="legend-swatch"/>
+      <text x="38" y="4" class="legend-swatch" fill="#cccccc" font-size="9px">PP (gold)</text>
+    </g>
+    <g transform="translate(10, 92)">
+      <line x1="0" y1="0" x2="30" y2="0" stroke="url(#whiteGrad)" stroke-width="3" class="legend-swatch"/>
+      <text x="38" y="4" class="legend-swatch" fill="#cccccc" font-size="9px">OT (white)</text>
+    </g>
+    <g transform="translate(10, 110)">
+      <circle cx="4" cy="0" r="5" fill="url(#branchPulse)" class="legend-swatch branch-pulse"/>
+      <text x="16" y="4" class="legend-swatch" fill="#cccccc" font-size="9px">Branch = new context</text>
+    </g>
+  </g>
+
+  <!-- Tooltip -->
+  <g id="tooltip" style="display:none;">
+    <rect id="ttBg" x="0" y="0" width="280" height="160" rx="6" fill="#080808" fill-opacity="0.95" stroke="#00ffcc" stroke-width="1" filter="url(#glowPulse)"/>
+    <text id="ttTitle" x="12" y="22" class="tooltip tooltip-title"></text>
+    <text id="ttGame" x="12" y="40" class="tooltip"><tspan class="tooltip-label">Game: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttShift" x="12" y="56" class="tooltip"><tspan class="tooltip-label">Shift: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttPhi" x="12" y="72" class="tooltip"><tspan class="tooltip-label">Φ: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttType" x="12" y="88" class="tooltip"><tspan class="tooltip-label">Type: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttDensity" x="12" y="104" class="tooltip"><tspan class="tooltip-label">Decision density: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttContact" x="12" y="120" class="tooltip"><tspan class="tooltip-label">Contact count: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttZone" x="12" y="136" class="tooltip"><tspan class="tooltip-label">Zone transitions: </tspan><tspan class="tooltip-value"></tspan></text>
+    <text id="ttAudio" x="12" y="152" class="tooltip" fill="#00ffcc" font-size="9px">♪ Playing integration signature…</text>
+    <!-- Mini bars -->
+    <g id="ttBars" transform="translate(160, 60)">
+      <rect class="tooltip-bar" x="0" y="0" width="100" height="6" ry="3"/>
+      <rect class="tooltip-bar" x="0" y="10" width="100" height="6" ry="3" opacity="0.4"/>
+      <rect class="tooltip-bar" x="0" y="20" width="100" height="6" ry="3" opacity="0.4"/>
+    </g>
+  </g>
+
+  <!-- Audio context and synthesis -->
+  <script><![CDATA[
+    // ============================================================
+    // SYNTHETIC DATA GENERATION (matches 342 passages spec)
+    // ============================================================
+    const SEED = 0x487574746F6E; // "Hutton"
+    function mulberry32(a) { return function() { let t = a += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+    const rand = mulberry32(SEED);
+    function r() { return rand(); }
+    function rn(min, max) { return min + r() * (max - min); }
+    function ri(min, max) { return Math.floor(rn(min, max + 1)); }
+    function pick(arr) { return arr[ri(0, arr.length - 1)]; }
+
+    const shifts = [];
+    let gameNum = 0;
+    let shiftId = 0;
+    const leagueBoundaries = { NCAA: 82, AHL: 164, NHL: 342 }; // cumulative
+    const leagueColors = { NCAA: 'teal', AHL: 'teal', NHL: 'teal' }; // base, overridden by type
+
+    // Season structure: 2019-20 NCAA (34 games), 2020-21 AHL (32 games), 2021-22 NHL (26 games up to debut)
+    // But spec says 342 benchmark passages across three leagues
+    // Let's do: NCAA 114 shifts, AHL 128 shifts, NHL 100 shifts = 342
+    const leagueShiftCounts = { NCAA: 114, AHL: 128, NHL: 100 };
+    const gamesPerLeague = { NCAA: 34, AHL: 36, NHL: 26 };
+
+    // Branch events: first NHL game (game 70), first PP unit (game 75), first OT (game 80), playoff debut (game 90)
+    const branchEvents = [
+      { game: 70, label: 'NHL Debut', type: 'NHL', color: 'white', phi: 4.2 },
+      { game: 75, label: '1st PP Unit', type: 'PP', color: 'gold', phi: 3.8 },
+      { game: 80, label: '1st OT Shift', type: 'OT', color: 'white', phi: 5.1 },
+      { game: 85, label: 'PK Specialist', type: 'PK', color: 'crimson', phi: 3.5 },
+      { game: 90, label: 'Playoff Debut', type: 'OT', color: 'white', phi: 5.8 }
+    ];
+
+    let currentGame = 0;
+    let shiftsInCurrentGame = 0;
+    const maxShiftsPerGame = 28;
+
+    for (let league of ['NCAA', 'AHL', 'NHL']) {
+      const count = leagueShiftCounts[league];
+      for (let i = 0; i < count; i++) {
+        if (shiftsInCurrentGame >= maxShiftsPerGame || r() < 0.15) {
+          currentGame++;
+          shiftsInCurrentGame = 0;
+        }
+        shiftsInCurrentGame++;
+        shiftId++;
+
+        // Base Φ by league progression
+        let basePhi = league === 'NCAA' ? rn(0.8, 2.5) : league === 'AHL' ? rn(1.2, 3.5) : rn(1.8, 5.0);
+        // Shift type distribution
+        const typeRoll = r();
+        let type, color, phiMod;
+        if (typeRoll < 0.55) { type = '5v5'; color = 'teal'; phiMod = 1.0; }
+        else if (typeRoll < 0.75) { type = 'PK'; color = 'crimson'; phiMod = 1.15; }
+        else if (typeRoll < 0.92) { type = 'PP'; color = 'gold'; phiMod = 1.25; }
+        else { type = 'OT'; color = 'white'; phiMod = 1.4; }
+
+        const phi = Math.min(8, basePhi * phiMod * rn(0.85, 1.15));
+        const decisionDensity = rn(0.3, 1.0);
+        const contactCount = ri(0, 8);
+        const zoneTransitions = ri(1, 6);
+        const lactateProxy = rn(0.5, 4.0);
+        const hrvProxy = rn(0.2, 0.9);
+
+        // Day index for fade (exponential decay τ=14 days)
+        const dayIndex = currentGame * 2.5 + league === 'NCAA' ? 0 : league === 'AHL' ? 120 : 240;
+        const fade = Math.exp(-dayIndex / 14 / 10); // scaled for visual
+
+        shifts.push({
+          id: shiftId,
+          game: currentGame,
+          league,
+          type,
+          color,
+          phi,
+          decisionDensity,
+          contactCount,
+          zoneTransitions,
+          lactateProxy,
+          hrvProxy,
+          dayIndex,
+          fade: Math.max(0.15, fade),
+          xStart: 50 + (shiftId / 342) * 1750, // spread across width
+          yBase: 60 + (currentGame / 96) * 680 // 96 total games approx
+        });
+      }
+    }
+
+    // Add branch shifts
+    branchEvents.forEach((ev, idx) => {
+      shiftId++;
+      shifts.push({
+        id: shiftId,
+        game: ev.game,
+        league: 'NHL',
+        type: ev.type,
+        color: ev.color,
+        phi: ev.phi,
+        decisionDensity: rn(0.7, 1.0),
+        contactCount: ev.type === 'PK' ? ri(4, 8) : ri(0, 3),
+        zoneTransitions: ri(3, 6),
+        lactateProxy: rn(2, 5),
+        hrvProxy: rn(0.3, 0.6),
+        dayIndex: ev.game * 2.5 + 240,
+        fade: 1.0,
+        xStart: 50 + (ev.game / 96) * 1750,
+        yBase: 60 + (ev.game / 96) * 680,
+        isBranch: true,
+        branchLabel: ev.label,
+        branchIndex: idx
+      });
+    });
+
+    // Sort by game then x
+    shifts.sort((a, b) => a.game - b.game || a.xStart - b.xStart);
+
+    // ============================================================
+    // SVG CONSTRUCTION
+    // ============================================================
+    const svg = document.documentElement;
+    const layerNCAA = document.getElementById('layerNCAA');
+    const layerAHL = document.getElementById('layerAHL');
+    const layerNHL = document.getElementById('layerNHL');
+    const branchNodes = document.getElementById('branchNodes');
+    const gridLines = document.getElementById('gridLines');
+    const tooltip = document.getElementById('tooltip');
+    const phiTotalText = document.getElementById('phiTotalText');
+    const handleGlow = document.querySelector('.handle-glow');
+
+    // Grid lines every 10 games
+    for (let g = 10; g <= 96; g += 10) {
+      const y = 60 + (g / 96) * 680;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '50'); line.setAttribute('x2', '1870');
+      line.setAttribute('y1', y); line.setAttribute('y2', y);
+      line.classList.add('decade-line');
+      gridLines.appendChild(line);
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', '44'); label.setAttribute('y', y + 3);
+      label.classList.add('decade-label'); label.textContent = `G${g}`;
+      gridLines.appendChild(label);
+    }
+    // League boundary labels
+    const leagueBounds = [
+      { game: 1, label: 'NCAA 2019–20', y: 60 },
+      { game: 35, label: 'AHL 2020–21', y: 60 + (35/96)*680 },
+      { game: 71, label: 'NHL 2021–22', y: 60 + (71/96)*680 }
+    ];
+    leagueBounds.forEach(lb => {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '50'); line.setAttribute('x2', '1870');
+      line.setAttribute('y1', lb.y); line.setAttribute('y2', lb.y);
+      line.setAttribute('stroke', '#00ffcc'); line.setAttribute('stroke-width', '1.5');
+      line.setAttribute('stroke-dasharray', '8,4'); line.setAttribute('opacity', '0.6');
+      gridLines.appendChild(line);
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', '56'); label.setAttribute('y', lb.y - 6);
+      label.classList.add('league-label'); label.textContent = lb.label;
+      gridLines.appendChild(label);
+    });
+
+    // Color gradients by type
+    const gradMap = { teal: 'url(#tealGrad)', crimson: 'url(#crimsonGrad)', gold: 'url(#goldGrad)', white: 'url(#whiteGrad)' };
+
+    // Ribbon path generation: quadratic bezier with slight vertical noise
+    function makeRibbonPath(shift, width) {
+      const x0 = shift.xStart;
+      const y0 = shift.yBase + rn(-2, 2);
+      const x1 = x0 + rn(40, 120); // shift duration horizontally
+      const y1 = y0 + rn(-8, 8);
+      const xm = (x0 + x1) / 2 + rn(-10, 10);
+      const ym = (y0 + y1) / 2 + rn(-5, 5);
+      // Ribbon as thick line with tapered ends
+      return `M${x0.toFixed(1)},${y0.toFixed(1)} Q${xm.toFixed(1)},${ym.toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+    }
+
+    // Calculate career Φ-total for handle glow
+    const careerPhi = shifts.reduce((sum, s) => sum + s.phi, 0);
+    phiTotalText.textContent = `Φ-total: ${careerPhi.toFixed(2)}`;
+    handleGlow.setAttribute('opacity', Math.min(1, careerPhi / 800));
+
+    // Track expanded branches
+    const expandedBranches = new Set();
+
+    // Render ribbons
+    shifts.forEach(shift => {
+      const layer = shift.league === 'NCAA' ? layerNCAA : shift.league === 'AHL' ? layerAHL : layerNHL;
+      const strokeWidth = Math.max(0.5, Math.min(8, shift.phi * shift.fade * 1.2));
+      const opacity = Math.max(0.25, shift.fade);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const d = makeRibbonPath(shift, strokeWidth);
+      path.setAttribute('d', d);
+      path.setAttribute('stroke', gradMap[shift.color]);
+      path.setAttribute('stroke-width', strokeWidth.toFixed(2));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('opacity', opacity.toFixed(2));
+      path.setAttribute('filter', 'url(#ridgeEffect)');
+      path.classList.add('ribbon');
+      path.dataset.shift = JSON.stringify(shift);
+      layer.appendChild(path);
+
+      // Branch node marker
+      if (shift.isBranch) {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', shift.xStart);
+        circle.setAttribute('cy', shift.yBase);
+        circle.setAttribute('r', '6');
+        circle.setAttribute('fill', 'url(#branchPulse)');
+        circle.classList.add('branch-node', 'branch-pulse');
+        circle.dataset.branchIndex = shift.branchIndex;
+        circle.dataset.expanded = 'false';
+        branchNodes.appendChild(circle);
+      }
+    });
+
+    // ============================================================
+    // AUDIO SYNTHESIS (Web Audio API)
+    // ============================================================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playShiftSignature(shift) {
+      const ctx = getAudioCtx();
+      const now = ctx.currentTime;
+      const dur = 3.0;
+
+      // Master gain
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.15, now);
+      master.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      master.connect(ctx.destination);
+
+      // Spectral centroid = decision density (200Hz - 4000Hz)
+      const centroid = 200 + shift.decisionDensity * 3800;
+      // Roughness = contact count (amplitude modulation depth)
+      const roughness = 0.1 + shift.contactCount * 0.1;
+      // Reverb tail = zone transitions
+      const reverbTime = 0.3 + shift.zoneTransitions * 0.15;
+
+      // Primary oscillator bank (harmonic coherence for smooth breakouts)
+      const oscCount = 4;
+      for (let i = 0; i < oscCount; i++) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const harmonic = i + 1;
+        osc.type = shift.type === 'PP' || shift.type === 'OT' ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(centroid * harmonic * 0.5, now);
+        osc.frequency.exponentialRampToValueAtTime(centroid * harmonic * 0.3, now + dur);
+        gain.gain.setValueAtTime(0.1 / harmonic, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(master);
+        osc.start(now);
+        osc.stop(now + dur);
+      }
+
+      // Noise burst for blocked shots / high contact
+      if (shift.contactCount > 3) {
+        const noise = ctx.createBufferSource();
+        const buffer = ctx.createBuffer(1, ctx.sampleRate * 0.15, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.1));
+        noise.buffer = buffer;
+        const noiseFilter = ctx.createBiquadFilter();
+        noiseFilter.type = 'highpass';
+        noiseFilter.frequency.value = 2000;
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.08 * (shift.contactCount / 8), now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        noise.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        noiseGain.connect(master);
+        noise.start(now);
+      }
+
+      // Reverb simulation via feedback delay
+      if (shift.zoneTransitions > 2) {
+        const delay = ctx.createDelay(2.0);
+        delay.delayTime.value = reverbTime;
+        const feedback = ctx.createGain();
+        feedback.gain.value = 0.35;
+        const damp = ctx.createBiquadFilter();
+        damp.type = 'lowpass';
+        damp.frequency.value = 1500;
+        delay.connect(damp);
+        damp.connect(feedback);
+        feedback.connect(delay);
+        delay.connect(master);
+        // Feed master into delay for a moment
+        const tap = ctx.createGain();
+        tap.gain.value = 0.1;
+        master.connect(tap);
+        tap.connect(delay);
+      }
+
+      // Binaural panning (subtle)
+      const pan = ctx.createStereoPanner();
+      pan.pan.setValueAtTime((Math.random() - 0.5) * 0.4, now);
+      master.disconnect();
+      master.connect(pan);
+      pan.connect(ctx.destination);
+    }
+
+    // ============================================================
+    // INTERACTION
+    // ============================================================
+    let hoverTimeout = null;
+    let currentHover = null;
+
+    function showTooltip(shift, clientX, clientY) {
+      const tt = tooltip;
+      tt.style.display = 'block';
+      // Position near cursor but within bounds
+      let x = clientX + 20;
+      let y = clientY - 80;
+      if (x + 300 > 1920) x = clientX - 320;
+      if (y < 0) y = 20;
+      if (y + 180 > 800) y = 800 - 180;
+      tt.setAttribute('transform', `translate(${x},${y})`);
+
+      document.getElementById('ttTitle').textContent = `Shift #${shift.id} · ${shift.league}`;
+      document.getElementById('ttGame').querySelector('.tooltip-value').textContent = shift.game;
+      document.getElementById('ttShift').querySelector('.tooltip-value').textContent = `${shift.type} · Φ=${shift.phi.toFixed(2)}`;
+      document.getElementById('ttPhi').querySelector('.tooltip-value').textContent = shift.phi.toFixed(3);
+      document.getElementById('ttType').querySelector('.tooltip-value').textContent = shift.type;
+      document.getElementById('ttDensity').querySelector('.tooltip-value').textContent = (shift.decisionDensity * 100).toFixed(0) + '%';
+      document.getElementById('ttContact').querySelector('.tooltip-value').textContent = shift.contactCount;
+      document.getElementById('ttZone').querySelector('.tooltip-value').textContent = shift.zoneTransitions;
+
+      // Bars
+      const bars = document.getElementById('ttBars').children;
+      bars[0].setAttribute('width', (shift.decisionDensity * 100).toFixed(0));
+      bars[1].setAttribute('width', (shift.contactCount / 8 * 100).toFixed(0));
+      bars[2].setAttribute('width', (shift.zoneTransitions / 6 * 100).toFixed(0));
+
+      // Play audio
+      playShiftSignature(shift);
+    }
+
+    function hideTooltip() {
+      tooltip.style.display = 'none';
+    }
+
+    // Ribbon hover
+    svg.addEventListener('mousemove', e => {
+      const target = e.target;
+      if (target.classList.contains('ribbon')) {
+        if (currentHover !== target) {
+          currentHover = target;
+          clearTimeout(hoverTimeout);
+          hoverTimeout = setTimeout(() => {
+            const shift = JSON.parse(target.dataset.shift);
+            showTooltip(shift, e.clientX, e.clientY);
+          }, 80);
+        }
+      } else {
+        clearTimeout(hoverTimeout);
+        if (currentHover) {
+          currentHover = null;
+          hideTooltip();
+        }
+      }
+    });
+
+    svg.addEventListener('mouseleave', () => {
+      clearTimeout(hoverTimeout);
+      currentHover = null;
+      hideTooltip();
+    });
+
+    // Branch click -> expand subtree
+    branchNodes.addEventListener('click', e => {
+      const node = e.target.closest('.branch-node');
+      if (!node) return;
+      const idx = parseInt(node.dataset.branchIndex);
+      const expanded = node.dataset.expanded === 'true';
+      node.dataset.expanded = expanded ? 'false' : 'true';
+      node.classList.toggle('expanded', !expanded);
+
+      if (!expanded) {
+        // Generate subtree ribbons (3-5 child shifts)
+        const parentShift = shifts.find(s => s.isBranch && s.branchIndex === idx);
+        if (!parentShift) return;
+        const childCount = ri(3, 5);
+        for (let c = 0; c < childCount; c++) {
+          shiftId++;
+          const childShift = {
+            id: shiftId,
+            game: parentShift.game,
+            league: 'NHL',
+            type: pick(['5v5', 'PK', 'PP']),
+            color: pick(['teal', 'crimson', 'gold']),
+            phi: rn(parentShift.phi * 0.6, parentShift.phi * 0.9),
+            decisionDensity: rn(0.5, 0.9),
+            contactCount: ri(0, 5),
+            zoneTransitions: ri(2, 5),
+            lactateProxy: rn(1, 3),
+            hrvProxy: rn(0.4, 0.8),
+            dayIndex: parentShift.dayIndex + c * 0.5,
+            fade: 0.9,
+            xStart: parentShift.xStart + 30 + c * 40,
+            yBase: parentShift.yBase + rn(-15, 15),
+            isSubBranch: true,
+            parentBranch: idx
+          };
+          shifts.push(childShift);
+          // Render immediately
+          const strokeWidth = Math.max(0.5, Math.min(6, childShift.phi * 1.1));
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', makeRibbonPath(childShift, strokeWidth));
+          path.setAttribute('stroke', gradMap[childShift.color]);
+          path.setAttribute('stroke-width', strokeWidth.toFixed(2));
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('stroke-linejoin', 'round');
+          path.setAttribute('opacity', '0.85');
+          path.setAttribute('filter', 'url(#ridgeEffect)');
+          path.classList.add('ribbon', 'expanded');
+          path.dataset.shift = JSON.stringify(childShift);
+          layerNHL.appendChild(path);
+        }
+      } else {
+        // Remove subtree ribbons
+        const toRemove = [];
+        layerNHL.querySelectorAll('.ribbon.expanded').forEach(el => {
+          const s = JSON.parse(el.dataset.shift);
+          if (s.parentBranch === idx) toRemove.push(el);
+        });
+        toRemove.forEach(el => el.remove());
+        shifts = shifts.filter(s => !(s.isSubBranch && s.parentBranch === idx));
+      }
+    });
+
+    // Keyboard accessibility
+    svg.setAttribute('tabindex', '0');
+    svg.addEventListener('keydown', e => {
+      if (e.key === 'Escape') hideTooltip();
+    });
+
+    // Initialize audio on first interaction
+    svg.addEventListener('click', () => getAudioCtx(), { once: true });
+    svg.addEventListener('mousemove', () => getAudioCtx(), { once: true });
+
+    console.log(`Bench Door Φ-Stratigraphy rendered: ${shifts.length} passages, career Φ = ${careerPhi.toFixed(2)}`);
+  ]]></script>
+</svg>
