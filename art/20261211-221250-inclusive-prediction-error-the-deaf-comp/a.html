@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inclusive Prediction Error: The Deaf Composer's Score</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0806;
+    color: #e8dcc8;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+  .container { width: 100%; max-width: 900px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  h1 { font-size: clamp(1.4rem, 4vw, 2.2rem); font-weight: 300; letter-spacing: 0.08em; text-align: center; line-height: 1.3; margin-bottom: 8px; }
+  .subtitle { font-size: 0.85rem; color: #9a8a72; text-align: center; max-width: 600px; line-height: 1.5; }
+  #canvas { width: 100%; max-width: 700px; aspect-ratio: 4/3; border-radius: 4px; background: #050403; box-shadow: 0 0 60px rgba(120,80,40,0.15), inset 0 0 80px rgba(0,0,0,0.8); display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; width: 100%; max-width: 700px; }
+  button {
+    padding: 14px 36px;
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+  }
+  #playBtn { background: linear-gradient(180deg, #c8a878, #9a7a4a); color: #0d0a08; box-shadow: 0 4px 20px rgba(158,122,74,0.3); }
+  #playBtn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 28px rgba(158,122,74,0.45); }
+  #playBtn:active:not(:disabled) { transform: translateY(0); }
+  #playBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #stopBtn { background: #1e1a16; color: #c8a878; border: 1px solid #3a3228; }
+  #stopBtn:hover { background: #2a241c; border-color: #5a4a38; }
+  .info { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: center; font-size: 0.8rem; color: #7a6a52; font-family: ui-monospace, SFMono-Regular, monospace; }
+  .info span { display: flex; align-items: center; gap: 6px; }
+  .indicator { width: 10px; height: 10px; border-radius: 50%; background: #3a3228; transition: all 0.3s; }
+  .indicator.active { background: #c8a878; box-shadow: 0 0 12px #c8a878; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; font-size: 0.7rem; color: #6a5a42; font-family: ui-monospace, SFMono-Regular, monospace; padding: 8px 0 4px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-color { width: 18px; height: 4px; border-radius: 2px; }
+  @media (max-width: 600px) { .container { padding: 16px; } h1 { font-size: 1.3rem; } .controls { flex-direction: column; } button { width: 100%; max-width: 280px; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Inclusive Prediction Error</h1>
+  <p class="subtitle">The Deaf Composer's Score — a tactile politics of perception</p>
+  <canvas id="canvas"></canvas>
+  <div class="controls">
+    <button id="playBtn">Begin</button>
+    <button id="stopBtn" disabled>Stop</button>
+  </div>
+  <div class="info">
+    <span><span class="indicator" id="indLeft"></span> Left Foot (FL)</span>
+    <span><span class="indicator" id="indRight"></span> Right Foot (FR)</span>
+    <span><span class="indicator" id="indHand"></span> Hand Pad</span>
+    <span>Time: <span id="timeDisplay">0:00 / 12:00</span></span>
+    <span>Phase: <span id="phaseDisplay">—</span></span>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><span class="legend-color" style="background: linear-gradient(90deg, #2a241c, #c8a878);"></span> Vibration intensity</div>
+    <div class="legend-item"><span class="legend-color" style="background: linear-gradient(90deg, #3a1a1a, #a84848);"></span> Beating / roughness</div>
+    <div class="legend-item"><span class="legend-color" style="background: linear-gradient(90deg, #1a3a2a, #48a878);"></span> Phase alignment / smoothness</div>
+  </div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const playBtn = document.getElementById('playBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const phaseDisplay = document.getElementById('phaseDisplay');
+  const indicators = {
+    left: document.getElementById('indLeft'),
+    right: document.getElementById('indRight'),
+    hand: document.getElementById('indHand')
+  };
+
+  let audioCtx = null;
+  let startTime = 0;
+  let animationId = null;
+  let isPlaying = false;
+  let masterGain = null;
+
+  // Transducer nodes: FL, FR, RL, RR, Hand
+  const transducers = {}
+  const positions = {
+    FL: { x: 0.15, y: 0.85, label: 'FL' },
+    FR: { x: 0.85, y: 0.85, label: 'FR' },
+    RL: { x: 0.15, y: 0.15, label: 'RL' },
+    RR: { x: 0.85, y: 0.15, label: 'RR' },
+    Hand: { x: 0.5, y: 0.5, label: 'HAND' }
+  };
+
+  // Score: timeline of events in seconds
+  // Each event: { time, duration, transducers: { id: { freq, freq2, phaseOffset, gain } } }
+  const score = [
+    // 0:00 - 2:00  Fundamental 35Hz all corners, 37Hz at FL only (2Hz beat)
+    { time: 0, duration: 120, transducers: {
+      FL: { freq: 35, freq2: 37, phaseOffset: 0, gain: 0.35 },
+      FR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      Hand: { freq: 140, freq2: 143, phaseOffset: Math.PI, gain: 0.25 }
+    }},
+    // 2:00 - 4:00  Beat narrows to 1Hz (36Hz at FL)
+    { time: 120, duration: 120, transducers: {
+      FL: { freq: 35, freq2: 36, phaseOffset: 0, gain: 0.35 },
+      FR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      Hand: { freq: 140, freq2: 141, phaseOffset: Math.PI, gain: 0.25 }
+    }},
+    // 4:00 - 6:00  Beat narrows to 0.5Hz (35.5Hz at FL)
+    { time: 240, duration: 120, transducers: {
+      FL: { freq: 35, freq2: 35.5, phaseOffset: 0, gain: 0.35 },
+      FR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      Hand: { freq: 140, freq2: 140.5, phaseOffset: Math.PI, gain: 0.25 }
+    }},
+    // 6:00 - 8:00  Beat narrows to 0.1Hz (35.1Hz at FL) - very slow tide
+    { time: 360, duration: 120, transducers: {
+      FL: { freq: 35, freq2: 35.1, phaseOffset: 0, gain: 0.35 },
+      FR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.35 },
+      Hand: { freq: 140, freq2: 140.1, phaseOffset: Math.PI, gain: 0.25 }
+    }},
+    // 8:00 - 9:30  Phase alignment - resolution (90 seconds)
+    { time: 480, duration: 90, transducers: {
+      FL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.4 },
+      FR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.4 },
+      RL: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.4 },
+      RR: { freq: 35, freq2: null, phaseOffset: 0, gain: 0.4 },
+      Hand: { freq: 140, freq2: null, phaseOffset: 0, gain: 0.3 }
+    }},
+    // 9:30 - 11:00  New cluster: 55, 58, 62 Hz three-way beating
+    { time: 570, duration: 90, transducers: {
+      FL: { freq: 55, freq2: 58, freq3: 62, phaseOffset: 0, gain: 0.3 },
+      FR: { freq: 55, freq2: 58, freq3: 62, phaseOffset: 2.094, gain: 0.3 },
+      RL: { freq: 55, freq2: 58, freq3: 62, phaseOffset: 4.188, gain: 0.3 },
+      RR: { freq: 55, freq2: 58, freq3: 62, phaseOffset: 1.047, gain: 0.3 },
+      Hand: { freq: 220, freq2: 232, freq3: 248, phaseOffset: Math.PI, gain: 0.2 }
+    }},
+    // 11:00 - 12:00  Final resolution - all lock to 55Hz
+    { time: 660, duration: 60, transducers: {
+      FL: { freq: 55, freq2: null, phaseOffset: 0, gain: 0.35 },
+      FR: { freq: 55, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RL: { freq: 55, freq2: null, phaseOffset: 0, gain: 0.35 },
+      RR: { freq: 55, freq2: null, phaseOffset: 0, gain: 0.35 },
+      Hand: { freq: 220, freq2: null, phaseOffset: 0, gain: 0.25 }
+    }}
+  ];
+
+  // Visual state
+  const visualState = {
+    FL: { amp: 0, beat: 0, phase: 0, smooth: 0 },
+    FR: { amp: 0, beat: 0, phase: 0, smooth: 0 },
+    RL: { amp: 0, beat: 0, phase: 0, smooth: 0 },
+    RR: { amp: 0, beat: 0, phase: 0, smooth: 0 },
+    Hand: { amp: 0, beat: 0, phase: 0, smooth: 0 }
+  };
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const maxW = Math.min(700, rect.width);
+    const h = maxW * 0.75;
+    canvas.width = maxW * window.devicePixelRatio;
+    canvas.height = h * window.devicePixelRatio;
+    canvas.style.width = maxW + 'px';
+    canvas.style.height = h + 'px';
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  }
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.6;
+    masterGain.connect(audioCtx.destination);
+
+    Object.keys(positions).forEach(id => {
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0;
+      gain.connect(masterGain);
+      transducers[id] = { gain, oscillators: [] };
+    });
+  }
+
+  function scheduleScore() {
+    const now = audioCtx.currentTime;
+    score.forEach(segment => {
+      const segStart = startTime + segment.time;
+      const segEnd = segStart + segment.duration;
+
+      Object.entries(segment.transducers).forEach(([id, params]) => {
+        const t = transducers[id];
+        if (!t) return;
+
+        // Ramp gain up at segment start
+        t.gain.gain.setValueAtTime(0, segStart - 0.1);
+        t.gain.gain.linearRampToValueAtTime(params.gain, segStart);
+        t.gain.gain.setValueAtTime(params.gain, segEnd);
+        t.gain.gain.linearRampToValueAtTime(0, segEnd + 0.5);
+
+        // Stop previous oscillators
+        t.oscillators.forEach(o => {
+          try { o.stop(segStart); } catch(e) {}
+        });
+        t.oscillators = [];
+
+        // Create oscillators for this segment
+        const freqs = [params.freq, params.freq2, params.freq3].filter(f => f != null);
+        freqs.forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = f;
+          if (params.phaseOffset && i > 0) {
+            // Approximate phase offset by delaying start
+            const period = 1 / f;
+            const delay = (params.phaseOffset / (2 * Math.PI)) * period;
+            osc.start(segStart + delay);
+          } else {
+            osc.start(segStart);
+          }
+          osc.stop(segEnd + 0.5);
+          osc.connect(t.gain);
+          t.oscillators.push(osc);
+        });
+      });
+    });
+  }
+
+  function updateVisual(elapsed) {
+    // Find current segment
+    let currentSeg = score[0];
+    for (const seg of score) {
+      if (elapsed >= seg.time) currentSeg = seg;
+      else break;
+    }
+
+    // Update phase display
+    const segProgress = (elapsed - currentSeg.time) / currentSeg.duration;
+    let phaseName = 'dissonance';
+    if (elapsed >= 480 && elapsed < 570) phaseName = 'resolution — phase lock';
+    else if (elapsed >= 570 && elapsed < 660) phaseName = 'three-way beating';
+    else if (elapsed >= 660) phaseName = 'final resolution';
+    else if (elapsed >= 360) phaseName = 'slow tide (0.1 Hz)';
+    else if (elapsed >= 240) phaseName = 'narrowing (0.5 Hz)';
+    else if (elapsed >= 120) phaseName = 'narrowing (1 Hz)';
+    phaseDisplay.textContent = phaseName;
+
+    // Compute visual state for each transducer
+    Object.keys(positions).forEach(id => {
+      const params = currentSeg.transducers[id];
+      if (!params) return;
+
+      const t = visualState[id];
+      const freqs = [params.freq, params.freq2, params.freq3].filter(f => f != null);
+      
+      if (freqs.length === 1) {
+        // Pure tone - smooth
+        t.smooth = 1;
+        t.beat = 0;
+        t.amp = 0.5 + 0.5 * Math.sin(elapsed * freqs[0] * 2 * Math.PI);
+      } else if (freqs.length === 2) {
+        // Beating
+        t.smooth = 0;
+        const beatRate = Math.abs(freqs[1] - freqs[0]);
+        t.beat = 0.5 + 0.5 * Math.sin(elapsed * beatRate * 2 * Math.PI);
+        const avgFreq = (freqs[0] + freqs[1]) / 2;
+        t.amp = (1 + t.beat) * 0.5 * (0.5 + 0.5 * Math.sin(elapsed * avgFreq * 2 * Math.PI));
+      } else if (freqs.length === 3) {
+        // Three-way beating - complex roughness
+        t.smooth = 0;
+        const b1 = Math.abs(freqs[1] - freqs[0]);
+        const b2 = Math.abs(freqs[2] - freqs[1]);
+        const b3 = Math.abs(freqs[2] - freqs[0]);
+        t.beat = (Math.sin(elapsed * b1 * 2 * Math.PI) + Math.sin(elapsed * b2 * 2 * Math.PI) + Math.sin(elapsed * b3 * 2 * Math.PI)) / 3;
+        t.beat = 0.5 + 0.5 * t.beat;
+        const avgFreq = freqs.reduce((a,b)=>a+b,0)/3;
+        t.amp = (1 + t.beat) * 0.5 * (0.5 + 0.5 * Math.sin(elapsed * avgFreq * 2 * Math.PI));
+      }
+      t.phase = (elapsed * params.freq) % 1;
+    });
+
+    // Update indicators
+    ['left', 'right', 'hand'].forEach((key, i) => {
+      const ids = ['FL', 'FR', 'Hand'];
+      const v = visualState[ids[i]];
+      if (v.amp > 0.1) {
+        indicators[key].classList.add('active');
+      } else {
+        indicators[key].classList.remove('active');
+      }
+    });
+  }
+
+  function draw() {
+    const w = canvas.width / window.devicePixelRatio;
+    const h = canvas.height / window.devicePixelRatio;
+    
+    ctx.fillStyle = '#050403';
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw floor outline
+    ctx.strokeStyle = 'rgba(120,80,40,0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(w*0.08, h*0.08, w*0.84, h*0.84);
+
+    // Draw each transducer
+    Object.entries(positions).forEach(([id, pos]) => {
+      const x = pos.x * w;
+      const y = pos.y * h;
+      const v = visualState[id];
+      const isHand = id === 'Hand';
+      const baseRadius = isHand ? 60 : 45;
+
+      // Outer glow rings - vibration field
+      const rings = 8;
+      for (let r = 0; r < rings; r++) {
+        const progress = r / rings;
+        const radius = baseRadius + progress * (isHand ? 80 : 60) + v.amp * (isHand ? 40 : 30);
+        const alpha = (1 - progress) * 0.15 * (0.5 + v.amp * 0.5);
+        
+        let hue, sat;
+        if (v.smooth > 0.5) {
+          // Smooth - teal/green
+          hue = 160; sat = 60;
+        } else if (v.beat > 0.5) {
+          // Beating - amber/red
+          hue = 30; sat = 80;
+        } else {
+          // Rough - deep red
+          hue = 10; sat = 70;
+        }
+        
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsla(${hue}, ${sat}%, 50%, ${alpha})`;
+        ctx.lineWidth = isHand ? 2 : 1.5;
+        ctx.stroke();
+      }
+
+      // Central core
+      const coreRadius = baseRadius * (0.4 + v.amp * 0.4);
+      const gradient = ctx.createRadialGradient(x, y, 0, x, y, coreRadius);
+      if (v.smooth > 0.5) {
+        gradient.addColorStop(0, 'hsla(160, 70%, 60%, 0.9)');
+        gradient.addColorStop(1, 'hsla(160, 60%, 20%, 0)');
+      } else if (v.beat > 0.5) {
+        gradient.addColorStop(0, 'hsla(35, 80%, 55%, 0.9)');
+        gradient.addColorStop(0.5, `hsla(35, 80%, 40%, ${0.5 + v.beat * 0.3})`);
+        gradient.addColorStop(1, 'hsla(20, 60%, 10%, 0)');
+      } else {
+        gradient.addColorStop(0, 'hsla(15, 70%, 50%, 0.9)');
+        gradient.addColorStop(1, 'hsla(15, 60%, 10%, 0)');
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, coreRadius, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      // Interference pattern lines for beating
+      if (v.beat > 0.3 && v.smooth < 0.5) {
+        const lines = 12;
+        for (let i = 0; i < lines; i++) {
+          const angle = (i / lines) * Math.PI * 2 + elapsed * 0.5;
+          const len = baseRadius * (0.5 + v.beat * 0.8);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+          ctx.strokeStyle = `hsla(35, 80%, 45%, ${0.15 * v.beat})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      // Phase lock indicator - smooth rotating highlight when aligned
+      if (v.smooth > 0.5) {
+        const angle = elapsed * 0.8;
+        const highlightLen = baseRadius * 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(angle) * baseRadius * 0.8, y + Math.sin(angle) * baseRadius * 0.8);
+        ctx.lineTo(x + Math.cos(angle) * highlightLen, y + Math.sin(angle) * highlightLen);
+        ctx.strokeStyle = `hsla(160, 70%, 70%, ${0.4 + 0.3 * Math.sin(elapsed * 4)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Label
+      ctx.fillStyle = 'rgba(200,180,140,0.6)';
+      ctx.font = `${isHand ? 11 : 9}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText(pos.label, x, y + (isHand ? -baseRadius - 18 : -baseRadius - 12));
+
+      // Frequency info
+      const seg = score.find(s => elapsed >= s.time) || score[0];
+      const params = seg.transducers[id];
+      if (params) {
+        const freqs = [params.freq, params.freq2, params.freq3].filter(f => f != null);
+        ctx.fillStyle = 'rgba(150,130,100,0.4)';
+        ctx.font = '8px ui-monospace, monospace';
+        ctx.fillText(freqs.join(' + ').replace(/\+/g, ' + ') + ' Hz', x, y + baseRadius + 18);
+      }
+    });
+
+    // Center connection lines - showing phase relationships
+    const centerX = w * 0.5;
+    const centerY = h * 0.5;
+    ['FL', 'FR', 'RL', 'RR'].forEach(id => {
+      const pos = positions[id];
+      const x = pos.x * w;
+      const y = pos.y * h;
+      const v = visualState[id];
+      const vHand = visualState.Hand;
+      
+      if (v.amp > 0.1 && vHand.amp > 0.1) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(centerX, centerY);
+        const phaseDiff = Math.abs(v.phase - vHand.phase);
+        const aligned = phaseDiff < 0.1 || phaseDiff > 0.9;
+        ctx.strokeStyle = aligned 
+          ? `hsla(160, 70%, 60%, ${0.3 * v.smooth})`
+          : `hsla(35, 80%, 45%, ${0.15 * (1 - v.smooth)})`;
+        ctx.lineWidth = aligned ? 2 : 1;
+        ctx.setLineDash(aligned ? [] : [8, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+
+    // Progress bar at bottom
+    const barY = h - 20;
+    const barW = w * 0.8;
+    const barX = (w - barW) / 2;
+    ctx.fillStyle = 'rgba(60,50,35,0.5)';
+    ctx.fillRect(barX, barY, barW, 4);
+    const progress = Math.min(elapsed / 720, 1);
+    const progGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    progGrad.addColorStop(0, '#9a7a4a');
+    progGrad.addColorStop(0.5, '#c8a878');
+    progGrad.addColorStop(1, '#48a878');
+    ctx.fillStyle = progGrad;
+    ctx.fillRect(barX, barY, barW * progress, 4);
+
+    // Segment markers
+    score.forEach(seg => {
+      if (seg.time > 0) {
+        const mx = barX + barW * (seg.time / 720);
+        ctx.fillStyle = 'rgba(200,180,140,0.5)';
+        ctx.fillRect(mx - 1, barY - 2, 2, 8);
+      }
+    });
+  }
+
+  let elapsed = 0;
+  function animate(timestamp) {
+    if (!isPlaying) return;
+    elapsed = timestamp / 1000 - startTime;
+    if (elapsed >= 720) {
+      stop();
+      return;
+    }
+    updateVisual(elapsed);
+    draw();
+    
+    const mins = Math.floor(elapsed / 60);
+    const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
+    timeDisplay.textContent = `${mins}:${secs} / 12:00`;
+
+    animationId = requestAnimationFrame(animate);
+  }
+
+  function start() {
+    initAudio();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    
+    startTime = performance.now() / 1000 - (elapsed || 0);
+    scheduleScore();
+    
+    isPlaying = true;
+    playBtn.disabled = true;
+    playBtn.textContent = 'Playing…';
+    stopBtn.disabled = false;
+    
+    animationId = requestAnimationFrame(animate);
+  }
+
+  function stop() {
+    isPlaying = false;
+    if (animationId) cancelAnimationFrame(animationId);
+    if (audioCtx) {
+      audioCtx.close();
+      audioCtx = null;
+    }
+    Object.keys(transducers).forEach(id => transducers[id].oscillators = []);
+    
+    elapsed = 0;
+    playBtn.disabled = false;
+    playBtn.textContent = 'Begin';
+    stopBtn.disabled = true;
+    timeDisplay.textContent = '0:00 / 12:00';
+    phaseDisplay.textContent = '—';
+    Object.values(indicators).forEach(el => el.classList.remove('active'));
+    Object.keys(visualState).forEach(k => { visualState[k] = { amp: 0, beat: 0, phase: 0, smooth: 0 }; });
+    draw();
+  }
+
+  playBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+
+  window.addEventListener('resize', () => {
+    ctx.setTransform(1,0,0,1,0,0);
+    resizeCanvas();
+    draw();
+  });
+
+  resizeCanvas();
+  draw();
+})();
+</script>
+</body>
+</html>

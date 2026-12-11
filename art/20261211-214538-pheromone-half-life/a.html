@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pheromone Half-Life</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #f5f0e8; font-family: system-ui, -apple-system, sans-serif; touch-action: none; }
+#canvas { display: block; width: 100vw; height: 100vh; background: #f5f0e8; }
+#ui { position: fixed; top: 12px; left: 12px; right: 12px; bottom: 12px; pointer-events: none; z-index: 10; }
+.panel { pointer-events: auto; background: rgba(245,240,232,0.95); border: 1px solid #c9b896; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #3d3528; backdrop-filter: blur(4px); box-shadow: 0 2px 8px rgba(61,53,40,0.08); }
+#top-panel { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; min-width: 300px; }
+#timeline-wrap { flex: 1; min-width: 200px; max-width: 400px; }
+#timeline { width: 100%; height: 6px; -webkit-appearance: none; appearance: none; background: #e8dfd0; border-radius: 3px; outline: none; cursor: pointer; }
+#timeline::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #c47a3a; cursor: pointer; border: 2px solid #f5f0e8; box-shadow: 0 1px 3px rgba(61,53,40,0.2); }
+#timeline::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #c47a3a; cursor: pointer; border: 2px solid #f5f0e8; }
+#year-label { font-weight: 600; color: #c47a3a; min-width: 48px; text-align: center; }
+#controls { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; padding-top: 8px; }
+.control-group { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+.control-group label { font-size: 11px; color: #7a6d58; text-transform: uppercase; letter-spacing: 0.5px; }
+.slider-wrap { display: flex; align-items: center; gap: 8px; }
+.slider { flex: 1; height: 5px; -webkit-appearance: none; appearance: none; background: #e8dfd0; border-radius: 2.5px; outline: none; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #c47a3a; cursor: pointer; border: 2px solid #f5f0e8; }
+.slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #c47a3a; cursor: pointer; border: 2px solid #f5f0e8; }
+.slider-value { font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; color: #3d3528; }
+.toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.toggle input { width: 16px; height: 16px; accent-color: #c47a3a; cursor: pointer; }
+.toggle span { font-size: 12px; color: #3d3528; }
+#legend { position: absolute; bottom: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+.legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #3d3528; }
+.legend-swatch { width: 24px; height: 6px; border-radius: 3px; }
+#info { position: absolute; top: 12px; right: 12px; pointer-events: auto; text-align: right; }
+#info .title { font-size: 14px; font-weight: 600; color: #3d3528; line-height: 1.3; }
+#info .subtitle { font-size: 11px; color: #7a6d58; margin-top: 2px; }
+#marker-btn { position: absolute; bottom: 12px; left: 12px; pointer-events: auto; padding: 8px 12px; background: #c47a3a; color: #f5f0e8; border: none; border-radius: 6px; font-size: 11px; font-weight: 500; cursor: pointer; opacity: 0.7; transition: opacity 0.2s; }
+#marker-btn:hover, #marker-btn:active { opacity: 1; }
+#marker-btn.active { background: #8b3a1a; opacity: 1; }
+#search-info { position: absolute; bottom: 50px; left: 12px; right: 12px; pointer-events: auto; background: rgba(245,240,232,0.95); border: 1px solid #c9b896; border-radius: 8px; padding: 8px 12px; font-size: 11px; color: #3d3528; display: none; }
+@media (max-width: 600px) {
+  #top-panel, #controls { left: 8px; right: 8px; transform: none; }
+  #timeline-wrap { max-width: none; }
+  .control-group { min-width: 120px; }
+  #legend { left: 12px; right: 12px; bottom: 12px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  #info { left: 12px; right: 12px; text-align: left; }
+}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="top-panel" class="panel">
+    <div id="timeline-wrap">
+      <input type="range" id="timeline" min="1950" max="2025" value="1950" step="1">
+      <span id="year-label">1950</span>
+    </div>
+  </div>
+  <div id="controls" class="panel">
+    <div class="control-group">
+      <label>Pheromone Half-Life (days)</label>
+      <div class="slider-wrap">
+        <input type="range" id="halfLife" class="slider" min="7" max="60" value="14" step="1">
+        <span id="halfLifeVal" class="slider-value">14</span>
+      </div>
+    </div>
+    <div class="control-group">
+      <label>Simulation Speed</label>
+      <div class="slider-wrap">
+        <input type="range" id="speed" class="slider" min="0.5" max="8" value="2" step="0.5">
+        <span id="speedVal" class="slider-value">2×</span>
+      </div>
+    </div>
+    <label class="toggle"><input type="checkbox" id="memoryLayer" checked><span>Human Memory Layer</span></label>
+    <label class="toggle"><input type="checkbox" id="soundEnabled" checked><span>Sound</span></label>
+  </div>
+  <div id="info">
+    <div class="title">Pheromone Half-Life</div>
+    <div class="subtitle">Dodderhill Parish · M5 Lesion · 1962</div>
+  </div>
+  <div id="legend">
+    <div class="legend-row"><div class="legend-swatch" style="background: linear-gradient(90deg, #e8c56d, #4a7c9e)"></div><span>Active → Decayed Trail</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: #3d3528"></div><span>Agent</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: #6b5b4a"></div><span>Motorway (post-1962)</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: linear-gradient(90deg, #ff6b35, #ffd700)"></div><span>Search Agent Path</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: rgba(196,122,58,0.4)"></div><span>Memory Layer</span></div>
+  </div>
+  <button id="marker-btn" title="Place forgotten path marker">Place Marker</button>
+  <div id="search-info"></div>
+</div>
+<script>
+// ===== CONFIGURATION =====
+const CONFIG = {
+  width: 0, height: 0, dpr: Math.min(window.devicePixelRatio || 1, 2),
+  numAgents: 2626,
+  baseYear: 1950, endYear: 2025,
+  motorwayYear: 1962,
+  gridCellSize: 8, // meters per cell
+  worldWidthM: 3200, worldHeightM: 2400, // ~3.2km x 2.4km parish
+  trailHalfLifeDefault: 14, // days
+  agentSpeed: 1.2, // m/s at 1x speed
+  depositRate: 0.8, // pheromone per step
+  maxPheromone: 1.0,
+  memoryDecayFactor: 0.3, // memory decays slower
+  soundEnabled: true
+};
+
+// ===== WORLD GEOMETRY (procedural Dodderhill) =====
+const RIVER_Y = 0.62; // normalized
+const MAST_X = 0.15, MAST_Y = 0.25;
+const A38_X = 0.78;
+const M5_Y = 0.48; // normalized, cuts east-west
+const OVERBRIDGE_X = 0.35; // Wychbold
+const UNDERPASS_X = 0.62; // Ladywood
+const JUNCTION_X = 0.85; // Junction 5
+
+// Key locations (normalized 0-1)
+const LOCATIONS = {
+  homes: [], // generated
+  school: { x: 0.45, y: 0.55, radius: 0.03 },
+  shop: { x: 0.52, y: 0.58, radius: 0.02 },
+  workNorth: { x: 0.5, y: 0.25, radius: 0.04 },
+  workSouth: { x: 0.5, y: 0.75, radius: 0.04 },
+  neighbor: { x: 0.48, y: 0.52, radius: 0.05 },
+  mast: { x: MAST_X, y: MAST_Y, radius: 0.02 },
+  overbridge: { x: OVERBRIDGE_X, y: M5_Y, radius: 0.02 },
+  underpass: { x: UNDERPASS_X, y: M5_Y, radius: 0.02 },
+  junction: { x: JUNCTION_X, y: M5_Y, radius: 0.03 }
+};
+
+// Generate home clusters (north and south of future M5)
+function generateHomes() {
+  const homes = [];
+  const clusters = [
+    { cx: 0.35, cy: 0.35, r: 0.12, count: 600 }, // NW village
+    { cx: 0.65, cy: 0.32, r: 0.1, count: 500 },  // NE
+    { cx: 0.3, cy: 0.68, r: 0.1, count: 550 },   // SW
+    { cx: 0.6, cy: 0.7, r: 0.11, count: 500 },   // SE
+    { cx: 0.5, cy: 0.5, r: 0.08, count: 476 }    // central
+  ];
+  for (const c of clusters) {
+    for (let i = 0; i < c.count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * c.r;
+      homes.push({ x: c.cx + Math.cos(angle) * rad, y: c.cy + Math.sin(angle) * rad });
+    }
+  }
+  LOCATIONS.homes = homes;
+}
+generateHomes();
+
+// ===== PHEROMONE FIELD =====
+class PheromoneField {
+  constructor(w, h, cellSize) {
+    this.cellSize = cellSize;
+    this.cols = Math.ceil(w / cellSize);
+    this.rows = Math.ceil(h / cellSize);
+    this.field = new Float32Array(this.cols * this.rows);
+    this.memoryField = new Float32Array(this.cols * this.rows);
+    this.halfLife = CONFIG.trailHalfLifeDefault;
+    this.decayFactor = Math.pow(0.5, 1 / (this.halfLife * 24 * 3600 / 1000)); // per sim second at 1x
+  }
+  setHalfLife(days) {
+    this.halfLife = days;
+    this.decayFactor = Math.pow(0.5, 1 / (days * 24 * 3600 / 1000));
+  }
+  idx(x, y) { return Math.floor(y) * this.cols + Math.floor(x); }
+  inBounds(x, y) { return x >= 0 && x < this.cols && y >= 0 && y < this.rows; }
+  deposit(x, y, amount, isMemory = false) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    if (!this.inBounds(ix, iy)) return;
+    const i = this.idx(ix, iy);
+    if (isMemory) {
+      this.memoryField[i] = Math.min(1, this.memoryField[i] + amount * 0.05);
+    } else {
+      this.field[i] = Math.min(CONFIG.maxPheromone, this.field[i] + amount);
+    }
+  }
+  get(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    if (!this.inBounds(ix, iy)) return 0;
+    return this.field[this.idx(ix, iy)];
+  }
+  getMemory(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    if (!this.inBounds(ix, iy)) return 0;
+    return this.memoryField[this.idx(ix, iy)];
+  }
+  decay(dt) { // dt in sim seconds
+    const factor = Math.pow(this.decayFactor, dt);
+    for (let i = 0; i < this.field.length; i++) {
+      this.field[i] *= factor;
+      this.memoryField[i] *= Math.pow(factor, CONFIG.memoryDecayFactor);
+    }
+  }
+  clear() { this.field.fill(0); this.memoryField.fill(0); }
+}
+
+// ===== AGENTS =====
+class Agent {
+  constructor(id, homeX, homeY) {
+    this.id = id;
+    this.x = homeX;
+    this.y = homeY;
+    this.homeX = homeX;
+    this.homeY = homeY;
+    this.state = 'home';
+    this.target = null;
+    this.targetType = null;
+    this.path = [];
+    this.pathIndex = 0;
+    this.waitTimer = 0;
+    this.activityCycle = Math.random() * 24 * 3600; // offset in seconds
+    this.color = `hsl(${30 + Math.random() * 20}, 60%, ${35 + Math.random() * 15}%)`;
+  }
+  pickActivity(simHour, motorwayExists) {
+    // Daily rhythm: sleep 0-6, morning commute 7-9, work 9-17, evening 17-22, sleep
+    const h = simHour % 24;
+    if (h < 6 || h >= 22) return { type: 'home', loc: { x: this.homeX, y: this.homeY } };
+    if (h >= 7 && h < 9) return this.pickWorkTarget(motorwayExists);
+    if (h >= 9 && h < 12) return { type: 'work', loc: this.targetType === 'workNorth' ? LOCATIONS.workNorth : LOCATIONS.workSouth };
+    if (h >= 12 && h < 13) return { type: 'shop', loc: LOCATIONS.shop };
+    if (h >= 13 && h < 17) return { type: 'work', loc: this.targetType === 'workNorth' ? LOCATIONS.workNorth : LOCATIONS.workSouth };
+    if (h >= 17 && h < 19) return { type: 'home', loc: { x: this.homeX, y: this.homeY } };
+    if (h >= 19 && h < 21) return Math.random() < 0.6 ? { type: 'neighbor', loc: LOCATIONS.neighbor } : { type: 'shop', loc: LOCATIONS.shop };
+    return { type: 'home', loc: { x: this.homeX, y: this.homeY } };
+  }
+  pickWorkTarget(motorwayExists) {
+    // 60% work north, 40% south
+    const workNorth = LOCATIONS.workNorth;
+    const workSouth = LOCATIONS.workSouth;
+    this.targetType = Math.random() < 0.6 ? 'workNorth' : 'workSouth';
+    return { type: 'work', loc: this.targetType === 'workNorth' ? workNorth : workSouth };
+  }
+  findPath(startX, startY, targetX, targetY, motorwayExists, field) {
+    // Simple A* on grid with motorway barrier
+    const cols = field.cols, rows = field.rows;
+    const sx = Math.floor(startX), sy = Math.floor(startY);
+    const tx = Math.floor(targetX), ty = Math.floor(targetY);
+    if (sx === tx && sy === ty) return [{ x: targetX, y: targetY }];
+    
+    const open = [];
+    const closed = new Uint8Array(cols * rows);
+    const gScore = new Float32Array(cols * rows);
+    const fScore = new Float32Array(cols * rows);
+    const cameFrom = new Int32Array(cols * rows);
+    gScore.fill(Infinity); fScore.fill(Infinity); cameFrom.fill(-1);
+    
+    const heuristic = (x, y) => Math.abs(x - tx) + Math.abs(y - ty);
+    const push = (x, y, g, f) => { open.push({ x, y, g, f }); };
+    const pop = () => { let best = 0; for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i; return open.splice(best, 1)[0]; };
+    
+    const startIdx = sy * cols + sx;
+    gScore[startIdx] = 0;
+    fScore[startIdx] = heuristic(sx, sy);
+    push(sx, sy, 0, fScore[startIdx]);
+    
+    const motorwayRow = motorwayExists ? Math.floor(M5_Y * rows) : -1;
+    const bridgeCols = [
+      Math.floor(OVERBRIDGE_X * cols),
+      Math.floor(UNDERPASS_X * cols),
+      Math.floor(JUNCTION_X * cols)
+    ];
+    
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    let iterations = 0;
+    while (open.length && iterations < 2000) {
+      const cur = pop();
+      if (cur.x === tx && cur.y === ty) break;
+      const curIdx = cur.y * cols + cur.x;
+      if (closed[curIdx]) continue;
+      closed[curIdx] = 1;
+      
+      for (const [dx, dy] of dirs) {
+        const nx = cur.x + dx, ny = cur.y + dy;
+        if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+        // Motorway barrier
+        if (motorwayExists && ny === motorwayRow && !bridgeCols.includes(nx)) continue;
+        const nIdx = ny * cols + nx;
+        if (closed[nIdx]) continue;
+        // Cost: prefer higher pheromone (lower cost)
+        const pher = field.field[nIdx];
+        const cost = 1.5 - pher * 0.8;
+        const g = cur.g + cost * (dx && dy ? 1.414 : 1);
+        if (g < gScore[nIdx]) {
+          cameFrom[nIdx] = curIdx;
+          gScore[nIdx] = g;
+          fScore[nIdx] = g + heuristic(nx, ny);
+          push(nx, ny, g, fScore[nIdx]);
+        }
+      }
+      iterations++;
+    }
+    // Reconstruct
+    const path = [];
+    let idx = ty * cols + tx;
+    if (cameFrom[idx] === -1 && (sx !== tx || sy !== ty)) {
+      // Direct fallback
+      return [{ x: targetX, y: targetY }];
+    }
+    while (idx !== -1) {
+      const x = idx % cols, y = Math.floor(idx / cols);
+      path.push({ x: x + 0.5, y: y + 0.5 });
+      idx = cameFrom[idx];
+    }
+    return path.reverse();
+  }
+  update(dt, simTime, motorwayExists, field, sound) {
+    this.waitTimer -= dt;
+    if (this.waitTimer > 0) return;
+    
+    const simHour = (simTime / 3600) % 24;
+    const desired = this.pickActivity(simHour, motorwayExists);
+    
+    if (this.state === 'home' && desired.type !== 'home') {
+      this.target = desired.loc;
+      this.state = 'moving';
+      this.path = this.findPath(this.x, this.y, this.target.x, this.target.y, motorwayExists, field);
+      this.pathIndex = 0;
+    } else if (this.state === 'moving') {
+      if (this.pathIndex < this.path.length) {
+        const next = this.path[this.pathIndex];
+        const dx = next.x - this.x, dy = next.y - this.y;
+        const dist = Math.hypot(dx, dy);
+        const speed = CONFIG.agentSpeed * (dt / 1000); // m per frame
+        if (dist < speed) {
+          this.x = next.x; this.y = next.y;
+          this.pathIndex++;
+        } else {
+          this.x += dx / dist * speed;
+          this.y += dy / dist * speed;
+        }
+        // Deposit pheromone
+        field.deposit(this.x, this.y, CONFIG.depositRate * (dt / 1000));
+        // Sound grain
+        if (sound && Math.random() < 0.02) sound.grain(this.x, this.y);
+      } else {
+        // Arrived
+        this.state = desired.type;
+        this.waitTimer = (Math.random() * 300 + 60) * 1000; // 1-6 min
+        if (desired.type === 'home') this.state = 'home';
+      }
+    } else if (this.state === desired.type) {
+      // Stay at location
+      this.waitTimer = Math.max(this.waitTimer, 1000);
+    } else {
+      // Need new target
+      this.target = desired.loc;
+      this.state = 'moving';
+      this.path = this.findPath(this.x, this.y, this.target.x, this.target.y, motorwayExists, field);
+      this.pathIndex = 0;
+    }
+  }
+}
+
+// ===== SOUND ENGINE =====
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.droneOsc = null;
+    this.droneGain = null;
+    this.pulseOscs = [];
+    this.pulseGains = [];
+    this.noiseBuffer = null;
+    this.enabled = false;
+    this.lastPulseTime = 0;
+    this.pulseInterval = 10000; // 0.1 Hz = 10s
+    this.trailPulseStrength = new Map(); // grid cell -> strength
+  }
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // Drone
+    this.droneOsc = this.ctx.createOscillator();
+    this.droneOsc.type = 'sine';
+    this.droneOsc.frequency.value = 55; // A1
+    this.droneGain = this.ctx.createGain();
+    this.droneGain.gain.value = 0.08;
+    this.droneOsc.connect(this.droneGain).connect(this.ctx.destination);
+    this.droneOsc.start();
+    // Pulse oscillators (3 for bridges)
+    for (let i = 0; i < 3; i++) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 110 + i * 2; // A2 + slight detune
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start();
+      this.pulseOscs.push(osc);
+      this.pulseGains.push(gain);
+    }
+    // Noise buffer for grains
+    const len = this.ctx.sampleRate * 0.1;
+    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.3));
+  }
+  setEnabled(v) {
+    this.enabled = v;
+    if (this.droneGain) this.droneGain.gain.value = v ? 0.08 : 0;
+  }
+  grain(x, y) {
+    if (!this.enabled || !this.ctx) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.003;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 800 + Math.random() * 1200;
+    filter.Q.value = 2;
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start();
+  }
+  updateTrailPulse(cellKey, strength) {
+    this.trailPulseStrength.set(cellKey, strength);
+  }
+  tick(simTime, motorwayExists) {
+    if (!this.enabled || !this.ctx) return;
+    // Pulse at 0.1 Hz
+    if (simTime - this.lastPulseTime > this.pulseInterval) {
+      this.lastPulseTime = simTime;
+      // Find strong trail cells
+      let maxStrength = 0, maxKey = null;
+      for (const [k, v] of this.trailPulseStrength) {
+        if (v > maxStrength) { maxStrength = v; maxKey = k; }
+      }
+      if (maxStrength > 0.3) {
+        // Trigger pulse on first oscillator
+        const gain = this.pulseGains[0];
+        gain.gain.setValueAtTime(0, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.04 * maxStrength, this.ctx.currentTime + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.5);
+      }
+      // Bridge pulses if motorway exists
+      if (motorwayExists) {
+        for (let i = 0; i < 3; i++) {
+          const gain = this.pulseGains[i];
+          const phase = (simTime / 10000 + i * 0.33) % 1;
+          if (phase < 0.02) {
+            gain.gain.setValueAtTime(0, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.03, this.ctx.currentTime + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.2);
+          }
+        }
+      }
+    }
+  }
+}
+
+// ===== SEARCH AGENT =====
+class SearchAgent {
+  constructor(field, motorwayExists) {
+    this.field = field;
+    this.motorwayExists = motorwayExists;
+    this.path = [];
+    this.found = false;
+    this.complete = false;
+    this.start = null;
+    this.goal = null;
+  }
+  startSearch(startX, startY, goalX, goalY) {
+    this.start = { x: startX, y: startY };
+    this.goal = { x: goalX, y: goalY };
+    this.path = this.findPathRecovery(startX, startY, goalX, goalY);
+    this.found = this.path.length > 1;
+    this.complete = true;
+  }
+  findPathRecovery(sx, sy, gx, gy) {
+    // Search using combined pheromone + memory field
+    const cols = this.field.cols, rows = this.field.rows;
+    const startIx = Math.floor(sx), startIy = Math.floor(sy);
+    const goalIx = Math.floor(gx), goalIy = Math.floor(gy);
+    
+    const open = [];
+    const closed = new Uint8Array(cols * rows);
+    const gScore = new Float32Array(cols * rows);
+    const fScore = new Float32Array(cols * rows);
+    const cameFrom = new Int32Array(cols * rows);
+    gScore.fill(Infinity); fScore.fill(Infinity); cameFrom.fill(-1);
+    
+    const heuristic = (x, y) => Math.abs(x - goalIx) + Math.abs(y - goalIy);
+    const push = (x, y, g, f) => { open.push({ x, y, g, f }); };
+    const pop = () => { let best = 0; for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i; return open.splice(best, 1)[0]; };
+    
+    const startIdx = startIy * cols + startIx;
+    gScore[startIdx] = 0;
+    fScore[startIdx] = heuristic(startIx, startIy);
+    push(startIx, startIy, 0, fScore[startIdx]);
+    
+    const motorwayRow = this.motorwayExists ? Math.floor(M5_Y * rows) : -1;
+    const bridgeCols = [
+      Math.floor(OVERBRIDGE_X * cols),
+      Math.floor(UNDERPASS_X * cols),
+      Math.floor(JUNCTION_X * cols)
+    ];
+    
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    let iterations = 0;
+    while (open.length && iterations < 5000) {
+      const cur = pop();
+      if (cur.x === goalIx && cur.y === goalIy) break;
+      const curIdx = cur.y * cols + cur.x;
+      if (closed[curIdx]) continue;
+      closed[curIdx] = 1;
+      
+      for (const [dx, dy] of dirs) {
+        const nx = cur.x + dx, ny = cur.y + dy;
+        if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+        if (this.motorwayExists && ny === motorwayRow && !bridgeCols.includes(nx)) continue;
+        const nIdx = ny * cols + nx;
+        if (closed[nIdx]) continue;
+        // Cost: inverse of combined field (pheromone + memory)
+        const pher = this.field.field[nIdx];
+        const mem = this.field.memoryField[nIdx];
+        const combined = Math.max(pher, mem * 0.5);
+        const cost = 2 - combined * 1.5;
+        const g = cur.g + cost * (dx && dy ? 1.414 : 1);
+        if (g < gScore[nIdx]) {
+          cameFrom[nIdx] = curIdx;
+          gScore[nIdx] = g;
+          fScore[nIdx] = g + heuristic(nx, ny);
+          push(nx, ny, g, fScore[nIdx]);
+        }
+      }
+      iterations++;
+    }
+    // Reconstruct
+    const path = [];
+    let idx = goalIy * cols + goalIx;
+    if (cameFrom[idx] === -1 && (startIx !== goalIx || startIy !== goalIy)) return [];
+    while (idx !== -1) {
+      const x = idx % cols, y = Math.floor(idx / cols);
+      path.push({ x: x + 0.5, y: y + 0.5 });
+      idx = cameFrom[idx];
+    }
+    return path.reverse();
+  }
+}
+
+// ===== RENDERER =====
+class Renderer {
+  constructor(canvas, field) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.field = field;
+    this.agents = [];
+    this.motorwayExists = false;
+    this.showMemory = true;
+    this.searchAgent = null;
+    this.searchPath = [];
+    this.groundTruthPath = [];
+    this.lastRender = 0;
+    
+    // Pre-render base map
+    this.baseMap = null;
+    this.baseMapDirty = true;
+  }
+  resize(w, h) {
+    this.canvas.width = w * CONFIG.dpr;
+    this.canvas.height = h * CONFIG.dpr;
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    this.ctx.scale(CONFIG.dpr, CONFIG.dpr);
+    this.width = w; this.height = h;
+    this.baseMapDirty = true;
+  }
+  setAgents(agents) { this.agents = agents; }
+  setMotorway(exists) { this.motorwayExists = exists; this.baseMapDirty = true; }
+  setMemoryLayer(show) { this.showMemory = show; }
+  setSearchAgent(agent) { this.searchAgent = agent; }
+  setSearchPath(path) { this.searchPath = path; }
+  setGroundTruth(path) { this.groundTruthPath = path; }
+  
+  renderBaseMap() {
+    if (!this.baseMapDirty) return;
+    this.baseMapDirty = false;
+    const w = this.width, h = this.height;
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    const octx = off.getContext('2d');
+    
+    // Paper texture background
+    octx.fillStyle = '#f5f0e8';
+    octx.fillRect(0, 0, w, h);
+    
+    // Fields patchwork
+    const fieldCount = 24;
+    for (let i = 0; i < fieldCount; i++) {
+      const fx = (i % 6) / 6 + (Math.random() - 0.5) * 0.08;
+      const fy = Math.floor(i / 6) / 4 + (Math.random() - 0.5) * 0.06;
+      const fw = 0.15 + Math.random() * 0.1;
+      const fh = 0.12 + Math.random() * 0.1;
+      const hue = 90 + Math.random() * 30;
+      const sat = 15 + Math.random() * 15;
+      const light = 65 + Math.random() * 15;
+      octx.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`;
+      octx.beginPath();
+      octx.roundRect(fx * w, fy * h, fw * w, fh * h, 8);
+      octx.fill();
+      // Hedge lines
+      octx.strokeStyle = `hsla(${hue}, ${sat}%, ${light - 20}%, 0.4)`;
+      octx.lineWidth = 1;
+      octx.stroke();
+    }
+    
+    // River Salwarpe
+    const riverY = RIVER_Y * h;
+    const grad = octx.createLinearGradient(0, riverY - 30, 0, riverY + 30);
+    grad.addColorStop(0, 'rgba(74,124,158,0)');
+    grad.addColorStop(0.5, 'rgba(74,124,158,0.35)');
+    grad.addColorStop(1, 'rgba(74,124,158,0)');
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.moveTo(0, riverY);
+    for (let x = 0; x <= w; x += 20) {
+      const ny = riverY + Math.sin(x * 0.008) * 15 + Math.sin(x * 0.02) * 8;
+      octx.lineTo(x, ny);
+    }
+    octx.lineTo(w, h); octx.lineTo(0, h); octx.closePath();
+    octx.fill();
+    
+    // Old A38
+    const a38x = A38_X * w;
+    octx.strokeStyle = '#c9b896';
+    octx.lineWidth = 4;
+    octx.setLineDash([20, 15]);
+    octx.beginPath();
+    octx.moveTo(a38x, 0);
+    octx.lineTo(a38x, h);
+    octx.stroke();
+    octx.setLineDash([]);
+    
+    // Mast
+    const mastX = MAST_X * w, mastY = MAST_Y * h;
+    octx.fillStyle = '#8b7a63';
+    octx.beginPath();
+    octx.arc(mastX, mastY, 4, 0, Math.PI * 2);
+    octx.fill();
+    
+    // Motorway (if exists)
+    if (this.motorwayExists) {
+      const m5y = M5_Y * h;
+      // Asphalt
+      const mg = octx.createLinearGradient(0, m5y - 25, 0, m5y + 25);
+      mg.addColorStop(0, '#4a4540');
+      mg.addColorStop(0.5, '#2d2a28');
+      mg.addColorStop(1, '#4a4540');
+      octx.fillStyle = mg;
+      octx.fillRect(0, m5y - 25, w, 50);
+      // Barrier lines
+      octx.strokeStyle = '#ffffff33';
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.moveTo(0, m5y - 25); octx.lineTo(w, m5y - 25);
+      octx.moveTo(0, m5y + 25); octx.lineTo(w, m5y + 25);
+      octx.stroke();
+      // Bridges
+      const bridges = [
+        { x: OVERBRIDGE_X * w, label: 'Wychbold' },
+        { x: UNDERPASS_X * w, label: 'Ladywood' },
+        { x: JUNCTION_X * w, label: 'J5' }
+      ];
+      for (const b of bridges) {
+        octx.fillStyle = '#6b5b4a';
+        octx.fillRect(b.x - 15, m5y - 25, 30, 50);
+        octx.fillStyle = '#c9b896';
+        octx.font = '9px system-ui';
+        octx.textAlign = 'center';
+        octx.fillText(b.label, b.x, m5y + 32);
+      }
+      // Year stamp
+      octx.fillStyle = 'rgba(255,255,255,0.6)';
+      octx.font = 'bold 14px system-ui';
+      octx.textAlign = 'right';
+      octx.fillText('1962', w - 12, m5y - 32);
+    }
+    
+    this.baseMap = off;
+  }
+  
+  renderPheromone() {
+    const cols = this.field.cols, rows = this.field.rows;
+    const cellW = this.width / cols;
+    const cellH = this.height / rows;
+    
+    // Create image data for efficient rendering
+    const imgData = this.ctx.createImageData(this.width, this.height);
+    const data = imgData.data;
+    
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const i = y * cols + x;
+        let pher = this.field.field[i];
+        let mem = this.showMemory ? this.field.memoryField[i] : 0;
+        const combined = Math.max(pher, mem * 0.6);
+        if (combined < 0.01) continue;
+        
+        const px = Math.floor(x * cellW);
+        const py = Math.floor(y * cellH);
+        const pw = Math.ceil(cellW);
+        const ph = Math.ceil(cellH);
+        
+        // Color: warm amber (high) -> cool blue (low)
+        const t = Math.min(1, combined * 2);
+        const r = Math.floor(232 * t + 74 * (1 - t));
+        const g = Math.floor(197 * t + 124 * (1 - t));
+        const b = Math.floor(109 * t + 158 * (1 - t));
+        const alpha = Math.floor(200 * Math.pow(t, 0.7));
+        
+        for (let dy = 0; dy < ph; dy++) {
+          const row = (py + dy) * this.width * 4;
+          for (let dx = 0; dx < pw; dx++) {
+            const idx = row + (px + dx) * 4;
+            if (idx + 3 < data.length) {
+              // Blend with existing
+              const existingA = data[idx + 3] / 255;
+              const newA = alpha / 255;
+              const outA = existingA + newA * (1 - existingA);
+              if (outA > 0) {
+                data[idx] = Math.floor((data[idx] * existingA + r * newA * (1 - existingA)) / outA);
+                data[idx + 1] = Math.floor((data[idx + 1] * existingA + g * newA * (1 - existingA)) / outA);
+                data[idx + 2] = Math.floor((data[idx + 2] * existingA + b * newA * (1 - existingA)) / outA);
+                data[idx + 3] = Math.floor(outA * 255);
+              }
+            }
+          }
+        }
+      }
+    }
+    this.ctx.putImageData(imgData, 0, 0);
+  }
+  
+  renderSearch() {
+    if (!this.searchPath.length) return;
+    
+    // Ground truth (pre-motorway direct path)
+    if (this.groundTruthPath.length > 1) {
+      this.ctx.strokeStyle = 'rgba(255,107,53,0.4)';
+      this.ctx.lineWidth = 3;
+      this.ctx.setLineDash([8, 6]);
+      this.ctx.beginPath();
+      this.ctx.moveTo(this.groundTruthPath[0].x * this.width / this.field.cols, this.groundTruthPath[0].y * this.height / this.field.rows);
+      for (let i = 1; i < this.groundTruthPath.length; i++) {
+        const p = this.groundTruthPath[i];
+        this.ctx.lineTo(p.x * this.width / this.field.cols, p.y * this.height / this.field.rows);
+      }
+      this.ctx.stroke();
+      this.ctx.setLineDash([]);
+    }
+    
+    // Recovered path
+    this.ctx.strokeStyle = '#ff6b35';
+    this.ctx.lineWidth = 2.5;
+    this.ctx.beginPath();
+    this.ctx.moveTo(this.searchPath[0].x * this.width / this.field.cols, this.searchPath[0].y * this.height / this.field.rows);
+    for (let i = 1; i < this.searchPath.length; i++) {
+      const p = this.searchPath[i];
+      this.ctx.lineTo(p.x * this.width / this.field.cols, p.y * this.height / this.field.rows);
+    }
+    this.ctx.stroke();
+    
+    // Gap visualization
+    if (this.groundTruthPath.length && this.searchPath.length) {
+      this.ctx.fillStyle = 'rgba(255,107,53,0.3)';
+      for (let i = 0; i < Math.min(this.groundTruthPath.length, this.searchPath.length); i++) {
+        const gt = this.groundTruthPath[i];
+        const sp = this.searchPath[Math.min(i, this.searchPath.length - 1)];
+        const dx = (gt.x - sp.x) * this.width / this.field.cols;
+        const dy = (gt.y - sp.y) * this.height / this.field.rows;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 20) {
+          this.ctx.beginPath();
+          this.ctx.arc(gt.x * this.width / this.field.cols, gt.y * this.height / this.field.rows, Math.min(dist * 0.5, 30), 0, Math.PI * 2);
+          this.ctx.fill();
+        }
+      }
+    }
+  }
+  
+  renderAgents() {
+    for (const agent of this.agents) {
+      const x = agent.x * this.width / this.field.cols;
+      const y = agent.y * this.height / this.field.rows;
+      this.ctx.fillStyle = agent.color;
+      this.ctx.beginPath();
+      this.ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+  }
+  
+  render(simTime) {
+    this.renderBaseMap();
+    this.ctx.drawImage(this.baseMap, 0, 0);
+    this.renderPheromone();
+    this.renderSearch();
+    this.renderAgents();
+    
+    // Time label
+    const year = CONFIG.baseYear + (simTime / (365 * 24 * 3600));
+    this.ctx.fillStyle = 'rgba(61,53,40,0.7)';
+    this.ctx.font = '11px system-ui';
+    this.ctx.textAlign = 'left';
+    this.ctx.fillText(`${Math.floor(year)}`, 12, this.height - 12);
+  }
+}
+
+// ===== MAIN SIMULATION =====
+const canvas = document.getElementById('canvas');
+const field = new PheromoneField(CONFIG.worldWidthM, CONFIG.worldHeightM, CONFIG.gridCellSize);
+const renderer = new Renderer(canvas, field);
+const sound = new SoundEngine();
+const agents = [];
+let simTime = 0; // seconds since 1950
+let lastRealTime = performance.now();
+let running = true;
+let speedMultiplier = 2;
+let motorwayExists = false;
+let placingMarker = false;
+let markerStart = null;
+let searchAgent = new SearchAgent(field, motorwayExists);
+
+// Initialize agents
+for (let i = 0; i < CONFIG.numAgents; i++) {
+  const home = LOCATIONS.homes[i % LOCATIONS.homes.length];
+  agents.push(new Agent(i, home.x * field.cols, home.y * field.rows));
+}
+renderer.setAgents(agents);
+
+// UI elements
+const timeline = document.getElementById('timeline');
+const yearLabel = document.getElementById('year-label');
+const halfLifeSlider = document.getElementById('halfLife');
+const halfLifeVal = document.getElementById('halfLifeVal');
+const speedSlider = document.getElementById('speed');
+const speedVal = document.getElementById('speedVal');
+const memoryCheckbox = document.getElementById('memoryLayer');
+const soundCheckbox = document.getElementById('soundEnabled');
+const markerBtn = document.getElementById('marker-btn');
+const searchInfo = document.getElementById('search-info');
+
+function resize() {
+  CONFIG.width = window.innerWidth;
+  CONFIG.height = window.innerHeight;
+  renderer.resize(CONFIG.width, CONFIG.height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function updateTimeline() {
+  const year = CONFIG.baseYear + (simTime / (365 * 24 * 3600));
+  const clamped = Math.max(CONFIG.baseYear, Math.min(CONFIG.endYear, Math.floor(year)));
+  timeline.value = clamped;
+  yearLabel.textContent = clamped;
+  motorwayExists = year >= CONFIG.motorwayYear;
+  renderer.setMotorway(motorwayExists);
+  searchAgent.motorwayExists = motorwayExists;
+}
+
+timeline.addEventListener('input', () => {
+  const year = parseInt(timeline.value);
+  simTime = (year - CONFIG.baseYear) * 365 * 24 * 3600;
+  yearLabel.textContent = year;
+  motorwayExists = year >= CONFIG.motorwayYear;
+  renderer.setMotorway(motorwayExists);
+  searchAgent.motorwayExists = motorwayExists;
+  // Reset field when scrubbing to past
+  if (year < CONFIG.motorwayYear) {
+    field.clear();
+    // Re-deposit from agents current positions (approximate)
+  }
+});
+
+halfLifeSlider.addEventListener('input', () => {
+  const val = parseInt(halfLifeSlider.value);
+  halfLifeVal.textContent = val;
+  field.setHalfLife(val);
+});
+
+speedSlider.addEventListener('input', () => {
+  speedMultiplier = parseFloat(speedSlider.value);
+  speedVal.textContent = speedMultiplier + '×';
+});
+
+memoryCheckbox.addEventListener('change', () => {
+  renderer.setMemoryLayer(memoryCheckbox.checked);
+});
+
+soundCheckbox.addEventListener('change', () => {
+  sound.setEnabled(soundCheckbox.checked);
+});
+
+markerBtn.addEventListener('click', () => {
+  placingMarker = !placingMarker;
+  markerBtn.classList.toggle('active', placingMarker);
+  markerBtn.textContent = placingMarker ? 'Click start point...' : 'Place Marker';
+  searchInfo.style.display = 'none';
+  renderer.setSearchPath([]);
+  renderer.setGroundTruth([]);
+});
+
+canvas.addEventListener('click', (e) => {
+  if (!placingMarker) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * CONFIG.dpr;
+  const y = (e.clientY - rect.top) * CONFIG.dpr;
+  const gx = x / CONFIG.width * field.cols;
+  const gy = y / CONFIG.height * field.rows;
+  
+  if (!markerStart) {
+    markerStart = { x: gx, y: gy };
+    markerBtn.textContent = 'Click end point...';
+  } else {
+    const goal = { x: gx, y: gy };
+    // Find ground truth (pre-motorway direct path)
+    const tempSearch = new SearchAgent(field, false);
+    tempSearch.startSearch(markerStart.x, markerStart.y, goal.x, goal.y);
+    const groundTruth = tempSearch.path;
+    
+    // Actual search with current motorway state
+    searchAgent.startSearch(markerStart.x, markerStart.y, goal.x, goal.y);
+    const recovered = searchAgent.path;
+    
+    renderer.setSearchPath(recovered);
+    renderer.setGroundTruth(groundTruth);
+    
+    // Calculate info loss
+    let totalGap = 0, maxGap = 0;
+    for (let i = 0; i < Math.min(groundTruth.length, recovered.length); i++) {
+      const dx = groundTruth[i].x - recovered[Math.min(i, recovered.length - 1)].x;
+      const dy = groundTruth[i].y - recovered[Math.min(i, recovered.length - 1)].y;
+      const dist = Math.hypot(dx, dy) * CONFIG.gridCellSize;
+      totalGap += dist;
+      maxGap = Math.max(maxGap, dist);
+    }
+    const avgGap = recovered.length ? totalGap / recovered.length : 0;
+    
+    searchInfo.innerHTML = `<strong>Search Result:</strong> ${searchAgent.found ? 'Path recovered' : 'No path found'}<br>
+      Ground truth length: ${(groundTruth.length * CONFIG.gridCellSize).toFixed(0)}m<br>
+      Recovered length: ${(recovered.length * CONFIG.gridCellSize).toFixed(0)}m<br>
+      Avg deviation: ${avgGap.toFixed(0)}m · Max: ${maxGap.toFixed(0)}m<br>
+      <em>Gap visualizes information lost to the lesion</em>`;
+    searchInfo.style.display = 'block';
+    
+    placingMarker = false;
+    markerStart = null;
+    markerBtn.classList.remove('active');
+    markerBtn.textContent = 'Place Marker';
+  }
+});
+
+// Touch support for marker placement
+canvas.addEventListener('touchstart', (e) => {
+  if (!placingMarker) return;
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const x = (touch.clientX - rect.left) * CONFIG.dpr;
+  const y = (touch.clientY - rect.top) * CONFIG.dpr;
+  const gx = x / CONFIG.width * field.cols;
+  const gy = y / CONFIG.height * field.rows;
+  
+  if (!markerStart) {
+    markerStart = { x: gx, y: gy };
+    markerBtn.textContent = 'Tap end point...';
+  } else {
+    const goal = { x: gx, y: gy };
+    const tempSearch = new SearchAgent(field, false);
+    tempSearch.startSearch(markerStart.x, markerStart.y, goal.x, goal.y);
+    const groundTruth = tempSearch.path;
+    searchAgent.startSearch(markerStart.x, markerStart.y, goal.x, goal.y);
+    const recovered = searchAgent.path;
+    renderer.setSearchPath(recovered);
+    renderer.setGroundTruth(groundTruth);
+    
+    let totalGap = 0, maxGap = 0;
+    for (let i = 0; i < Math.min(groundTruth.length, recovered.length); i++) {
+      const dx = groundTruth[i].x - recovered[Math.min(i, recovered.length - 1)].x;
+      const dy = groundTruth[i].y - recovered[Math.min(i, recovered.length - 1)].y;
+      const dist = Math.hypot(dx, dy) * CONFIG.gridCellSize;
+      totalGap += dist;
+      maxGap = Math.max(maxGap, dist);
+    }
+    const avgGap = recovered.length ? totalGap / recovered.length : 0;
+    
+    searchInfo.innerHTML = `<strong>Search Result:</strong> ${searchAgent.found ? 'Path recovered' : 'No path found'}<br>
+      Ground truth length: ${(groundTruth.length * CONFIG.gridCellSize).toFixed(0)}m<br>
+      Recovered length: ${(recovered.length * CONFIG.gridCellSize).toFixed(0)}m<br>
+      Avg deviation: ${avgGap.toFixed(0)}m · Max: ${maxGap.toFixed(0)}m<br>
+      <em>Gap visualizes information lost to the lesion</em>`;
+    searchInfo.style.display = 'block';
+    
+    placingMarker = false;
+    markerStart = null;
+    markerBtn.classList.remove('active');
+    markerBtn.textContent = 'Place Marker';
+  }
+}, { passive: false });
+
+// Initialize audio on first interaction
+function initAudio() {
+  sound.init();
+  sound.setEnabled(soundCheckbox.checked);
+  document.removeEventListener('click', initAudio);
+  document.removeEventListener('touchstart', initAudio);
+}
+document.addEventListener('click', initAudio);
+document.addEventListener('touchstart', initAudio);
+
+// Main loop
+function loop(now) {
+  if (!running) return;
+  const dt = (now - lastRealTime) / 1000 * speedMultiplier; // sim seconds
+  lastRealTime = now;
+  
+  simTime += dt;
+  if (simTime > (CONFIG.endYear - CONFIG.baseYear) * 365 * 24 * 3600) {
+    simTime = (CONFIG.endYear - CONFIG.baseYear) * 365 * 24 * 3600;
+  }
+  
+  updateTimeline();
+  
+  // Decay pheromones
+  field.decay(dt);
+  
+  // Update agents
+  for (const agent of agents) {
+    agent.update(dt, simTime, motorwayExists, field, sound);
+    // Track strong trail cells for sound pulses
+    const cx = Math.floor(agent.x), cy = Math.floor(agent.y);
+    if (cx >= 0 && cx < field.cols && cy >= 0 && cy < field.rows) {
+      const key = `${cx},${cy}`;
+      const val = field.field[cy * field.cols + cx];
+      if (val > 0.3) sound.updateTrailPulse(key, val);
+    }
+  }
+  
+  sound.tick(simTime * 1000, motorwayExists);
+  
+  renderer.render(simTime);
+  
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+// Handle visibility change
+document.addEventListener('visibilitychange', () => {
+  running = !document.hidden;
+  if (running) lastRealTime = performance.now();
+});
+</script>
+</body>
+</html>
