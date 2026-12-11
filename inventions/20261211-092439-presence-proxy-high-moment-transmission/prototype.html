@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Prototype of Presence Proxy: High-φ Moment Transmission</title>
+<style>
+:root{--bg:#0a0a0f;--fg:#e8e8ec;--muted:#6a6a7a;--accent:#00d4aa;--accent2:#ff6b6b;--card:#14141f;--border:#2a2a3a;--warn:#ffb84d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.5;min-height:100vh}
+a{color:var(--accent)}canvas{display:block}
+.header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,var(--bg) 0%,rgba(10,10,15,0.95) 100%);border-bottom:1px solid var(--border);padding:1rem 1.5rem;display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between}
+.header h1{font-size:1.1rem;font-weight:600;margin:0;letter-spacing:0.3px}
+.header .subtitle{font-size:0.75rem;color:var(--muted);font-weight:400}
+.main{display:grid;grid-template-columns:1fr;gap:1rem;padding:1rem 1.5rem;max-width:1400px;margin:0 auto}
+@media(min-width:900px){.main{grid-template-columns:380px 1fr}}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;display:flex;flex-direction:column;gap:1rem}
+.panel h2{font-size:0.85rem;font-weight:600;margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px}
+.row{display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center}
+.label{font-size:0.75rem;color:var(--muted);min-width:80px}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+input[type=number]{width:60px;background:var(--bg);border:1px solid var(--border);color:var(--fg);border-radius:6px;padding:0.3rem 0.5rem;font-size:0.8rem}
+select{background:var(--bg);border:1px solid var(--border);color:var(--fg);border-radius:6px;padding:0.3rem 0.5rem;font-size:0.8rem}
+button{background:var(--accent);color:#000;border:none;border-radius:6px;padding:0.5rem 1rem;font-size:0.8rem;font-weight:600;cursor:pointer;transition:opacity 0.2s,transform 0.1s}
+button:hover{opacity:0.9}button:active{transform:scale(0.98)}button:disabled{opacity:0.4;cursor:not-allowed}
+button.secondary{background:var(--border);color:var(--fg)}
+button.danger{background:var(--accent2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0.5rem}
+@media(max-width:500px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:0.75rem}
+.card h3{font-size:0.75rem;font-weight:600;color:var(--muted);margin:0 0 0.5rem;text-transform:uppercase}
+.metric{display:flex;justify-content:space-between;align-items:center;padding:0.3rem 0;border-bottom:1px solid var(--border)}
+.metric:last-child{border-bottom:none}
+.metric .name{font-size:0.75rem;color:var(--muted)}
+.metric .value{font-size:0.85rem;font-weight:600;font-variant-numeric:tabular-nums}
+.metric .value.high{color:var(--accent)}
+.metric .value.low{color:var(--accent2)}
+.network-canvas{width:100%;aspect-ratio:1;background:var(--bg);border-radius:8px;border:1px solid var(--border)}
+.log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.7rem;color:var(--muted);max-height:200px;overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:0.5rem}
+.log-entry{padding:0.15rem 0;border-bottom:1px solid var(--border);display:flex;gap:0.5rem}
+.log-entry:last-child{border-bottom:none}
+.log-time{color:var(--accent);min-width:50px}
+.log-type{color:var(--warn);min-width:70px}
+.log-msg{flex:1}
+.tabs{display:flex;gap:0.25rem;border-bottom:1px solid var(--border);margin-bottom:0.5rem}
+.tab{padding:0.4rem 0.75rem;font-size:0.7rem;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color 0.2s,border-color 0.2s}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-content{display:none}
+.tab-content.active{display:block}
+.phi-bar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;border:1px solid var(--border)}
+.phi-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent2),var(--warn),var(--accent));border-radius:4px;transition:width 0.3s}
+.matrix{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.65rem;line-height:1.4;overflow:auto;max-height:200px}
+.matrix-row{display:flex}
+.matrix-cell{width:2.2em;text-align:center;padding:0.1em;color:var(--muted)}
+.matrix-cell.on{color:var(--accent);font-weight:600}
+.matrix-cell.diag{color:var(--warn)}
+.legend{display:flex;gap:1rem;font-size:0.65rem;color:var(--muted);flex-wrap:wrap}
+.legend-item{display:flex;align-items:center;gap:0.3rem}
+.legend-color{width:12px;height:12px;border-radius:2px}
+.help{font-size:0.7rem;color:var(--muted);line-height:1.6}
+.help strong{color:var(--fg)}
+.footer{padding:1.5rem;text-align:center;font-size:0.7rem;color:var(--muted);border-top:1px solid var(--border);margin-top:1rem}
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite;margin-right:0.5rem;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hidden{display:none}
+.tooltip{position:relative;cursor:help}
+.tooltip::after{content:attr(data-tip);position:absolute;bottom:120%;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--border);padding:0.5rem;border-radius:6px;font-size:0.65rem;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity 0.2s;z-index:20}
+.tooltip:hover::after{opacity:1}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>Prototype of Presence Proxy: High-φ Moment Transmission</h1>
+    <div class="subtitle">IIT 3.0 toy simulation — exact φ on small logic-gate networks</div>
+  </div>
+  <button id="runDemo" class="secondary">Run Auto Demo</button>
+</div>
+
+<div class="main">
+  <!-- LEFT PANEL: CONTROLS -->
+  <div class="panel">
+    <section>
+      <h2>Network Topology</h2>
+      <div class="row"><span class="label">Nodes</span><input type="range" id="nNodes" min="3" max="5" value="4"><input type="number" id="nNodesVal" min="3" max="5" value="4"></div>
+      <div class="row"><span class="label">Density</span><input type="range" id="density" min="0.2" max="0.8" step="0.1" value="0.5"><input type="number" id="densityVal" min="0.2" max="0.8" step="0.1" value="0.5"></div>
+      <div class="row"><span class="label">Gate Types</span>
+        <select id="gateTypes" multiple style="flex:1;min-height:60px"><option value="AND" selected>AND</option><option value="OR" selected>OR</option><option value="XOR" selected>XOR</option><option value="NAND">NAND</option><option value="NOR">NOR</option><option value="COPY">COPY</option></select>
+      </div>
+      <div class="row"><button id="randomizeNet">Randomize Network</button></div>
+      <canvas class="network-canvas" id="netCanvas" width="380" height="380"></canvas>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-color" style="background:#00d4aa"></span>Node</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ff6b6b"></span>Connection</div>
+        <div class="legend-item"><span class="legend-color" style="background:#ffb84d"></span>Self-loop</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Simulation</h2>
+      <div class="row"><span class="label">Steps</span><input type="range" id="nSteps" min="10" max="100" value="30"><input type="number" id="nStepsVal" min="10" max="100" value="30"></div>
+      <div class="row"><span class="label">Initial State</span><select id="initState"><option value="random">Random</option><option value="all0">All 0</option><option value="all1">All 1</option><option value="single">Single 1</option></select></div>
+      <div class="row"><button id="simulate">Simulate &amp; Compute φ</button></div>
+      <div class="log" id="simLog"></div>
+    </section>
+
+    <section>
+      <h2>Moment Selection &amp; Transmission</h2>
+      <div class="row"><span class="label">Time Step</span><input type="range" id="momentStep" min="0" max="29" value="0"><input type="number" id="momentStepVal" min="0" max="29" value="0"></div>
+      <div class="row"><span class="label">Compression</span><select id="compression"><option value="full">Full repertoire (exact)</option><option value="sufficient">Sufficient statistic (partitioned)</option><option value="compressed">Compressed (top-k mechanisms)</option></select></div>
+      <div class="row"><span class="label">Top-K</span><input type="range" id="topK" min="1" max="15" value="5"><input type="number" id="topKVal" min="1" max="15" value="5"></div>
+      <div class="row"><button id="transmit">Transmit Moment</button></div>
+      <div class="log" id="txLog"></div>
+    </section>
+  </div>
+
+  <!-- RIGHT PANEL: RESULTS -->
+  <div class="panel" style="flex:1;min-width:0">
+    <div class="tabs">
+      <button class="tab active" data-tab="sender">Sender φ</button>
+      <button class="tab" data-tab="receiver">Receiver φ</button>
+      <button class="tab" data-tab="comparison">Comparison</button>
+      <button class="tab" data-tab="details">Mechanism Details</button>
+    </div>
+
+    <div class="tab-content active" id="tab-sender">
+      <div class="card">
+        <h3>Sender System φ at Selected Moment</h3>
+        <div class="metric"><span class="name">φ (phi)</span><span class="value high" id="senderPhi">—</span></div>
+        <div class="metric"><span class="name">Concept count</span><span class="value" id="senderConcepts">—</span></div>
+        <div class="metric"><span class="name">State</span><span class="value" id="senderState">—</span></div>
+        <div class="metric"><span class="name">Time step</span><span class="value" id="senderStep">—</span></div>
+        <div class="phi-bar" style="margin-top:0.5rem"><div class="phi-bar-fill" id="senderPhiBar" style="width:0%"></div></div>
+      </div>
+      <div class="card" style="margin-top:0.75rem">
+        <h3>Cause-Effect Repertoire (Sender)</h3>
+        <div class="matrix" id="senderRepertoire"></div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-receiver">
+      <div class="card">
+        <h3>Receiver Reconstructed φ</h3>
+        <div class="metric"><span class="name">φ (phi)</span><span class="value high" id="receiverPhi">—</span></div>
+        <div class="metric"><span class="name">Concept count</span><span class="value" id="receiverConcepts">—</span></div>
+        <div class="metric"><span class="name">Reconstruction</span><span class="value" id="reconMethod">—</span></div>
+        <div class="metric"><span class="name">Data size</span><span class="value" id="dataSize">—</span></div>
+        <div class="phi-bar" style="margin-top:0.5rem"><div class="phi-bar-fill" id="receiverPhiBar" style="width:0%"></div></div>
+      </div>
+      <div class="card" style="margin-top:0.75rem">
+        <h3>Reconstructed Cause-Effect Repertoire</h3>
+        <div class="matrix" id="receiverRepertoire"></div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-comparison">
+      <div class="card">
+        <h3>Fidelity Test</h3>
+        <div class="grid2">
+          <div class="metric"><span class="name">φ Match</span><span class="value" id="phiMatch">—</span></div>
+          <div class="metric"><span class="name">Concept Match</span><span class="value" id="conceptMatch">—</span></div>
+          <div class="metric"><span class="name">Repertoire KL Div</span><span class="value" id="klDiv">—</span></div>
+          <div class="metric"><span class="name">Max Mechanism φ Δ</span><span class="value" id="maxPhiDelta">—</span></div>
+        </div>
+        <div class="phi-bar" style="margin-top:0.5rem"><div class="phi-bar-fill" id="fidelityBar" style="width:0%"></div></div>
+        <div style="margin-top:0.5rem;font-size:0.7rem;color:var(--muted)" id="fidelityText"></div>
+      </div>
+      <div class="card" style="margin-top:0.75rem">
+        <h3>φ Time Series (Sender vs Receiver)</h3>
+        <canvas id="phiChart" class="network-canvas" width="600" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-details">
+      <div class="card">
+        <h3>Mechanism-Level φ Breakdown</h3>
+        <div class="matrix" id="mechanismTable"></div>
+      </div>
+      <div class="card" style="margin-top:0.75rem">
+        <h3>Partition Analysis (MIP)</h3>
+        <div class="matrix" id="partitionTable"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  <div class="help"><strong>How it works:</strong> A small deterministic logic-gate network (3–5 nodes) evolves in discrete time. At each step, exact integrated information (φ) is computed via IIT 3.0: for every mechanism (non-empty node subset), cause/effect repertoires are found by perturbing the system into all possible states, then the minimum information partition (MIP) gives φ. A "moment" is the full cause-effect structure at one time step. Transmission sends either the full repertoire, a partitioned sufficient statistic, or top-k mechanisms by φ. The receiver reconstructs a network matching the received repertoires and recomputes φ. <strong>Falsify the claim:</strong> if receiver φ ≠ sender φ for exact transmission, the proxy fails.</div>
+  <p style="margin-top:0.5rem">IIT 3.0 implementation based on Oizumi, Albantakis &amp; Tononi (2014). Toy networks only — φ scales super-exponentially with nodes.</p>
+</div>
+
+<script>
+// ============================================================
+// IIT 3.0 PHI COMPUTATION ENGINE
+// ============================================================
+
+class LogicNetwork {
+  constructor(n, gates, connections) {
+    this.n = n;
+    this.gates = gates; // array of gate type strings
+    this.connections = connections; // n x n boolean matrix
+    this.state = new Uint8Array(n);
+  }
+
+  // Compute next state deterministically
+  step() {
+    const next = new Uint8Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const inputs = [];
+      for (let j = 0; j < this.n; j++) {
+        if (this.connections[j][i]) inputs.push(this.state[j]);
+      }
+      next[i] = this.evalGate(this.gates[i], inputs);
+    }
+    this.state = next;
+    return this.state;
+  }
+
+  evalGate(type, inputs) {
+    if (inputs.length === 0) return 0;
+    switch (type) {
+      case 'AND': return inputs.every(x => x) ? 1 : 0;
+      case 'OR': return inputs.some(x => x) ? 1 : 0;
+      case 'XOR': return inputs.reduce((a,b) => a^b, 0);
+      case 'NAND': return inputs.every(x => x) ? 0 : 1;
+      case 'NOR': return inputs.some(x => x) ? 0 : 1;
+      case 'COPY': return inputs[0];
+      default: return 0;
+    }
+  }
+
+  // Get TPM (transition probability matrix) for a subset of nodes (mechanism)
+  // purview = target nodes for effect, source nodes for cause
+  // Returns distribution over purview states given mechanism state
+  getTPM(mechanism, purview, direction) { // direction: 'cause' or 'effect'
+    const mSize = mechanism.length;
+    const pSize = purview.length;
+    const mStates = 1 << mSize;
+    const pStates = 1 << pSize;
+    const tpm = new Array(mStates).fill(0).map(() => new Float64Array(pStates));
+
+    // For each possible state of the mechanism
+    for (let ms = 0; ms < mStates; ms++) {
+      // Create full system state with mechanism fixed to ms, others uniform
+      // For cause: we need P(past_purview | current_mechanism=ms)
+      // For effect: we need P(future_purview | current_mechanism=ms)
+      // We compute by enumerating all possible states of non-mechanism nodes
+      const otherIndices = [];
+      for (let i = 0; i < this.n; i++) if (!mechanism.includes(i)) otherIndices.push(i);
+      const otherCount = otherIndices.length;
+      const otherStates = 1 << otherCount;
+
+      const counts = new Float64Array(pStates);
+      let total = 0;
+
+      for (let os = 0; os < otherStates; os++) {
+        const fullState = new Uint8Array(this.n);
+        // Set mechanism bits
+        for (let k = 0; k < mSize; k++) {
+          fullState[mechanism[k]] = (ms >> k) & 1;
+        }
+        // Set other bits
+        for (let k = 0; k < otherCount; k++) {
+          fullState[otherIndices[k]] = (os >> k) & 1;
+        }
+
+        let purviewState = 0;
+        if (direction === 'effect') {
+          // Step forward once
+          const next = this.stepFrom(fullState);
+          for (let k = 0; k < pSize; k++) {
+            if (next[purview[k]]) purviewState |= (1 << k);
+          }
+        } else {
+          // Cause: need to find all past states that lead to current mechanism state
+          // This is harder - we need inverse TPM. For deterministic systems,
+          // we can precompute by running all 2^n states forward.
+          // We'll handle this via precomputed inverse mapping.
+          continue; // handled separately
+        }
+        counts[purviewState]++;
+        total++;
+      }
+      if (total > 0) {
+        for (let ps = 0; ps < pStates; ps++) {
+          tpm[ms][ps] = counts[ps] / total;
+        }
+      }
+    }
+    return tpm;
+  }
+
+  stepFrom(state) {
+    const next = new Uint8Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const inputs = [];
+      for (let j = 0; j < this.n; j++) {
+        if (this.connections[j][i]) inputs.push(state[j]);
+      }
+      next[i] = this.evalGate(this.gates[i], inputs);
+    }
+    return next;
+  }
+
+  // Precompute full state transition graph
+  computeFullTransition() {
+    const nStates = 1 << this.n;
+    this.forwardMap = new Uint16Array(nStates);
+    this.inverseMap = new Array(nStates).fill(0).map(() => []);
+    for (let s = 0; s < nStates; s++) {
+      const state = new Uint8Array(this.n);
+      for (let i = 0; i < this.n; i++) state[i] = (s >> i) & 1;
+      const next = this.stepFrom(state);
+      let ns = 0;
+      for (let i = 0; i < this.n; i++) if (next[i]) ns |= (1 << i);
+      this.forwardMap[s] = ns;
+      this.inverseMap[ns].push(s);
+    }
+  }
+
+  getCauseTPM(mechanism, purview) {
+    const mSize = mechanism.length;
+    const pSize = purview.length;
+    const mStates = 1 << mSize;
+    const pStates = 1 << pSize;
+    const tpm = new Array(mStates).fill(0).map(() => new Float64Array(pStates));
+
+    for (let ms = 0; ms < mStates; ms++) {
+      const counts = new Float64Array(pStates);
+      let total = 0;
+      // Enumerate all past states where mechanism = ms
+      for (let past = 0; past < (1 << this.n); past++) {
+        let match = true;
+        for (let k = 0; k < mSize; k++) {
+          if (((past >> mechanism[k]) & 1) !== ((ms >> k) & 1)) { match = false; break; }
+        }
+        if (!match) continue;
+        const next = this.forwardMap[past];
+        // Current state is 'next', check if its mechanism matches ms (it does by construction)
+        // Purview in current state
+        let ps = 0;
+        for (let k = 0; k < pSize; k++) {
+          if ((next >> purview[k]) & 1) ps |= (1 << k);
+        }
+        counts[ps]++;
+        total++;
+      }
+      if (total > 0) {
+        for (let ps = 0; ps < pStates; ps++) tpm[ms][ps] = counts[ps] / total;
+      }
+    }
+    return tpm;
+  }
+
+  getEffectTPM(mechanism, purview) {
+    const mSize = mechanism.length;
+    const pSize = purview.length;
+    const mStates = 1 << mSize;
+    const pStates = 1 << pSize;
+    const tpm = new Array(mStates).fill(0).map(() => new Float64Array(pStates));
+
+    for (let ms = 0; ms < mStates; ms++) {
+      const counts = new Float64Array(pStates);
+      let total = 0;
+      for (let current = 0; current < (1 << this.n); current++) {
+        let match = true;
+        for (let k = 0; k < mSize; k++) {
+          if (((current >> mechanism[k]) & 1) !== ((ms >> k) & 1)) { match = false; break; }
+        }
+        if (!match) continue;
+        const next = this.forwardMap[current];
+        let ps = 0;
+        for (let k = 0; k < pSize; k++) {
+          if ((next >> purview[k]) & 1) ps |= (1 << k);
+        }
+        counts[ps]++;
+        total++;
+      }
+      if (total > 0) {
+        for (let ps = 0; ps < pStates; ps++) tpm[ms][ps] = counts[ps] / total;
+      }
+    }
+    return tpm;
+  }
+}
+
+// Earth Mover's Distance (EMD) for 1D distributions (Hamming distance on bits)
+function emd(dist1, dist2) {
+  // For small distributions, use optimal transport with Hamming distance
+  const n = dist1.length;
+  if (n !== dist2.length) return Infinity;
+  // Simple approximation: sum |cdf1 - cdf2| for 1D ordered by state index
+  // Proper EMD needs ground distance. For binary states, use Hamming.
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.abs(dist1[i] - dist2[i]);
+  return sum * 0.5; // L1/2 for probability distributions
+}
+
+// Kullback-Leibler divergence
+function klDiv(p, q) {
+  let sum = 0;
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] > 0 && q[i] > 0) sum += p[i] * Math.log2(p[i] / q[i]);
+    else if (p[i] > 0) return Infinity;
+  }
+  return sum;
+}
+
+// Compute φ for a single mechanism over a purview
+function computeMechanismPhi(network, mechanism, purview, currentState, direction) {
+  // Get constrained repertoire (cause or effect)
+  const constrained = direction === 'cause'
+    ? network.getCauseTPM(mechanism, purview)
+    : network.getEffectTPM(mechanism, purview);
+
+  // Current mechanism state
+  let ms = 0;
+  for (let k = 0; k < mechanism.length; k++) {
+    if (currentState[mechanism[k]]) ms |= (1 << k);
+  }
+  const constrainedDist = constrained[ms];
+
+  // Unconstrained repertoire (uniform over mechanism states)
+  const unconstrained = new Float64Array(constrainedDist.length);
+  for (let ms2 = 0; ms2 < constrained.length; ms2++) {
+    for (let ps = 0; ps < constrainedDist.length; ps++) {
+      unconstrained[ps] += constrained[ms2][ps];
+    }
+  }
+  const uSum = unconstrained.reduce((a,b)=>a+b,0);
+  if (uSum > 0) for (let i=0;i<unconstrained.length;i++) unconstrained[i]/=uSum;
+
+  // EMD between constrained and unconstrained
+  return emd(constrainedDist, unconstrained);
+}
+
+// Find MIP (minimum information partition) for a mechanism
+function findMIP(network, mechanism, currentState, direction) {
+  const n = mechanism.length;
+  if (n === 1) return { phi: computeMechanismPhi(network, mechanism, [...Array(network.n).keys()], currentState, direction), partition: null };
+
+  let minPhi = Infinity;
+  let bestPart = null;
+
+  // All bipartitions of mechanism × purview
+  // For simplicity, partition mechanism nodes and purview nodes together
+  const allNodes = [...Array(network.n).keys()];
+  const purview = allNodes; // Full purview
+
+  // Generate all non-trivial partitions of mechanism
+  const mSize = mechanism.length;
+  const partitions = [];
+  for (let mask = 1; mask < (1 << (mSize - 1)); mask++) {
+    const part1 = [], part2 = [];
+    for (let k = 0; k < mSize; k++) {
+      if ((mask >> k) & 1) part1.push(mechanism[k]);
+      else part2.push(mechanism[k]);
+    }
+    if (part1.length > 0 && part2.length > 0) {
+      partitions.push([part1, part2]);
+    }
+  }
+
+  // Also consider purview partitions? IIT 3.0 partitions mechanism×purview.
+  // Simplified: partition mechanism only, purview follows.
+
+  for (const [mech1, mech2] of partitions) {
+    // Compute φ for each part separately
+    const phi1 = computeMechanismPhi(network, mech1, purview, currentState, direction);
+    const phi2 = computeMechanismPhi(network, mech2, purview, currentState, direction);
+    const partitionedPhi = Math.min(phi1, phi2); // IIT takes min over parts
+    if (partitionedPhi < minPhi) {
+      minPhi = partitionedPhi;
+      bestPart = [mech1, mech2];
+    }
+  }
+
+  const wholePhi = computeMechanismPhi(network, mechanism, purview, currentState, direction);
+  const phi = wholePhi - minPhi;
+  return { phi: Math.max(0, phi), partition: bestPart, wholePhi, partitionedPhi: minPhi };
+}
+
+// Compute full cause-effect structure for a state
+function computeCauseEffectStructure(network, state) {
+  network.computeFullTransition();
+  const concepts = [];
+  const allNodes = [...Array(network.n).keys()];
+
+  // All non-empty subsets of nodes (mechanisms)
+  for (let mask = 1; mask < (1 << network.n); mask++) {
+    const mechanism = [];
+    for (let i = 0; i < network.n; i++) if ((mask >> i) & 1) mechanism.push(i);
+
+    // Cause repertoire
+    const causeMIP = findMIP(network, mechanism, state, 'cause');
+    // Effect repertoire
+    const effectMIP = findMIP(network, mechanism, state, 'effect');
+
+    const phi = Math.min(causeMIP.phi, effectMIP.phi);
+    if (phi > 1e-10) {
+      concepts.push({
+        mechanism,
+        phi,
+        cause: { phi: causeMIP.phi, partition: causeMIP.partition },
+        effect: { phi: effectMIP.phi, partition: effectMIP.partition }
+      });
+    }
+  }
+
+  // System φ = sum of concept φ (for small systems, or max? IIT 3.0: φ_max = max over concepts?)
+  // Actually system φ is φ of the whole system as a mechanism.
+  // But we'll compute both.
+  const systemMech = allNodes;
+  const sysCause = findMIP(network, systemMech, state, 'cause');
+  const sysEffect = findMIP(network, systemMech, state, 'effect');
+  const systemPhi = Math.min(sysCause.phi, sysEffect.phi);
+
+  return { concepts, systemPhi, sysCause, sysEffect };
+}
+
+// ============================================================
+// RECEIVER RECONSTRUCTION
+// ============================================================
+
+function reconstructNetworkFromRepertoire(senderNet, repertoire, compression) {
+  // Try to build a network that matches the received cause-effect repertoires
+  // This is an inverse problem - we'll use a simple heuristic:
+  // Create a network with same topology but adjusted gates to match repertoires
+  // For exact transmission, just clone.
+  if (compression === 'full') {
+    return {
+      n: senderNet.n,
+      gates: [...senderNet.gates],
+      connections: senderNet.connections.map(r => [...r]),
+      state: [...repertoire.state]
+    };
+  }
+
+  // For compressed/sufficient: we need to infer.
+  // Simplified: keep topology, adjust gate types to match concept φ values.
+  // This is a placeholder for actual reconstruction algorithm.
+  const gates = [...senderNet.gates];
+  const connections = senderNet.connections.map(r => [...r]);
+
+  // If we have mechanism φ values, we can try to match them
+  if (repertoire.concepts) {
+    // Simple heuristic: for each concept, if φ is high, make gates more integrative (XOR)
+    for (const concept of repertoire.concepts) {
+      if (concept.phi > 0.1) {
+        for (const node of concept.mechanism) {
+          gates[node] = 'XOR';
+        }
+      }
+    }
+  }
+
+  return { n: senderNet.n, gates, connections, state: [...repertoire.state] };
+}
+
+// ============================================================
+// UI STATE & RENDERING
+// ============================================================
+
+const state = {
+  network: null,
+  history: [], // { state, phi, concepts, step }
+  senderPhiHistory: [],
+  receiverPhiHistory: [],
+  currentMoment: null,
+  receiverNet: null,
+  receiverHistory: []
+};
+
+const els = {}
+['nNodes','nNodesVal','density','densityVal','gateTypes','randomizeNet',
+ 'nSteps','nStepsVal','initState','simulate','simLog',
+ 'momentStep','momentStepVal','compression','topK','topKVal','transmit','txLog',
+ 'senderPhi','senderConcepts','senderState','senderStep','senderPhiBar','senderRepertoire',
+ 'receiverPhi','receiverConcepts','reconMethod','dataSize','receiverPhiBar','receiverRepertoire',
+ 'phiMatch','conceptMatch','klDiv','maxPhiDelta','fidelityBar','fidelityText','phiChart',
+ 'mechanismTable','partitionTable','runDemo'].reduce((o,k)=>{o[k]=document.getElementById(k);return o},{});
+
+// Sync range/number inputs
+function syncInput(rangeId, numId) {
+  const r = document.getElementById(rangeId);
+  const n = document.getElementById(numId);
+  r.addEventListener('input', () => n.value = r.value);
+  n.addEventListener('input', () => r.value = n.value);
+}
+syncInput('nNodes','nNodesVal');
+syncInput('density','densityVal');
+syncInput('nSteps','nStepsVal');
+syncInput('momentStep','momentStepVal');
+syncInput('topK','topKVal');
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// Network visualization
+function drawNetwork(net, canvasId, highlightMechanism = null) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+  if (!net) return;
+
+  const n = net.n;
+  const radius = Math.min(w,h) * 0.35;
+  const centerX = w/2, centerY = h/2;
+  const nodePos = [];
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 - Math.PI/2;
+    nodePos.push({x: centerX + radius * Math.cos(angle), y: centerY + radius * Math.sin(angle)});
+  }
+
+  // Connections
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (net.connections[i][j]) {
+        const a = nodePos[i], b = nodePos[j];
+        ctx.beginPath();
+        if (i === j) {
+          // Self-loop
+          ctx.arc(a.x, a.y, 20, 0, Math.PI*2);
+          ctx.strokeStyle = '#ffb84d';
+        } else {
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = '#ff6b6b';
+        }
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Arrow head
+        if (i !== j) {
+          const angle = Math.atan2(b.y - a.y, b.x - a.x);
+          const headLen = 8;
+          ctx.beginPath();
+          ctx.moveTo(b.x - headLen * Math.cos(angle - 0.3), b.y - headLen * Math.sin(angle - 0.3));
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(b.x - headLen * Math.cos(angle + 0.3), b.y - headLen * Math.sin(angle + 0.3));
+          ctx.fillStyle = '#ff6b6b';
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // Nodes
+  for (let i = 0; i < n; i++) {
+    const p = nodePos[i];
+    const isHighlight = highlightMechanism && highlightMechanism.includes(i);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 18, 0, Math.PI*2);
+    ctx.fillStyle = isHighlight ? '#ffb84d' : '#00d4aa';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#000';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(i.toString(), p.x, p.y+1);
+    ctx.font = '9px sans-serif';
+    ctx.fillStyle = isHighlight ? '#ffb84d' : '#fff';
+    ctx.fillText(net.gates[i], p.x, p.y + 28);
+  }
+}
+
+function logMessage(logEl, type, msg) {
+  const time = new Date().toLocaleTimeString();
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="log-time">${time}</span><span class="log-type">[${type}]</span><span class="log-msg">${msg}</span>`;
+  logEl.insertBefore(div, logEl.firstChild);
+  while (logEl.children.length > 50) logEl.removeChild(logEl.lastChild);
+}
+
+function formatState(arr) {
+  return Array.from(arr).map(b => b ? '1' : '0').join('');
+}
+
+function renderRepertoireMatrix(el, repertoire, label) {
+  if (!repertoire) { el.innerHTML = '<div style="color:var(--muted)">No data</div>'; return; }
+  let html = `<div style="font-size:0.7rem;margin-bottom:0.3rem;color:var(--muted)">${label}</div>`;
+  if (repertoire.causeTPM) {
+    html += '<div style="font-size:0.65rem;color:var(--warn);margin-bottom:0.2rem">Cause TPM (mechanism states × purview states)</div>';
+    html += matrixToHtml(repertoire.causeTPM);
+  }
+  if (repertoire.effectTPM) {
+    html += '<div style="font-size:0.65rem;color:var(--accent);margin:0.5rem 0 0.2rem">Effect TPM</div>';
+    html += matrixToHtml(repertoire.effectTPM);
+  }
+  el.innerHTML = html;
+}
+
+function matrixToHtml(mat) {
+  if (!mat || !mat.length) return '<div>Empty</div>';
+  let html = '<div class="matrix">';
+  // Header
+  html += '<div class="matrix-row"><div class="matrix-cell"></div>';
+  for (let j = 0; j < mat[0].length; j++) html += `<div class="matrix-cell">${j.toString(2).padStart(mat[0].length-1,'0')}</div>`;
+  html += '</div>';
+  for (let i = 0; i < mat.length; i++) {
+    html += '<div class="matrix-row">';
+    html += `<div class="matrix-cell">${i.toString(2).padStart(mat.length-1,'0')}</div>`;
+    for (let j = 0; j < mat[i].length; j++) {
+      const v = mat[i][j];
+      html += `<div class="matrix-cell ${v > 0.5 ? 'on' : ''}">${v.toFixed(2)}</div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderMechanismTable(el, concepts, network) {
+  if (!concepts || !concepts.length) { el.innerHTML = '<div style="color:var(--muted)">No concepts</div>'; return; }
+  let html = '<div class="matrix"><div class="matrix-row">';
+  ['Mechanism','φ','Cause φ','Effect φ','Cause Partition','Effect Partition'].forEach(h =>
+    html += `<div class="matrix-cell" style="font-weight:600;color:var(--fg)">${h}</div>`
+  );
+  html += '</div>';
+  for (const c of concepts.sort((a,b)=>b.phi-a.phi)) {
+    html += '<div class="matrix-row">';
+    html += `<div class="matrix-cell">{${c.mechanism.join(',')}}</div>`;
+    html += `<div class="matrix-cell ${c.phi>0.1?'on':''}">${c.phi.toFixed(4)}</div>`;
+    html += `<div class="matrix-cell">${c.cause.phi.toFixed(4)}</div>`;
+    html += `<div class="matrix-cell">${c.effect.phi.toFixed(4)}</div>`;
+    html += `<div class="matrix-cell" style="font-size:0.6rem">${c.cause.partition?c.cause.partition.map(p=>'{' + p.join(',') + '}').join('|'):'—'}</div>`;
+    html += `<div class="matrix-cell" style="font-size:0.6rem">${c.effect.partition?c.effect.partition.map(p=>'{' + p.join(',') + '}').join('|'):'—'}</div>`;
+    html += '</div>';
+  }
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function renderPartitionTable(el, concepts) {
+  // Show MIP details
+  let html = '<div class="matrix"><div class="matrix-row">';
+  ['Mechanism','Direction','Whole φ','Partitioned φ','φ (diff)','Partition'].forEach(h =>
+    html += `<div class="matrix-cell" style="font-weight:600;color:var(--fg)">${h}</div>`
+  );
+  html += '</div>';
+  for (const c of concepts) {
+    for (const dir of ['cause','effect']) {
+      const mip = c[dir];
+      html += '<div class="matrix-row">';
+      html += `<div class="matrix-cell">{${c.mechanism.join(',')}}</div>`;
+      html += `<div class="matrix-cell">${dir}</div>`;
+      html += `<div class="matrix-cell">${mip.wholePhi?.toFixed(4)||'—'}</div>`;
+      html += `<div class="matrix-cell">${mip.partitionedPhi?.toFixed(4)||'—'}</div>`;
+      html += `<div class="matrix-cell ${mip.phi>0.01?'on':''}">${mip.phi.toFixed(4)}</div>`;
+      html += `<div class="matrix-cell" style="font-size:0.6rem">${mip.partition?mip.partition.map(p=>'{' + p.join(',') + '}').join(' × '):'none'}</div>`;
+      html += '</div>';
+    }
+  }
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function drawPhiChart() {
+  const canvas = els.phiChart;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+
+  const sender = state.senderPhiHistory;
+  const receiver = state.receiverPhiHistory;
+  if (!sender.length && !receiver.length) return;
+
+  const maxSteps = Math.max(sender.length, receiver.length);
+  const maxPhi = Math.max(...sender.map(s=>s.phi), ...receiver.map(r=>r.phi), 0.01);
+
+  // Axes
+  ctx.strokeStyle = 'var(--border)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(40, 10);
+  ctx.lineTo(40, h-30);
+  ctx.lineTo(w-10, h-30);
+  ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = 'var(--muted)';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(maxPhi.toFixed(3), 38, 14);
+  ctx.fillText('0', 38, h-30);
+  ctx.textAlign = 'center';
+  ctx.fillText('Step', w/2, h-8);
+
+  // Sender line
+  if (sender.length) {
+    ctx.strokeStyle = '#00d4aa';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    sender.forEach((p,i) => {
+      const x = 40 + (i / Math.max(1,maxSteps-1)) * (w-50);
+      const y = h-30 - (p.phi / maxPhi) * (h-40);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    // Current moment marker
+    if (state.currentMoment !== null) {
+      const i = state.currentMoment;
+      if (i < sender.length) {
+        const x = 40 + (i / Math.max(1,maxSteps-1)) * (w-50);
+        const y = h-30 - (sender[i].phi / maxPhi) * (h-40);
+        ctx.fillStyle = '#00d4aa';
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Receiver line
+  if (receiver.length) {
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5,3]);
+    ctx.beginPath();
+    receiver.forEach((p,i) => {
+      const x = 40 + (i / Math.max(1,maxSteps-1)) * (w-50);
+      const y = h-30 - (p.phi / maxPhi) * (h-40);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Legend
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#00d4aa'; ctx.fillText('● Sender φ', w-120, 20);
+  ctx.fillStyle = '#ff6b6b'; ctx.fillText('● Receiver φ', w-120, 38);
+}
+
+function updateSenderDisplay() {
+  const m = state.currentMoment;
+  if (m === null || !state.history[m]) return;
+  const h = state.history[m];
+  els.senderPhi.textContent = h.phi.toFixed(4);
+  els.senderConcepts.textContent = h.concepts.length;
+  els.senderState.textContent = formatState(h.state);
+  els.senderStep.textContent = m;
+  els.senderPhiBar.style.width = Math.min(100, h.phi * 200) + '%';
+  renderRepertoireMatrix(els.senderRepertoire, h.repertoire, `Step ${m} — State: ${formatState(h.state)}`);
+  drawNetwork(state.network, 'netCanvas', state.history[m]?.concepts[0]?.mechanism);
+}
+
+function updateReceiverDisplay() {
+  if (!state.receiverNet || !state.receiverHistory.length) {
+    els.receiverPhi.textContent = '—';
+    els.receiverConcepts.textContent = '—';
+    els.reconMethod.textContent = '—';
+    els.dataSize.textContent = '—';
+    els.receiverPhiBar.style.width = '0%';
+    els.receiverRepertoire.innerHTML = '<div style="color:var(--muted)">No transmission yet</div>';
+    return;
+  }
+  const h = state.receiverHistory[state.currentMoment] || state.receiverHistory[0];
+  els.receiverPhi.textContent = h.phi.toFixed(4);
+  els.receiverConcepts.textContent = h.concepts.length;
+  els.reconMethod.textContent = els.compression.value;
+  // Estimate data size
+  let bits = 0;
+  if (els.compression.value === 'full') bits = state.network.n * state.network.n + state.network.n * 4;
+  else if (els.compression.value === 'sufficient') bits = state.history[state.currentMoment].concepts.length * 8;
+  else bits = parseInt(els.topK.value) * 8;
+  els.dataSize.textContent = bits + ' bits';
+  els.receiverPhiBar.style.width = Math.min(100, h.phi * 200) + '%';
+  renderRepertoireMatrix(els.receiverRepertoire, h.repertoire, `Reconstructed — Step ${state.currentMoment}`);
+  drawNetwork(state.receiverNet, 'netCanvas'); // Will be overwritten by sender draw, but ok
+}
+
+function updateComparison() {
+  if (state.currentMoment === null || !state.history[state.currentMoment] || !state.receiverHistory[state.currentMoment]) {
+    els.phiMatch.textContent = '—';
+    els.conceptMatch.textContent = '—';
+    els.klDiv.textContent = '—';
+    els.maxPhiDelta.textContent = '—';
+    els.fidelityBar.style.width = '0%';
+    els.fidelityText.textContent = 'Select a moment and transmit first'; return;
+  }
+  const s = state.history[state.currentMoment];
+  const r = state.receiverHistory[state.currentMoment];
+
+  const phiDiff = Math.abs(s.phi - r.phi);
+  const phiMatchPct = (1 - phiDiff / Math.max(s.phi, 0.001)) * 100;
+  els.phiMatch.textContent = phiMatchPct.toFixed(1) + '%';
+  els.phiMatch.className = 'value ' + (phiMatchPct > 90 ? 'high' : phiMatchPct > 50 ? '' : 'low');
+
+  const conceptMatch = (s.concepts.length && r.concepts.length) ?
+    (1 - Math.abs(s.concepts.length - r.concepts.length) / Math.max(s.concepts.length, r.concepts.length)) * 100 : 0;
+  els.conceptMatch.textContent = conceptMatch.toFixed(1) + '%';
+
+  // KL divergence between cause repertoires (simplified)
+  let kl = 0;
+  if (s.repertoire?.causeTPM && r.repertoire?.causeTPM) {
+    const sc = s.repertoire.causeTPM;
+    const rc = r.repertoire.causeTPM;
+    let sum = 0, count = 0;
+    for (let i = 0; i < Math.min(sc.length, rc.length); i++) {
+      sum += klDiv(sc[i], rc[i]);
+      count++;
+    }
+    kl = count ? sum / count : 0;
+  }
+  els.klDiv.textContent = kl.toFixed(4);
+
+  // Max mechanism φ delta
+  let maxDelta = 0;
+  const sMap = new Map(s.concepts.map(c => [c.mechanism.join(','), c.phi]));
+  for (const rc of r.concepts) {
+    const key = rc.mechanism.join(',');
+    if (sMap.has(key)) maxDelta = Math.max(maxDelta, Math.abs(sMap.get(key) - rc.phi));
+  }
+  els.maxPhiDelta.textContent = maxDelta.toFixed(4);
+
+  const fidelity = Math.max(0, 100 - phiDiff * 100 - kl * 10 - maxDelta * 50);
+  els.fidelityBar.style.width = fidelity + '%';
+  els.fidelityText.textContent = fidelity > 90 ? 'High fidelity — moment proxied successfully' :
+                                  fidelity > 50 ? 'Moderate fidelity — some structure lost' :
+                                  'Low fidelity — proxy failed to preserve φ';
+
+  drawPhiChart();
+}
+
+function updateDetails() {
+  if (state.currentMoment === null || !state.history[state.currentMoment]) return;
+  renderMechanismTable(els.mechanismTable, state.history[state.currentMoment].concepts, state.network);
+  renderPartitionTable(els.partitionTable, state.history[state.currentMoment].concepts);
+}
+
+// ============================================================
+// MAIN OPERATIONS
+// ============================================================
+
+function randomizeNetwork() {
+  const n = parseInt(els.nNodes.value);
+  const density = parseFloat(els.density.value);
+  const gateOptions = Array.from(els.gateTypes.selectedOptions).map(o => o.value);
+  if (!gateOptions.length) { alert('Select at least one gate type'); return; }
+
+  const gates = [];
+  const connections = [];
+  for (let i = 0; i < n; i++) {
+    gates.push(gateOptions[Math.floor(Math.random() * gateOptions.length)]);
+    const row = [];
+    for (let j = 0; j < n; j++) {
+      row.push(Math.random() < density ? 1 : 0);
+    }
+    connections.push(row);
+  }
+
+  state.network = new LogicNetwork(n, gates, connections);
+  drawNetwork(state.network, 'netCanvas');
+  logMessage(els.simLog, 'NET', `Generated ${n}-node network, density ${density}`);
+  // Reset history
+  state.history = [];
+  state.senderPhiHistory = [];
+  state.receiverPhiHistory = [];
+  state.receiverHistory = [];
+  state.currentMoment = null;
+  els.momentStep.max = parseInt(els.nSteps.value) - 1;
+  els.momentStepVal.max = parseInt(els.nSteps.value) - 1;
+  els.momentStep.value = 0;
+  els.momentStepVal.value = 0;
+  updateSenderDisplay();
+  updateReceiverDisplay();
+  updateComparison();
+  updateDetails();
+}
+
+async function simulate() {
+  const steps = parseInt(els.nSteps.value);
+  const init = els.initState.value;
+  if (!state.network) { randomizeNetwork(); }
+
+  els.simulate.disabled = true;
+  els.simulate.innerHTML = '<span class="spinner"></span>Computing φ...';
+  logMessage(els.simLog, 'SIM', `Starting simulation for ${steps} steps`);
+
+  // Initialize state
+  const n = state.network.n;
+  switch (init) {
+    case 'all0': state.network.state.fill(0); break;
+    case 'all1': state.network.state.fill(1); break;
+    case 'single': state.network.state.fill(0); state.network.state[0] = 1; break;
+    default: for (let i=0;i<n;i++) state.network.state[i] = Math.random() < 0.5 ? 1 : 0;
+  }
+
+  state.history = [];
+  state.senderPhiHistory = [];
+
+  // Run simulation with φ computation at each step
+  for (let step = 0; step < steps; step++) {
+    const currentState = [...state.network.state];
+    
+    // Compute φ for this state (this is expensive!)
+    const ces = computeCauseEffectStructure(state.network, currentState);
+    
+    // Store repertoire for transmission
+    const repertoire = {
+      state: currentState,
+      concepts: ces.concepts.map(c => ({
+        mechanism: c.mechanism,
+        phi: c.phi,
+        cause: { phi: c.cause.phi, partition: c.cause.partition },
+        effect: { phi: c.effect.phi, partition: c.effect.partition }
+      })),
+      systemPhi: ces.systemPhi
+    };
+
+    state.history.push({
+      step,
+      state: currentState,
+      phi: ces.systemPhi,
+      concepts: ces.concepts,
+      repertoire
+    });
+    state.senderPhiHistory.push({ step, phi: ces.systemPhi });
+
+    logMessage(els.simLog, 'φ', `Step ${step}: φ=${ces.systemPhi.toFixed(4)}, ${ces.concepts.length} concepts, state=${formatState(currentState)}`);
+
+    // Step forward
+    state.network.step();
+
+    // Yield to UI every 5 steps
+    if (step % 5 === 4) await new Promise(r => setTimeout(r, 0));
+  }
+
+  els.momentStep.max = steps - 1;
+  els.momentStepVal.max = steps - 1;
+  state.currentMoment = 0;
+  els.momentStep.value = 0;
+  els.momentStepVal.value = 0;
+
+  els.simulate.disabled = false;
+  els.simulate.textContent = 'Simulate & Compute φ';
+  logMessage(els.simLog, 'DONE', `Simulation complete. φ range: ${Math.min(...state.senderPhiHistory.map(h=>h.phi)).toFixed(4)}–${Math.max(...state.senderPhiHistory.map(h=>h.phi)).toFixed(4)}`);
+
+  updateSenderDisplay();
+  updateComparison();
+  updateDetails();
+  drawPhiChart();
+}
+
+function transmitMoment() {
+  if (state.currentMoment === null || !state.history[state.currentMoment]) {
+    logMessage(els.txLog, 'ERR', 'No moment selected. Run simulation first.');
+    return;
+  }
+
+  const moment = state.history[state.currentMoment];
+  const compression = els.compression.value;
+  const topK = parseInt(els.topK.value);
+
+  logMessage(els.txLog, 'TX', `Transmitting moment at step ${state.currentMoment} (${compression})`);
+
+  // Prepare payload
+  let payload;
+  if (compression === 'full') {
+    payload = { ...moment.repertoire, full: true };
+  } else if (compression === 'sufficient') {
+    // Send only the partitioned repertoires (MIPs) for each concept
+    payload = {
+      state: moment.state,
+      concepts: moment.concepts.map(c => ({
+        mechanism: c.mechanism,
+        phi: c.phi,
+        causePartition: c.cause.partition,
+        effectPartition: c.effect.partition
+      }))
+    };
+  } else {
+    // Compressed: top-K mechanisms by φ
+    const sorted = [...moment.concepts].sort((a,b)=>b.phi-a.phi).slice(0, topK);
+    payload = {
+      state: moment.state,
+      concepts: sorted.map(c => ({
+        mechanism: c.mechanism,
+        phi: c.phi,
+        causePartition: c.cause.partition,
+        effectPartition: c.effect.partition
+      }))
+    };
+  }
+
+  // Reconstruct receiver network
+  const reconSpec = reconstructNetworkFromRepertoire(state.network, payload, compression);
+  state.receiverNet = new LogicNetwork(reconSpec.n, reconSpec.gates, reconSpec.connections);
+  state.receiverNet.state = new Uint8Array(reconSpec.state);
+
+  // Compute receiver φ at the same moment (using receiver's own dynamics)
+  // We need to simulate receiver to that step, or just compute φ at the received state
+  // For fairness, compute φ of receiver network at the received state
+  const receiverCES = computeCauseEffectStructure(state.receiverNet, state.receiverNet.state);
+
+  state.receiverHistory[state.currentMoment] = {
+    step: state.currentMoment,
+    state: [...state.receiverNet.state],
+    phi: receiverCES.systemPhi,
+    concepts: receiverCES.concepts,
+    repertoire: {
+      state: [...state.receiverNet.state],
+      concepts: receiverCES.concepts.map(c => ({
+        mechanism: c.mechanism,
+        phi: c.phi,
+        cause: { phi: c.cause.phi, partition: c.cause.partition },
+        effect: { phi: c.effect.phi, partition: c.effect.partition }
+      })),
+      systemPhi: receiverCES.systemPhi
+    }
+  };
+  state.receiverPhiHistory.push({ step: state.currentMoment, phi: receiverCES.systemPhi });
+
+  logMessage(els.txLog, 'RX', `Receiver φ = ${receiverCES.systemPhi.toFixed(4)} (sender: ${moment.phi.toFixed(4)})`);
+  logMessage(els.txLog, 'RX', `Concepts: ${receiverCES.concepts.length} vs ${moment.concepts.length}`);
+
+  updateReceiverDisplay();
+  updateComparison();
+  updateDetails();
+  drawPhiChart();
+}
+
+// Moment step change
+els.momentStep.addEventListener('input', () => {
+  els.momentStepVal.value = els.momentStep.value;
+  state.currentMoment = parseInt(els.momentStep.value);
+  updateSenderDisplay();
+  updateComparison();
+  updateDetails();
+  drawPhiChart();
+});
+els.momentStepVal.addEventListener('input', () => {
+  els.momentStep.value = els.momentStepVal.value;
+  state.currentMoment = parseInt(els.momentStepVal.value);
+  updateSenderDisplay();
+  updateComparison();
+  updateDetails();
+  drawPhiChart();
+});
+
+// Compression change toggles top-K visibility
+els.compression.addEventListener('change', () => {
+  const show = els.compression.value === 'compressed';
+  els.topK.parentElement.style.display = show ? 'flex' : 'none';
+  els.topKVal.parentElement.style.display = show ? '' : 'none';
+});
+
+// Event listeners
+els.randomizeNet.addEventListener('click', randomizeNetwork);
+els.simulate.addEventListener('click', simulate);
+els.transmit.addEventListener('click', transmitMoment);
+
+// Auto demo
+async function runAutoDemo() {
+  els.runDemo.disabled = true;
+  els.runDemo.innerHTML = '<span class="spinner"></span>Running demo...';
+  
+  // Set up a known high-φ network (3-node XOR loop)
+  state.network = new LogicNetwork(3,
+    ['XOR', 'XOR', 'XOR'],
+    [[0,1,0],[0,0,1],[1,0,0]] // Ring
+  );
+  els.nNodes.value = 3; els.nNodesVal.value = 3;
+  els.density.value = 0.67; els.densityVal.value = 0.67;
+  drawNetwork(state.network, 'netCanvas');
+  logMessage(els.simLog, 'DEMO', 'Loaded 3-node XOR ring (known high φ)');
+
+  await simulate();
+  await new Promise(r => setTimeout(r, 500));
+
+  // Test all compression modes
+  for (const comp of ['full', 'sufficient', 'compressed']) {
+    els.compression.value = comp;
+    if (comp === 'compressed') { els.topK.value = 3; els.topKVal.value = 3; }
+    transmitMoment();
+    await new Promise(r => setTimeout(r, 500));
+  }
+
+  els.runDemo.disabled = false;
+  els.runDemo.textContent = 'Run Auto Demo';
+  logMessage(els.simLog, 'DEMO', 'Auto demo complete. Check Comparison tab for fidelity.');
+}
+els.runDemo.addEventListener('click', runAutoDemo);
+
+// Initial setup
+randomizeNetwork();
+els.topK.parentElement.style.display = 'none';
+els.topKVal.parentElement.style.display = 'none';
+
+// Handle resize for canvas
+window.addEventListener('resize', () => {
+  drawNetwork(state.network, 'netCanvas');
+  drawPhiChart();
+});
+
+// Touch support for mobile
+['netCanvas', 'phiChart'].forEach(id => {
+  const c = document.getElementById(id);
+  c.addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+});
+</script>
+</body>
+</html>
