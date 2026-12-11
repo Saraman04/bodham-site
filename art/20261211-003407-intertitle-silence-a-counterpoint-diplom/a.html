@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intertitle Silence: A Counterpoint Diplomacy</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: linear-gradient(180deg, #faf6f0 0%, #f0ebe0 100%);
+    min-height: 100vh;
+    font-family: 'Georgia', serif;
+    overflow-x: hidden;
+  }
+  #canvas-container {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #score-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #ui-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #play-btn {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    padding: 1.2rem 3rem;
+    font-size: 1.4rem;
+    font-family: inherit;
+    font-weight: 400;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #2d2a26;
+    background: linear-gradient(180deg, #fffdf8 0%, #e8e0d0 100%);
+    border: 2px solid #8b7d6b;
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(45,42,38,0.15), inset 0 1px 0 rgba(255,253,248,0.8);
+    transition: all 0.2s ease;
+  }
+  #play-btn:hover { 
+    background: linear-gradient(180deg, #fffdf8 0%, #dad0bc 100%);
+    border-color: #6b5f4f;
+    transform: translate(-50%, -50%) scale(1.02);
+  }
+  #play-btn:active { transform: translate(-50%, -50%) scale(0.98); }
+  #play-btn.playing { 
+    opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.9);
+  }
+  #info-panel {
+    position: absolute;
+    bottom: 2rem; left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    text-align: center;
+    color: #5a5448;
+    font-size: 0.85rem;
+    line-height: 1.8;
+    max-width: 90%;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #info-panel.visible { opacity: 1; }
+  #info-panel kbd {
+    display: inline-block;
+    padding: 0.15em 0.5em;
+    font-family: 'Monaco', 'Consolas', monospace;
+    font-size: 0.8em;
+    background: #e8e0d0;
+    border: 1px solid #c8b8a8;
+    border-radius: 3px;
+    box-shadow: 0 1px 2px rgba(45,42,38,0.1);
+  }
+  .legend {
+    display: flex; gap: 2rem; justify-content: center; margin-top: 0.5rem;
+    font-size: 0.75rem; color: #7a7468;
+  }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+  .legend-line { width: 2.5rem; height: 2px; border-radius: 1px; }
+  .legend-strict { background: linear-gradient(90deg, #5a5650, #8a8478); }
+  .legend-free { background: linear-gradient(90deg, #c49a6c, #e8c490); }
+  .legend-accord { background: linear-gradient(90deg, #d4a840, #f0d880); }
+  @media (max-width: 768px) {
+    #play-btn { padding: 1rem 2rem; font-size: 1.1rem; }
+    #info-panel { font-size: 0.75rem; bottom: 1rem; }
+    .legend { gap: 1rem; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <svg id="score-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+<div id="ui-overlay">
+  <button id="play-btn">Begin Reading</button>
+  <div id="info-panel">
+    <div>Mouse <kbd>X</kbd>: Harmonic tension &nbsp;|&nbsp; Mouse <kbd>Y</kbd>: Temporal agency</div>
+    <div class="legend">
+      <span class="legend-item"><span class="legend-line legend-strict"></span>Strict voice (viola da gamba)</span>
+      <span class="legend-item"><span class="legend-line legend-free"></span>Free voice (violin)</span>
+      <span class="legend-item"><span class="legend-line legend-accord"></span>Accord</span>
+    </div>
+  </div>
+</div>
+<script>
+// ===== AUDIO ENGINE =====
+const AudioEngine = (() => {
+  let ctx = null;
+  let masterGain = null;
+  let reverbNode = null;
+  let tensionParam = 0;
+  
+  // String synthesis using Karplus-Strong with body resonance
+  class StringVoice {
+    constructor(type = 'gamba') {
+      this.type = type;
+      this.activeNotes = new Map();
+      this.sampleRate = 48000;
+      
+      // Body resonance filters (formants)
+      this.bodyFilter = ctx.createBiquadFilter();
+      this.bodyFilter.type = 'bandpass';
+      
+      // Brightness filter
+      this.toneFilter = ctx.createBiquadFilter();
+      this.toneFilter.type = 'lowpass';
+      
+      // Output gain
+      this.gain = ctx.createGain();
+      this.gain.gain.value = 0.35;
+      
+      // Chain: source -> body -> tone -> gain -> reverb/master
+      this.bodyFilter.connect(this.toneFilter);
+      this.toneFilter.connect(this.gain);
+      this.gain.connect(reverbNode);
+      this.gain.connect(masterGain);
+      
+      this.setType(type);
+    }
+    
+    setType(type) {
+      this.type = type;
+      if (type === 'gamba') {
+        // Viola da gamba: lower, richer, nasal formant around 400-600Hz
+        this.bodyFilter.frequency.value = 520;
+        this.bodyFilter.Q.value = 8;
+        this.toneFilter.frequency.value = 3500;
+        this.toneFilter.Q.value = 1.5;
+        this.decayBase = 2.8;
+        this.brightness = 0.65;
+      } else {
+        // Violin: brighter, singer's formant around 2800-3200Hz
+        this.bodyFilter.frequency.value = 3000;
+        this.bodyFilter.Q.value = 6;
+        this.toneFilter.frequency.value = 6000;
+        this.toneFilter.Q.value = 1.2;
+        this.decayBase = 2.2;
+        this.brightness = 0.85;
+      }
+    }
+    
+    noteOn(freq, velocity = 1, duration = 2) {
+      const now = ctx.currentTime;
+      const bufferSize = Math.max(32, Math.floor(this.sampleRate / freq));
+      const buffer = ctx.createBuffer(1, bufferSize, this.sampleRate);
+      const data = buffer.getChannelData(0);
+      
+      // Initial noise burst with slight pitched bias
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.5 + Math.sin(2 * Math.PI * i / bufferSize) * 0.3;
+      }
+      
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      
+      // Feedback loop for sustain
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.996;
+      
+      const dampFilter = ctx.createBiquadFilter();
+      dampFilter.type = 'lowpass';
+      dampFilter.frequency.value = this.toneFilter.frequency.value * this.brightness;
+      dampFilter.Q.value = 0.7;
+      
+      // Bow pressure envelope (attack)
+      const bowEnv = ctx.createGain();
+      bowEnv.gain.setValueAtTime(0, now);
+      bowEnv.gain.linearRampToValueAtTime(velocity * 0.8, now + 0.08);
+      bowEnv.gain.linearRampToValueAtTime(velocity * 0.6, now + 0.25);
+      
+      // Vibrato LFO
+      const vibrato = ctx.createOscillator();
+      const vibratoGain = ctx.createGain();
+      vibrato.frequency.value = 5.5 + Math.random() * 1.5;
+      vibratoGain.gain.value = 0.0035;
+      vibrato.connect(vibratoGain);
+      vibratoGain.connect(source.detune);
+      vibrato.start(now);
+      
+      // Connect: source -> bowEnv -> feedback -> dampFilter -> feedback (loop)
+      // Also: source -> bowEnv -> output chain
+      source.connect(bowEnv);
+      bowEnv.connect(feedback);
+      feedback.connect(dampFilter);
+      dampFilter.connect(feedback);
+      bowEnv.connect(this.bodyFilter);
+      
+      source.start(now);
+      
+      // Release
+      const releaseTime = now + duration;
+      bowEnv.gain.setValueAtTime(bowEnv.gain.value, releaseTime);
+      bowEnv.gain.exponentialRampToValueAtTime(0.001, releaseTime + this.decayBase);
+      
+      const noteId = `${freq}-${now}`;
+      this.activeNotes.set(noteId, { source, bowEnv, vibrato, vibratoGain, feedback, dampFilter, releaseTime });
+      
+      // Cleanup
+      setTimeout(() => {
+        try { source.stop(); vibrato.stop(); } catch (e) {}
+        this.activeNotes.delete(noteId);
+      }, (duration + this.decayBase + 0.5) * 1000);
+      
+      return noteId;
+    }
+    
+    setTension(tension) {
+      // Tension affects brightness and filter
+      const freq = this.toneFilter.frequency.value * (0.7 + tension * 0.8);
+      this.toneFilter.frequency.linearRampToValueAtTime(freq, ctx.currentTime + 0.1);
+      
+      // Update damping for active notes
+      this.activeNotes.forEach(note => {
+        note.dampFilter.frequency.linearRampToValueAtTime(freq, ctx.currentTime + 0.1);
+      });
+    }
+  }
+  
+  // Granular reverb
+  function createGranularReverb() {
+    const numGrains = 12;
+    const grains = [];
+    const inputGain = ctx.createGain();
+    const outputGain = ctx.createGain();
+    outputGain.gain.value = 0.15;
+    
+    for (let i = 0; i < numGrains; i++) {
+      const delay = ctx.createDelay(4);
+      delay.delayTime.value = 0.15 + Math.random() * 1.8;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 400 + Math.random() * 2000;
+      filter.Q.value = 2 + Math.random() * 3;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = (Math.random() * 2 - 1) * 0.7;
+      const grainGain = ctx.createGain();
+      grainGain.gain.value = 0.08 + Math.random() * 0.12;
+      
+      inputGain.connect(delay);
+      delay.connect(filter);
+      filter.connect(pan);
+      pan.connect(grainGain);
+      grainGain.connect(outputGain);
+      
+      grains.push({ delay, filter, grainGain });
+    }
+    
+    outputGain.connect(masterGain);
+    
+    return {
+      input: inputGain,
+      output: outputGain,
+      setTension(t) {
+        grains.forEach((g, i) => {
+          g.delay.delayTime.linearRampToValueAtTime(0.1 + t * 2.5 + Math.random() * 0.5, ctx.currentTime + 0.2);
+          g.filter.frequency.linearRampToValueAtTime(300 + t * 2500, ctx.currentTime + 0.2);
+          g.grainGain.gain.linearRampToValueAtTime(0.04 + t * 0.18, ctx.currentTime + 0.2);
+        });
+        outputGain.gain.linearRampToValueAtTime(0.08 + t * 0.25, ctx.currentTime + 0.2);
+      }
+    };
+  }
+  
+  function init() {
+    if (ctx) return ctx;
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.7;
+    masterGain.connect(ctx.destination);
+    
+    reverbNode = createGranularReverb();
+    
+    gamba = new StringVoice('gamba');
+    violin = new StringVoice('violin');
+    
+    return ctx;
+  }
+  
+  let gamba = null, violin = null;
+  
+  return {
+    init,
+    getContext: () => ctx,
+    getGamba: () => gamba,
+    getViolin: () => violin,
+    getReverb: () => reverbNode,
+    setTension(t) {
+      tensionParam = t;
+      gamba?.setTension(t);
+      violin?.setTension(t);
+      reverbNode?.setTension(t);
+    },
+    resume() { return ctx?.resume(); }
+  };
+})();
+
+// ===== COUNTERPOINT ENGINE (Fux Species) =====
+const Counterpoint = (() => {
+  // Pitch classes: C3 = 130.81 Hz base
+  const BASE_FREQ = 130.81;
+  const SEMITONE = Math.pow(2, 1/12);
+  
+  // Scale degrees in semitones (major scale)
+  const SCALE = [0, 2, 4, 5, 7, 9, 11];
+  
+  // Perfect consonances: unison, P5, P8, P12, P15
+  const PERFECT = new Set([0, 7, 12, 19, 24]);
+  // Imperfect consonances: m3, M3, m6, M6, m10, M10
+  const IMPERFECT = new Set([3, 4, 8, 9, 15, 16]);
+  // Dissonances
+  const DISSONANT = new Set([1, 2, 5, 6, 10, 11, 13, 14, 17, 18, 20, 21, 22, 23]);
+  
+  function freqFromDegree(degree, octave = 3) {
+    return BASE_FREQ * Math.pow(2, octave - 3) * Math.pow(SEMITONE, degree);
+  }
+  
+  function intervalBetween(f1, f2) {
+    return Math.round(12 * Math.log2(f2 / f1));
+  }
+  
+  function intervalClass(interval) {
+    const abs = Math.abs(interval);
+    const mod = abs % 12;
+    if (PERFECT.has(mod) || PERFECT.has(abs)) return 'perfect';
+    if (IMPERFECT.has(mod) || IMPERFECT.has(abs)) return 'imperfect';
+    return 'dissonant';
+  }
+  
+  // Cantus firmus - fixed melody in whole notes
+  const CANTUS = [
+    { deg: 0, dur: 4 },   // C
+    { deg: 2, dur: 4 },   // D
+    { deg: 4, dur: 4 },   // E
+    { deg: 5, dur: 4 },   // F
+    { deg: 7, dur: 4 },   // G
+    { deg: 9, dur: 4 },   // A
+    { deg: 11, dur: 4 },  // B
+    { deg: 12, dur: 4 },  // C
+    { deg: 11, dur: 4 },  // B
+    { deg: 9, dur: 4 },   // A
+    { deg: 7, dur: 4 },   // G
+    { deg: 5, dur: 4 },   // F
+    { deg: 4, dur: 4 },   // E
+    { deg: 2, dur: 4 },   // D
+    { deg: 0, dur: 4 },   // C
+  ];
+  
+  // Species generators
+  function species1(cantusIdx, tension) {
+    // Note against note - consonant intervals only
+    const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+    const allowed = tension < 0.3 ? [...IMPERFECT, ...PERFECT] : [...IMPERFECT, ...PERFECT, 2, 5, 9];
+    const offset = allowed[Math.floor(Math.random() * allowed.length)];
+    return { deg: cDeg + offset, dur: 4, species: 1 };
+  }
+  
+  function species2(cantusIdx, beat, tension) {
+    // Two notes per cantus note
+    const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+    if (beat === 0) {
+      // Downbeat: consonant
+      const allowed = [...IMPERFECT, ...PERFECT];
+      return { deg: cDeg + allowed[Math.floor(Math.random() * allowed.length)], dur: 2, species: 2 };
+    } else {
+      // Upbeat: can be passing tone
+      const step = tension > 0.5 ? (Math.random() > 0.5 ? 1 : -1) * (1 + Math.floor(Math.random() * 2)) : (Math.random() > 0.5 ? 1 : -1);
+      return { deg: cDeg + step, dur: 2, species: 2, passing: true };
+    }
+  }
+  
+  function species3(cantusIdx, beat, tension) {
+    // Four notes per cantus note (syncopated)
+    const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+    const offsets = tension < 0.4 
+      ? [[0, 2, 1, 2], [7, 9, 7, 9], [4, 5, 4, 5], [3, 4, 3, 4]]
+      : [[0, 1, 2, 3], [7, 8, 9, 10], [4, 5, 6, 7], [3, 4, 5, 6]];
+    const pattern = offsets[Math.floor(Math.random() * offsets.length)];
+    return { deg: cDeg + pattern[beat], dur: 1, species: 3, syncopated: beat % 2 === 1 };
+  }
+  
+  function species4(cantusIdx, beat, tension) {
+    // Suspensions: preparation - suspension - resolution
+    const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+    const phase = beat % 3;
+    if (phase === 0) {
+      // Preparation: consonant
+      return { deg: cDeg + (Math.random() > 0.5 ? 7 : 4), dur: 1.5, species: 4, prep: true };
+    } else if (phase === 1) {
+      // Suspension: dissonant (held over)
+      return { deg: cDeg + (Math.random() > 0.5 ? 6 : 5), dur: 1.5, species: 4, sus: true };
+    } else {
+      // Resolution: step down to consonant
+      return { deg: cDeg + (Math.random() > 0.5 ? 4 : 3), dur: 1, species: 4, res: true };
+    }
+  }
+  
+  function species5(cantusIdx, beat, tension) {
+    // Florid: mixed rhythms
+    const patterns = [
+      [4], [2,2], [1,1,1,1], [1.5, 0.5, 2], [0.5, 1.5, 2],
+      [1, 0.5, 0.5, 2], [2, 1, 1]
+    ];
+    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+    const localBeat = beat % pattern.length;
+    const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+    const offset = tension > 0.6 
+      ? (Math.random() - 0.5) * 12
+      : [0, 2, 4, 5, 7, 9, 11, 12][Math.floor(Math.random() * 8)];
+    return { deg: cDeg + Math.round(offset), dur: pattern[localBeat], species: 5, florid: true };
+  }
+  
+  const SPECIES_FNS = [species1, species2, species3, species4, species5];
+  
+  return {
+    generateStrict(cantusIdx, speciesIdx, beat, tension) {
+      return SPECIES_FNS[speciesIdx % 5](cantusIdx, beat, tension);
+    },
+    generateFree(cantusIdx, strictNote, tension, agency) {
+      // Free voice responds to strict voice
+      const cDeg = CANTUS[cantusIdx % CANTUS.length].deg;
+      const strictDeg = strictNote.deg;
+      const interval = strictDeg - cDeg;
+      
+      // Agency affects rhythmic freedom
+      const baseDur = 4 * (0.5 + agency * 1.5);
+      const rubato = 0.85 + Math.random() * 0.3 * agency;
+      
+      // Tension affects harmonic adventurousness
+      let targetDeg;
+      if (tension < 0.2) {
+        // Shadow the strict voice at consonant interval
+        const cons = [...PERFECT, ...IMPERFECT];
+        targetDeg = cDeg + cons[Math.floor(Math.random() * cons.length)];
+      } else if (tension < 0.6) {
+        // Dialogue: sometimes parallel, sometimes contrary
+        if (Math.random() < 0.5) {
+          targetDeg = strictDeg + (Math.random() > 0.5 ? 3 : -3);
+        } else {
+          targetDeg = cDeg + [0, 2, 4, 5, 7, 9, 11, 12][Math.floor(Math.random() * 8)];
+        }
+      } else {
+        // Rebellion: chromatic, wide leaps
+        targetDeg = strictDeg + (Math.random() - 0.5) * 18;
+      }
+      
+      // Ornamentation
+      const ornament = tension > 0.4 && Math.random() < 0.3 * tension;
+      
+      return {
+        deg: Math.round(targetDeg),
+        dur: baseDur * rubato,
+        rubato,
+        ornament,
+        tension
+      };
+    },
+    freqFromDegree,
+    intervalBetween,
+    intervalClass,
+    CANTUS
+  };
+})();
+
+// ===== VISUAL SCORE =====
+const VisualScore = (() => {
+  const svg = document.getElementById('score-svg');
+  let width = 0, height = 0;
+  let viewportX = 0;
+  const STAVE_Y = { strict: 0, free: 0 };
+  const NOTE_HEIGHT = 6; // pixels per semitone
+  const BASE_X = 80;
+  let currentX = BASE_X;
+  let animationId = null;
+  let growthSpeed = 1;
+  
+  // Vine structures
+  const vines = { strict: [], free: [], accord: [] };
+  
+  function resize() {
+    width = svg.clientWidth;
+    height = svg.clientHeight;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    
+    // Two staves centered vertically with space between
+    const centerY = height / 2;
+    const staveGap = 120;
+    STAVE_Y.strict = centerY - staveGap / 2;
+    STAVE_Y.free = centerY + staveGap / 2;
+    
+    // Clear and redraw static elements
+    redrawStatic();
+  }
+  
+  function redrawStatic() {
+    // Remove only static elements
+    svg.querySelectorAll('.static').forEach(el => el.remove());
+    
+    // Stave lines (5 lines each)
+    [STAVE_Y.strict, STAVE_Y.free].forEach((baseY, i) => {
+      const color = i === 0 ? '#5a5650' : '#c49a6c';
+      for (let l = -2; l <= 2; l++) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('class', 'static');
+        line.setAttribute('x1', 40);
+        line.setAttribute('x2', width - 40);
+        line.setAttribute('y1', baseY + l * 14);
+        line.setAttribute('y2', baseY + l * 14);
+        line.setAttribute('stroke', color);
+        line.setAttribute('stroke-width', l === 0 ? '1.5' : '0.8');
+        line.setAttribute('opacity', l === 0 ? '0.6' : '0.35');
+        svg.appendChild(line);
+      }
+      // Clef indicator
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      text.setAttribute('class', 'static');
+      text.setAttribute('x', 50);
+      text.setAttribute('y', baseY + 5);
+      text.setAttribute('font-family', 'Georgia, serif');
+      text.setAttribute('font-size', '14');
+      text.setAttribute('fill', color);
+      text.setAttribute('opacity', '0.5');
+      text.textContent = i === 0 ? '𝄢' : '𝄞';
+      svg.appendChild(text);
+    });
+  }
+  
+  function degToY(deg, voice) {
+    // Middle C (deg 0) on middle line (l=0)
+    // Each line/space = 7 semitones? No, each step = 1 semitone visually compressed
+    // Let's map: middle line = C4 (deg 12), each 3.5px per semitone
+    const middleC = 12;
+    return STAVE_Y[voice] - (deg - middleC) * 3.5;
+  }
+  
+  function addStrictNote(x, deg, dur, species, isPassing, isSyncopated, isPrep, isSus, isRes, isFlorid) {
+    const y = degToY(deg, 'strict');
+    const noteW = Math.max(12, dur * 18);
+    
+    // Vine stem
+    const stem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const stemH = deg > 12 ? -35 : 35;
+    const vineWiggle = (Math.random() - 0.5) * 8;
+    stem.setAttribute('d', `M ${x} ${y} Q ${x + vineWiggle} ${y + stemH * 0.4} ${x} ${y + stemH}`);
+    stem.setAttribute('stroke', '#5a5650');
+    stem.setAttribute('stroke-width', '1.8');
+    stem.setAttribute('fill', 'none');
+    stem.setAttribute('opacity', '0.85');
+    stem.classList.add('vine-strict');
+    svg.appendChild(stem);
+    
+    // Note head
+    const head = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    head.setAttribute('cx', x);
+    head.setAttribute('cy', y);
+    head.setAttribute('rx', 5.5);
+    head.setAttribute('ry', 4);
+    head.setAttribute('fill', '#5a5650');
+    head.setAttribute('opacity', '0.9');
+    head.classList.add('note-strict');
+    svg.appendChild(head);
+    
+    // Species marker
+    if (species > 1) {
+      const mark = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      mark.setAttribute('x', x + 10);
+      mark.setAttribute('y', y - 18);
+      mark.setAttribute('font-size', '9');
+      mark.setAttribute('fill', '#8a8478');
+      mark.setAttribute('opacity', '0.7');
+      mark.textContent = ['', '①', '②', '③', '④', '⑤'][species];
+      svg.appendChild(mark);
+    }
+    
+    // Special markers
+    if (isSus) {
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      s.setAttribute('x', x - 4); s.setAttribute('y', y + 20);
+      s.setAttribute('font-size', '10'); s.setAttribute('fill', '#a04040');
+      s.textContent = '𝄐'; svg.appendChild(s);
+    }
+    if (isRes) {
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      s.setAttribute('x', x - 4); s.setAttribute('y', y + 20);
+      s.setAttribute('font-size', '10'); s.setAttribute('fill', '#408040');
+      s.textContent = '↘'; svg.appendChild(s);
+    }
+    
+    // Vine tendril branching
+    if (Math.random() < 0.3) {
+      const tendril = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const tx = x + (Math.random() - 0.5) * 20;
+      const ty = y + stemH * 0.6;
+      const tlen = 15 + Math.random() * 25;
+      const tangle = (Math.random() - 0.5) * Math.PI * 0.8;
+      tendril.setAttribute('d', `M ${tx} ${ty} Q ${tx + Math.cos(tangle) * tlen * 0.5} ${ty + Math.sin(tangle) * tlen * 0.5} ${tx + Math.cos(tangle) * tlen} ${ty + Math.sin(tangle) * tlen}`);
+      tendril.setAttribute('stroke', '#8a8478');
+      tendril.setAttribute('stroke-width', '1');
+      tendril.setAttribute('fill', 'none');
+      tendril.setAttribute('opacity', '0.5');
+      tendril.classList.add('vine-strict');
+      svg.appendChild(tendril);
+    }
+    
+    vines.strict.push({ x, y, deg, element: head });
+  }
+  
+  function addFreeNote(x, deg, dur, rubato, ornament, tension) {
+    const y = degToY(deg, 'free');
+    const noteW = Math.max(10, dur * 16);
+    
+    // Vine stem - more organic, curved
+    const stem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const stemH = deg > 12 ? -40 : 40;
+    const wiggle1 = (Math.random() - 0.5) * 20;
+    const wiggle2 = (Math.random() - 0.5) * 15;
+    stem.setAttribute('d', `M ${x} ${y} C ${x + wiggle1} ${y + stemH * 0.3}, ${x + wiggle2} ${y + stemH * 0.7}, ${x} ${y + stemH}`);
+    stem.setAttribute('stroke', '#c49a6c');
+    stem.setAttribute('stroke-width', '1.5');
+    stem.setAttribute('fill', 'none');
+    stem.setAttribute('opacity', '0.8');
+    stem.classList.add('vine-free');
+    svg.appendChild(stem);
+    
+    // Note head - slightly irregular
+    const head = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    head.setAttribute('cx', x);
+    head.setAttribute('cy', y);
+    head.setAttribute('rx', 5);
+    head.setAttribute('ry', 3.5);
+    head.setAttribute('fill', '#c49a6c');
+    head.setAttribute('opacity', '0.85');
+    head.classList.add('note-free');
+    svg.appendChild(head);
+    
+    // Rubato indicator
+    if (rubato > 1.1) {
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      r.setAttribute('x', x + 8); r.setAttribute('y', y - 14);
+      r.setAttribute('font-size', '8'); r.setAttribute('fill', '#e8c490');
+      r.textContent = '⟳'; svg.appendChild(r);
+    }
+    
+    // Ornament
+    if (ornament) {
+      const orn = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      orn.setAttribute('d', `M ${x - 6} ${y - 2} Q ${x - 2} ${y - 8} ${x + 2} ${y - 2} Q ${x + 6} ${y - 8} ${x + 10} ${y - 2}`);
+      orn.setAttribute('stroke', '#e8c490');
+      orn.setAttribute('stroke-width', '1.2');
+      orn.setAttribute('fill', 'none');
+      orn.setAttribute('opacity', '0.7');
+      svg.appendChild(orn);
+    }
+    
+    // Tendrils more wild
+    if (Math.random() < 0.4) {
+      for (let t = 0; t < 1 + Math.floor(Math.random() * 2); t++) {
+        const tendril = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const tx = x + (Math.random() - 0.5) * 30;
+        const ty = y + stemH * (0.3 + Math.random() * 0.5);
+        const tlen = 20 + Math.random() * 40;
+        const tangle = (Math.random() - 0.5) * Math.PI * 1.2;
+        tendril.setAttribute('d', `M ${tx} ${ty} Q ${tx + Math.cos(tangle) * tlen * 0.5} ${ty + Math.sin(tangle) * tlen * 0.5} ${tx + Math.cos(tangle) * tlen} ${ty + Math.sin(tangle) * tlen}`);
+        tendril.setAttribute('stroke', '#e8c490');
+        tendril.setAttribute('stroke-width', '0.8');
+        tendril.setAttribute('fill', 'none');
+        tendril.setAttribute('opacity', '0.4');
+        tendril.classList.add('vine-free');
+        svg.appendChild(tendril);
+      }
+    }
+    
+    vines.free.push({ x, y, deg, element: head });
+  }
+  
+  function addAccord(x, y1, y2) {
+    const yMid = (y1 + y2) / 2;
+    
+    // Golden line blooming
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x - 15);
+    line.setAttribute('x2', x + 15);
+    line.setAttribute('y1', yMid);
+    line.setAttribute('y2', yMid);
+    line.setAttribute('stroke', '#d4a840');
+    line.setAttribute('stroke-width', '2.5');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('opacity', '0');
+    line.classList.add('accord-line');
+    svg.appendChild(line);
+    
+    // Glow particles
+    for (let i = 0; i < 6; i++) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      p.setAttribute('cx', x + (Math.random() - 0.5) * 30);
+      p.setAttribute('cy', yMid + (Math.random() - 0.5) * 20);
+      p.setAttribute('r', 2 + Math.random() * 3);
+      p.setAttribute('fill', '#f0d880');
+      p.setAttribute('opacity', '0');
+      p.classList.add('accord-particle');
+      svg.appendChild(p);
+    }
+    
+    // Animate bloom and decay
+    const startTime = performance.now();
+    function animateBloom(now) {
+      const elapsed = (now - startTime) / 1000;
+      if (elapsed < 0.3) {
+        const op = elapsed / 0.3;
+        line.setAttribute('opacity', op);
+        line.setAttribute('stroke-width', 2.5 + op * 2);
+        svg.querySelectorAll('.accord-particle').forEach((pt, idx) => {
+          pt.setAttribute('opacity', op * (1 - idx * 0.1));
+          pt.setAttribute('r', 2 + op * 4);
+        });
+        requestAnimationFrame(animateBloom);
+      } else if (elapsed < 1.5) {
+        const op = 1 - (elapsed - 0.3) / 1.2;
+        line.setAttribute('opacity', op);
+        svg.querySelectorAll('.accord-particle').forEach((pt, idx) => {
+          pt.setAttribute('opacity', op * (1 - idx * 0.1));
+        });
+        requestAnimationFrame(animateBloom);
+      } else {
+        line.remove();
+        svg.querySelectorAll('.accord-particle').forEach(pt => pt.remove());
+      }
+    }
+    requestAnimationFrame(animateBloom);
+  }
+  
+  function addRest(x, voice, dur) {
+    const baseY = STAVE_Y[voice];
+    const color = voice === 'strict' ? '#5a5650' : '#c49a6c';
+    
+    // Rest symbol (quarter rest style)
+    const rest = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const ry = baseY;
+    rest.setAttribute('d', `M ${x} ${ry - 10} Q ${x + 6} ${ry - 10} ${x + 6} ${ry - 4} Q ${x + 6} ${ry} ${x} ${ry} Q ${x - 6} ${ry} ${x - 6} ${ry + 6} Q ${x - 6} ${ry + 12} ${x} ${ry + 12} Q ${x + 6} ${ry + 12} ${x + 6} ${ry + 6}`);
+    rest.setAttribute('stroke', color);
+    rest.setAttribute('stroke-width', '1.5');
+    rest.setAttribute('fill', 'none');
+    rest.setAttribute('opacity', '0.6');
+    svg.appendChild(rest);
+    
+    // Fracture lines for high agency
+    if (voice === 'free') {
+      for (let i = 0; i < 3; i++) {
+        const frac = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        frac.setAttribute('x1', x + (Math.random() - 0.5) * 15);
+        frac.setAttribute('x2', x + (Math.random() - 0.5) * 15);
+        frac.setAttribute('y1', ry - 15 + Math.random() * 30);
+        frac.setAttribute('y2', ry - 15 + Math.random() * 30);
+        frac.setAttribute('stroke', '#e8c490');
+        frac.setAttribute('stroke-width', '0.8');
+        frac.setAttribute('opacity', '0.4');
+        svg.appendChild(frac);
+      }
+    }
+  }
+  
+  function scrollIfNeeded() {
+    if (currentX > width - 150) {
+      // Pan the viewBox
+      viewportX = currentX - width + 200;
+      svg.setAttribute('viewBox', `${viewportX} 0 ${width} ${height}`);
+    }
+  }
+  
+  function clear() {
+    currentX = BASE_X;
+    viewportX = 0;
+    vines.strict = [];
+    vines.free = [];
+    vines.accord = [];
+    svg.querySelectorAll(':not(.static)').forEach(el => el.remove());
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  }
+  
+  window.addEventListener('resize', resize);
+  
+  return {
+    init() { resize(); },
+    addStrictNote,
+    addFreeNote,
+    addAccord,
+    addRest,
+    advanceX(px) { currentX += px; scrollIfNeeded(); },
+    getCurrentX: () => currentX,
+    setGrowthSpeed(s) { growthSpeed = s; },
+    clear,
+    getStaveY: () => STAVE_Y
+  };
+})();
+
+// ===== MAIN PERFORMANCE ENGINE =====
+const Performance = (() => {
+  let running = false;
+  let cantusIndex = 0;
+  let beat = 0;
+  let speciesIndex = 0;
+  let speciesBeat = 0;
+  let tension = 0.5;
+  let agency = 0.5;
+  let lastTime = 0;
+  let accumulatedTime = 0;
+  const TACTUS_MS = 1800; // Base tactus (slow, like film intertitle duration)
+  
+  // Mouse tracking
+  document.addEventListener('mousemove', e => {
+    tension = Math.max(0, Math.min(1, e.clientX / window.innerWidth));
+    agency = Math.max(0, Math.min(1, 1 - e.clientY / window.innerHeight));
+    AudioEngine.setTension(tension);
+    VisualScore.setGrowthSpeed(0.5 + agency * 1.5);
+  });
+  
+  function scheduleNote(voice, freq, dur, when, velocity = 0.7) {
+    const ctx = AudioEngine.getContext();
+    if (!ctx) return;
+    if (voice === 'strict') {
+      AudioEngine.getGamba().noteOn(freq, velocity, dur);
+    } else {
+      AudioEngine.getViolin().noteOn(freq, velocity * 0.85, dur);
+    }
+  }
+  
+  function checkAccord(strictDeg, freeDeg) {
+    const interval = Math.abs(strictDeg - freeDeg) % 12;
+    return [0, 7, 5].includes(interval); // Unison, P5, P4 (inverted P5)
+  }
+  
+  function step(timestamp) {
+    if (!running) return;
+    
+    if (!lastTime) lastTime = timestamp;
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+    accumulatedTime += dt;
+    
+    // Tactus modified by agency
+    const currentTactus = TACTUS_MS * (0.4 + agency * 1.2);
+    
+    if (accumulatedTime >= currentTactus) {
+      accumulatedTime = 0;
+      
+      // Generate strict note (cycles through species every few measures)
+      if (beat % 4 === 0 && beat > 0) {
+        speciesIndex = (speciesIndex + 1) % 5;
+        speciesBeat = 0;
+      }
+      
+      const beatsPerMeasure = [1, 2, 4, 3, 2][speciesIndex]; // Species 1-5
+      
+      const strictNote = Counterpoint.generateStrict(cantusIndex, speciesIndex, speciesBeat, tension);
+      const strictFreq = Counterpoint.freqFromDegree(strictNote.deg);
+      const strictDur = strictNote.dur * (currentTactus / 1000) * 0.85;
+      
+      // Generate free note responding to strict
+      const freeNote = Counterpoint.generateFree(cantusIndex, strictNote, tension, agency);
+      const freeFreq = Counterpoint.freqFromDegree(freeNote.deg);
+      const freeDur = freeNote.dur * (currentTactus / 1000) * freeNote.rubato;
+      
+      // Schedule audio
+      const now = AudioEngine.getContext().currentTime;
+      scheduleNote('strict', strictFreq, strictDur, now, 0.65 + tension * 0.2);
+      scheduleNote('free', freeFreq, freeDur, now + (Math.random() - 0.5) * 0.15 * agency, 0.55 + tension * 0.15);
+      
+      // Visual
+      const x = VisualScore.getCurrentX();
+      VisualScore.addStrictNote(x, strictNote.deg, strictNote.dur, speciesIndex + 1,
+        strictNote.passing, strictNote.syncopated, strictNote.prep, strictNote.sus, strictNote.res, strictNote.florid);
+      VisualScore.addFreeNote(x + 8, freeNote.deg, freeNote.dur, freeNote.rubato, freeNote.ornament, tension);
+      
+      // Check for accord
+      if (checkAccord(strictNote.deg, freeNote.deg)) {
+        const y1 = VisualScore.getStaveY().strict - (strictNote.deg - 12) * 3.5;
+        const y2 = VisualScore.getStaveY().free - (freeNote.deg - 12) * 3.5;
+        VisualScore.addAccord(x + 4, y1, y2);
+      }
+      
+      // Advance visual position
+      VisualScore.advanceX(28 + agency * 12);
+      
+      // Rests (silences as composed)
+      if (Math.random() < 0.15 * (1 - tension)) {
+        VisualScore.addRest(VisualScore.getCurrentX(), 'strict', 1);
+        VisualScore.advanceX(18);
+      }
+      if (Math.random() < 0.25 * agency) {
+        VisualScore.addRest(VisualScore.getCurrentX(), 'free', 1);
+        VisualScore.advanceX(18);
+      }
+      
+      speciesBeat = (speciesBeat + 1) % beatsPerMeasure;
+      if (speciesBeat === 0) {
+        cantusIndex = (cantusIndex + 1) % Counterpoint.CANTUS.length;
+      }
+      beat++;
+    }
+    
+    requestAnimationFrame(step);
+  }
+  
+  function start() {
+    if (running) return;
+    AudioEngine.init();
+    AudioEngine.resume();
+    VisualScore.clear();
+    cantusIndex = 0;
+    beat = 0;
+    speciesIndex = 0;
+    speciesBeat = 0;
+    lastTime = 0;
+    accumulatedTime = 0;
+    running = true;
+    requestAnimationFrame(step);
+  }
+  
+  function stop() {
+    running = false;
+  }
+  
+  return { start, stop };
+})();
+
+// ===== INIT =====
+const playBtn = document.getElementById('play-btn');
+const infoPanel = document.getElementById('info-panel');
+
+playBtn.addEventListener('click', () => {
+  playBtn.classList.add('playing');
+  infoPanel.classList.add('visible');
+  Performance.start();
+});
+
+VisualScore.init();
+
+// Touch support
+let touchTension = 0.5, touchAgency = 0.5;
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 0) {
+    touchTension = Math.max(0, Math.min(1, e.touches[0].clientX / window.innerWidth));
+    touchAgency = Math.max(0, Math.min(1, 1 - e.touches[0].clientY / window.innerHeight));
+    tension = touchTension;
+    agency = touchAgency;
+    AudioEngine.setTension(tension);
+    VisualScore.setGrowthSpeed(0.5 + agency * 1.5);
+  }
+}, { passive: true });
+
+document.addEventListener('touchstart', e => {
+  if (!Performance.running && e.target === playBtn) return;
+  if (!Performance.running) {
+    playBtn.classList.add('playing');
+    infoPanel.classList.add('visible');
+    Performance.start();
+  }
+}, { passive: true });
+
+// Expose for debugging
+window.__performance = Performance;
+window.__audio = AudioEngine;
+window.__visual = VisualScore;
+window.__counterpoint = Counterpoint;
+</script>
+</body>
+</html>
