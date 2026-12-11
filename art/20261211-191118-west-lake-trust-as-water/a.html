@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8"/>
+<title>West Lake φ: Trust as Water</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+<style>
+  :root {
+    --ochre: #cc7722;
+    --burnt-umber: #5c3a21;
+    --vermilion: #e34234;
+    --raw-sienna: #d68a59;
+    --aged-gold: #c9a84c;
+    --ink: #3d2b1f;
+    --paper: #f5f0e1;
+    --paper-dark: #e8dfcb;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    background: var(--paper);
+    background-image: 
+      radial-gradient(ellipse 80% 50% at 50% 0%, var(--paper-dark) 0%, transparent 70%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Cpath d='M0 0h4v4H0z' fill='%23c9a84c' fill-opacity='0.03'/%3E%3C/svg%3E");
+    font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
+    color: var(--ink);
+    overflow: hidden;
+    touch-action: none;
+  }
+  #canvas-wrap {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  svg {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+  }
+  .node {
+    cursor: pointer;
+    transition: r 0.3s ease, filter 0.2s ease;
+  }
+  .node:hover {
+    filter: drop-shadow(0 0 8px var(--vermilion));
+  }
+  .edge {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke-width 0.5s ease, stroke-opacity 0.5s ease;
+  }
+  .causeway { stroke-width: 6; }
+  .capillary { stroke-width: 1.5; }
+  .particle { pointer-events: none; }
+  .node-label {
+    pointer-events: none;
+    font-size: 11px;
+    fill: var(--burnt-umber);
+    text-anchor: middle;
+    dominant-baseline: hanging;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+  }
+  .island-label { font-size: 13px; font-weight: 600; }
+  .causeway-label {
+    pointer-events: none;
+    font-size: 10px;
+    fill: var(--raw-sienna);
+    text-anchor: middle;
+    dominant-baseline: middle;
+    font-style: italic;
+  }
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 100;
+    background: rgba(61, 43, 31, 0.92);
+    color: var(--aged-gold);
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: nowrap;
+    transform: translate(-50%, -120%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    border: 1px solid var(--raw-sienna);
+    font-family: 'Noto Serif SC', Georgia, serif;
+  }
+  #tooltip.visible { opacity: 1; }
+  .control-panel {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    z-index: 50;
+    padding: 12px 20px;
+    background: rgba(245, 240, 225, 0.95);
+    border: 1px solid var(--raw-sienna);
+    border-radius: 50px;
+    box-shadow: 0 4px 24px rgba(92, 58, 33, 0.15);
+    backdrop-filter: blur(8px);
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .slider-label {
+    font-size: 12px;
+    color: var(--burnt-umber);
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 160px;
+    height: 8px;
+    background: linear-gradient(90deg, var(--ochre), var(--raw-sienna));
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--burnt-umber);
+    border: 2px solid var(--aged-gold);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.1); }
+  input[type="range"]::-moz-range-thumb {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--burnt-umber); border: 2px solid var(--aged-gold);
+    cursor: pointer;
+  }
+  .btn {
+    padding: 10px 20px;
+    background: var(--burnt-umber);
+    color: var(--aged-gold);
+    border: 1px solid var(--raw-sienna);
+    border-radius: 30px;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn:hover { background: var(--vermilion); border-color: var(--vermilion); color: var(--paper); }
+  .btn:active { transform: scale(0.96); }
+  .phi-indicator {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: rgba(245, 240, 225, 0.95);
+    border: 1px solid var(--raw-sienna);
+    border-radius: 12px;
+    padding: 14px 18px;
+    text-align: right;
+    z-index: 50;
+    box-shadow: 0 4px 24px rgba(92, 58, 33, 0.1);
+    backdrop-filter: blur(8px);
+  }
+  .phi-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--vermilion);
+    line-height: 1;
+    font-family: 'Noto Serif SC', Georgia, serif;
+  }
+  .phi-label {
+    font-size: 11px;
+    color: var(--burnt-umber);
+    margin-top: 4px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .phi-bar {
+    width: 120px;
+    height: 4px;
+    background: var(--paper-dark);
+    border-radius: 2px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .phi-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--ochre), var(--vermilion));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+  @media (max-width: 600px) {
+    .control-panel { flex-direction: column; gap: 12px; border-radius: 16px; padding: 16px; bottom: 12px; left: 12px; right: 12px; transform: none; }
+    .slider-wrap { width: 100%; justify-content: space-between; }
+    input[type="range"] { width: 100px; }
+    .phi-indicator { top: 12px; right: 12px; left: 12px; padding: 10px 14px; }
+    .phi-value { font-size: 22px; }
+  }
+  @font-face {
+    font-family: 'Noto Serif SC';
+    src: local('Noto Serif SC'), local('Source Han Serif SC'), local('Songti SC');
+  }
+</style>
+</head>
+<body>
+<div id="canvas-wrap">
+  <svg id="lake-svg" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="soft-glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="1.5" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <linearGradient id="lake-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#f5f0e1"/>
+        <stop offset="100%" stop-color="#e8dfcb"/>
+      </linearGradient>
+      <radialGradient id="island-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fff8e7" stop-opacity="0.9"/>
+        <stop offset="70%" stop-color="#c9a84c" stop-opacity="0.3"/>
+        <stop offset="100%" stop-color="#cc7722" stop-opacity="0"/>
+      </radialGradient>
+      <pattern id="paper-texture" width="4" height="4" patternUnits="userSpaceOnUse">
+        <path d="M0 0h4v4H0z" fill="#c9a84c" fill-opacity="0.02"/>
+      </pattern>
+    </defs>
+    <rect width="1200" height="800" fill="url(#lake-bg)"/>
+    <rect width="1200" height="800" fill="url(#paper-texture)"/>
+    <g id="edges-layer"/>
+    <g id="particles-layer"/>
+    <g id="nodes-layer"/>
+    <g id="labels-layer"/>
+  </svg>
+</div>
+<div class="phi-indicator" aria-live="polite">
+  <div class="phi-value" id="phi-value">0.000</div>
+  <div class="phi-label">Integrated Information φ</div>
+  <div class="phi-bar"><div class="phi-bar-fill" id="phi-bar-fill" style="width: 0%"></div></div>
+</div>
+<div class="control-panel">
+  <div class="slider-wrap">
+    <span class="slider-label">Sluice Gate ↔ Evaporation</span>
+    <input type="range" id="evap-slider" min="0" max="100" value="30" aria-label="Evaporation rate"/>
+  </div>
+  <button class="btn" id="drought-btn" aria-label="Trigger drought shock">Drought</button>
+</div>
+<div id="tooltip" role="tooltip" aria-hidden="true"></div>
+<script>
+// ===== NETWORK MODEL =====
+const NODE_TYPES = { ISLAND: 'island', CAUSEWAY: 'causeway', FIRM: 'firm' };
+
+function createNetwork() {
+  const nodes = [
+    // Three islands (major firms)
+    { id: 'xiaoyingzhou', type: NODE_TYPES.ISLAND, name: '小英洲', x: 380, y: 320, basePhi: 0.35 },
+    { id: 'huxinting', type: NODE_TYPES.ISLAND, name: '湖心之廻', x: 600, y: 400, basePhi: 0.42 },
+    { id: 'ruangongdun', type: NODE_TYPES.ISLAND, name: '阅公境', x: 820, y: 320, basePhi: 0.38 },
+    // Three causeway hubs (trade corridors)
+    { id: 'su-causeway', type: NODE_TYPES.CAUSEWAY, name: '苏堅', x: 300, y: 520, basePhi: 0.28 },
+    { id: 'bai-causeway', type: NODE_TYPES.CAUSEWAY, name: '白堅', x: 600, y: 580, basePhi: 0.30 },
+    { id: 'yanggong-causeway', type: NODE_TYPES.CAUSEWAY, name: '杨公堅', x: 900, y: 520, basePhi: 0.26 },
+    // Smaller firms along shores
+    { id: 'firm-1', type: NODE_TYPES.FIRM, name: '松风', x: 180, y: 220, basePhi: 0.12 },
+    { id: 'firm-2', type: NODE_TYPES.FIRM, name: '柳海', x: 220, y: 450, basePhi: 0.10 },
+    { id: 'firm-3', type: NODE_TYPES.FIRM, name: '云树', x: 150, y: 600, basePhi: 0.08 },
+    { id: 'firm-4', type: NODE_TYPES.FIRM, name: '石凸', x: 480, y: 180, basePhi: 0.15 },
+    { id: 'firm-5', type: NODE_TYPES.FIRM, name: '潘波', x: 720, y: 180, basePhi: 0.14 },
+    { id: 'firm-6', type: NODE_TYPES.FIRM, name: '雪鸟', x: 950, y: 220, basePhi: 0.11 },
+    { id: 'firm-7', type: NODE_TYPES.FIRM, name: '月中', x: 1020, y: 450, basePhi: 0.09 },
+    { id: 'firm-8', type: NODE_TYPES.FIRM, name: '破晨', x: 980, y: 600, basePhi: 0.07 },
+  ];
+
+  // Edges: causeways as thick primary, capillaries as fine
+  const edges = [
+    // Causeway spines (thick)
+    { source: 'su-causeway', target: 'xiaoyingzhou', isCauseway: true, capacity: 1.0 },
+    { source: 'su-causeway', target: 'huxinting', isCauseway: true, capacity: 0.8 },
+    { source: 'bai-causeway', target: 'huxinting', isCauseway: true, capacity: 1.0 },
+    { source: 'bai-causeway', target: 'xiaoyingzhou', isCauseway: true, capacity: 0.6 },
+    { source: 'bai-causeway', target: 'ruangongdun', isCauseway: true, capacity: 0.7 },
+    { source: 'yanggong-causeway', target: 'ruangongdun', isCauseway: true, capacity: 1.0 },
+    { source: 'yanggong-causeway', target: 'huxinting', isCauseway: true, capacity: 0.7 },
+    // Island interconnections
+    { source: 'xiaoyingzhou', target: 'huxinting', isCauseway: false, capacity: 0.5 },
+    { source: 'huxinting', target: 'ruangongdun', isCauseway: false, capacity: 0.5 },
+    // Shore firms to causeways/islands (capillaries)
+    { source: 'firm-1', target: 'xiaoyingzhou', isCauseway: false, capacity: 0.3 },
+    { source: 'firm-2', target: 'su-causeway', isCauseway: false, capacity: 0.25 },
+    { source: 'firm-3', target: 'su-causeway', isCauseway: false, capacity: 0.2 },
+    { source: 'firm-4', target: 'xiaoyingzhou', isCauseway: false, capacity: 0.35 },
+    { source: 'firm-4', target: 'huxinting', isCauseway: false, capacity: 0.3 },
+    { source: 'firm-5', target: 'huxinting', isCauseway: false, capacity: 0.35 },
+    { source: 'firm-5', target: 'ruangongdun', isCauseway: false, capacity: 0.3 },
+    { source: 'firm-6', target: 'ruangongdun', isCauseway: false, capacity: 0.3 },
+    { source: 'firm-7', target: 'yanggong-causeway', isCauseway: false, capacity: 0.25 },
+    { source: 'firm-8', target: 'yanggong-causeway', isCauseway: false, capacity: 0.2 },
+    { source: 'firm-7', target: 'ruangongdun', isCauseway: false, capacity: 0.2 },
+    { source: 'firm-8', target: 'bai-causeway', isCauseway: false, capacity: 0.15 },
+  ];
+
+  return { nodes, edges };
+}
+
+// ===== PHI CALCULATION (simplified IIT-inspired) =====
+function computePhi(nodes, edges, evaporation) {
+  const n = nodes.length;
+  const idToIdx = {};
+  nodes.forEach((node, i) => idToIdx[node.id] = i);
+
+  // Build adjacency with capacities modulated by evaporation
+  const adj = Array(n).fill(null).map(() => Array(n).fill(0));
+  edges.forEach(e => {
+    const i = idToIdx[e.source], j = idToIdx[e.target];
+    if (i === undefined || j === undefined) return;
+    const cap = e.capacity * (1 - evaporation * 0.8);
+    adj[i][j] = adj[j][i] = Math.max(0, cap);
+  });
+
+  // Node states (activation based on basePhi and connectivity)
+  const states = nodes.map(node => node.basePhi * (1 - evaporation * 0.3));
+
+  // Whole system entropy approximation (using covariance-like measure)
+  let wholeInfo = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (adj[i][j] > 0) {
+        wholeInfo += adj[i][j] * Math.min(states[i], states[j]);
+      }
+    }
+  }
+
+  // Partitioned info: sum over connected components if we cut weakest edges
+  // Simplified: compute modularity-like partition penalty
+  let partitionedInfo = 0;
+  const threshold = 0.15 * (1 - evaporation);
+  const visited = Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    if (visited[i]) continue;
+    const stack = [i];
+    visited[i] = true;
+    const comp = [];
+    while (stack.length) {
+      const u = stack.pop();
+      comp.push(u);
+      for (let v = 0; v < n; v++) {
+        if (!visited[v] && adj[u][v] > threshold) {
+          visited[v] = true;
+          stack.push(v);
+        }
+      }
+    }
+    // Info within component
+    for (let a = 0; a < comp.length; a++) {
+      for (let b = a + 1; b < comp.length; b++) {
+        partitionedInfo += adj[comp[a]][comp[b]] * Math.min(states[comp[a]], states[comp[b]]);
+      }
+    }
+  }
+
+  const phi = Math.max(0, wholeInfo - partitionedInfo) * 2.5; // scale for display
+  
+  // Node contributions: how much each node adds to wholeInfo
+  const contributions = nodes.map((_, idx) => {
+    let contrib = 0;
+    for (let j = 0; j < n; j++) {
+      if (adj[idx][j] > 0) contrib += adj[idx][j] * Math.min(states[idx], states[j]);
+    }
+    return contrib;
+  });
+  const maxContrib = Math.max(...contributions, 1e-6);
+  const normContrib = contributions.map(c => c / maxContrib);
+
+  return { phi: Math.min(1, phi), contributions: normContrib, states, adj };
+}
+
+// ===== RENDERING =====
+const svg = document.getElementById('lake-svg');
+const edgesLayer = document.getElementById('edges-layer');
+const nodesLayer = document.getElementById('nodes-layer');
+const labelsLayer = document.getElementById('labels-layer');
+const particlesLayer = document.getElementById('particles-layer');
+const tooltip = document.getElementById('tooltip');
+const phiValueEl = document.getElementById('phi-value');
+const phiBarFill = document.getElementById('phi-bar-fill');
+const evapSlider = document.getElementById('evap-slider');
+const droughtBtn = document.getElementById('drought-btn');
+
+let network = createNetwork();
+let currentEvaporation = 0.3;
+let phiData = computePhi(network.nodes, network.edges, currentEvaporation);
+let hoveredNode = null;
+let particles = [];
+let lastBreathTime = 0;
+let animationId = null;
+
+const COLORS = {
+  island: { fill: 'url(#island-glow)', stroke: '#c9a84c', strokeHover: '#e34234' },
+  causeway: { fill: '#d68a59', stroke: '#5c3a21', strokeHover: '#e34234' },
+  firm: { fill: '#cc7722', stroke: '#5c3a21', strokeHover: '#e34234' },
+  edgeCauseway: { stroke: '#8b6914', strokeOpacity: 0.6 },
+  edgeCapillary: { stroke: '#a67c3a', strokeOpacity: 0.4 },
+  particle: '#cc7722',
+};
+
+function getNodeRadius(node) {
+  if (node.type === NODE_TYPES.ISLAND) return 18;
+  if (node.type === NODE_TYPES.CAUSEWAY) return 14;
+  return 7;
+}
+
+function renderEdges() {
+  edgesLayer.innerHTML = '';
+  const idToNode = {};
+  network.nodes.forEach(n => idToNode[n.id] = n);
+
+  network.edges.forEach((edge, idx) => {
+    const src = idToNode[edge.source];
+    const tgt = idToNode[edge.target];
+    if (!src || !tgt) return;
+
+    const isCauseway = edge.isCauseway;
+    const baseWidth = isCauseway ? 5 : 1.5;
+    const capacity = edge.capacity * (1 - currentEvaporation * 0.8);
+    const width = Math.max(0.5, baseWidth * capacity);
+    const opacity = isCauseway ? 0.55 * capacity : 0.35 * capacity;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    // Curved path with slight organic variation
+    const dx = tgt.x - src.x;
+    const dy = tgt.y - src.y;
+    const dist = Math.hypot(dx, dy);
+    const mx = (src.x + tgt.x) / 2;
+    const my = (src.y + tgt.y) / 2;
+    // Perpendicular offset for curve
+    const offset = (isCauseway ? 30 : 15) * (Math.sin(idx * 1.7) * 0.5 + 0.5);
+    const px = mx - dy / dist * offset;
+    const py = my + dx / dist * offset;
+    const d = `M${src.x},${src.y} Q${px},${py} ${tgt.x},${tgt.y}`;
+    path.setAttribute('d', d);
+    path.setAttribute('class', isCauseway ? 'edge causeway' : 'edge capillary');
+    path.setAttribute('stroke', isCauseway ? COLORS.edgeCauseway.stroke : COLORS.edgeCapillary.stroke);
+    path.setAttribute('stroke-width', width.toFixed(2));
+    path.setAttribute('stroke-opacity', opacity.toFixed(2));
+    path.setAttribute('data-edge-idx', idx);
+    path.setAttribute('data-capacity', capacity.toFixed(3));
+    edgesLayer.appendChild(path);
+  });
+}
+
+function renderNodes() {
+  nodesLayer.innerHTML = '';
+  labelsLayer.innerHTML = '';
+
+  network.nodes.forEach((node, idx) => {
+    const r = getNodeRadius(node);
+    const contrib = phiData.contributions[idx] || 0;
+    const isHovered = hoveredNode === node.id;
+
+    // Node circle
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', node.x);
+    circle.setAttribute('cy', node.y);
+    circle.setAttribute('r', r);
+    circle.setAttribute('class', 'node');
+    circle.setAttribute('data-node-id', node.id);
+    circle.setAttribute('data-phi', contrib.toFixed(3));
+    
+    if (node.type === NODE_TYPES.ISLAND) {
+      circle.setAttribute('fill', COLORS.island.fill);
+      circle.setAttribute('stroke', isHovered ? COLORS.island.strokeHover : COLORS.island.stroke);
+      circle.setAttribute('stroke-width', isHovered ? '3' : '2');
+      circle.setAttribute('filter', 'url(#glow)');
+    } else if (node.type === NODE_TYPES.CAUSEWAY) {
+      circle.setAttribute('fill', COLORS.causeway.fill);
+      circle.setAttribute('stroke', isHovered ? COLORS.causeway.strokeHover : COLORS.causeway.stroke);
+      circle.setAttribute('stroke-width', isHovered ? '2.5' : '1.5');
+      circle.setAttribute('filter', 'url(#soft-glow)');
+    } else {
+      circle.setAttribute('fill', COLORS.firm.fill);
+      circle.setAttribute('stroke', isHovered ? COLORS.firm.strokeHover : COLORS.firm.stroke);
+      circle.setAttribute('stroke-width', isHovered ? '2' : '1');
+    }
+    if (isHovered) {
+      circle.setAttribute('r', r * 1.3);
+      circle.setAttribute('fill', COLORS.island.fill); // bloom vermilion via filter
+      circle.style.filter = 'url(#glow) drop-shadow(0 0 10px #e34234)';
+    }
+    nodesLayer.appendChild(circle);
+
+    // Label
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', node.x);
+    label.setAttribute('y', node.y + r + 6);
+    label.setAttribute('class', 'node-label' + (node.type === NODE_TYPES.ISLAND ? ' island-label' : ''));
+    label.textContent = node.name;
+    labelsLayer.appendChild(label);
+  });
+
+  // Causeway labels
+  const causewayNodes = network.nodes.filter(n => n.type === NODE_TYPES.CAUSEWAY);
+  causewayNodes.forEach(node => {
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', node.x);
+    label.setAttribute('y', node.y - 22);
+    label.setAttribute('class', 'causeway-label');
+    label.textContent = node.name;
+    labelsLayer.appendChild(label);
+  });
+}
+
+function spawnParticles() {
+  if (Math.random() > 0.3) return;
+  const idToNode = {};
+  network.nodes.forEach(n => idToNode[n.id] = n);
+  network.edges.forEach(edge => {
+    const src = idToNode[edge.source];
+    const tgt = idToNode[edge.target];
+    if (!src || !tgt) return;
+    if (Math.random() > 0.15) return;
+    const capacity = edge.capacity * (1 - currentEvaporation * 0.8);
+    if (capacity < 0.1) return;
+    
+    const particle = {
+      edge,
+      src,
+      tgt,
+      progress: 0,
+      speed: 0.003 + Math.random() * 0.004 * capacity,
+      size: 2 + Math.random() * 2,
+      opacity: 0.4 + Math.random() * 0.4,
+      reverse: Math.random() < 0.5,
+    };
+    particles.push(particle);
+  });
+}
+
+function updateParticles(dt) {
+  particlesLayer.innerHTML = '';
+  const remaining = [];
+  particles.forEach(p => {
+    p.progress += p.speed * (p.reverse ? -1 : 1);
+    if (p.progress < 0 || p.progress > 1) return;
+    
+    const dx = p.tgt.x - p.src.x;
+    const dy = p.tgt.y - p.src.y;
+    const dist = Math.hypot(dx, dy);
+    const mx = (p.src.x + p.tgt.x) / 2;
+    const my = (p.src.y + p.tgt.y) / 2;
+    const offset = (p.edge.isCauseway ? 30 : 15) * (Math.sin(network.edges.indexOf(p.edge) * 1.7) * 0.5 + 0.5);
+    const px = mx - dy / dist * offset;
+    const py = my + dx / dist * offset;
+    
+    // Quadratic bezier point
+    const t = p.progress;
+    const x = (1-t)*(1-t)*p.src.x + 2*(1-t)*t*px + t*t*p.tgt.x;
+    const y = (1-t)*(1-t)*p.src.y + 2*(1-t)*t*py + t*t*p.tgt.y;
+    
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', x);
+    circle.setAttribute('cy', y);
+    circle.setAttribute('r', p.size);
+    circle.setAttribute('fill', COLORS.particle);
+    circle.setAttribute('fill-opacity', p.opacity);
+    circle.setAttribute('class', 'particle');
+    particlesLayer.appendChild(circle);
+    remaining.push(p);
+  });
+  particles = remaining;
+}
+
+function render() {
+  renderEdges();
+  renderNodes();
+}
+
+function updatePhiDisplay() {
+  phiValueEl.textContent = phiData.phi.toFixed(3);
+  phiBarFill.style.width = (phiData.phi * 100) + '%';
+}
+
+// ===== INTERACTION =====
+svg.addEventListener('mousemove', e => {
+  const rect = svg.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  
+  // Convert to viewBox coordinates
+  const vb = svg.viewBox.baseVal;
+  const scaleX = vb.width / rect.width;
+  const scaleY = vb.height / rect.height;
+  const vx = x * scaleX;
+  const vy = y * scaleY;
+
+  let found = null;
+  network.nodes.forEach((node, idx) => {
+    const r = getNodeRadius(node) * (hoveredNode === node.id ? 1.3 : 1);
+    const dx = vx - node.x;
+    const dy = vy - node.y;
+    if (dx*dx + dy*dy <= r*r) found = node;
+  });
+
+  if (found !== hoveredNode) {
+    hoveredNode = found?.id || null;
+    renderNodes();
+    if (hoveredNode) {
+      const node = network.nodes.find(n => n.id === hoveredNode);
+      const idx = network.nodes.findIndex(n => n.id === hoveredNode);
+      const contrib = phiData.contributions[idx] || 0;
+      tooltip.textContent = `${node.name} — φ-contribution: ${contrib.toFixed(3)}`;
+      tooltip.classList.add('visible');
+      tooltip.style.left = e.clientX + 'px';
+      tooltip.style.top = (e.clientY - 10) + 'px';
+      tooltip.setAttribute('aria-hidden', 'false');
+      triggerHaptic(contrib);
+      playClack(contrib);
+    } else {
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+    }
+  } else if (hoveredNode) {
+    tooltip.style.left = e.clientX + 'px';
+    tooltip.style.top = (e.clientY - 10) + 'px';
+  }
+});
+
+svg.addEventListener('mouseleave', () => {
+  hoveredNode = null;
+  tooltip.classList.remove('visible');
+  tooltip.setAttribute('aria-hidden', 'true');
+  renderNodes();
+});
+
+svg.addEventListener('touchmove', e => {
+  if (e.touches.length === 0) return;
+  const touch = e.touches[0];
+  const rect = svg.getBoundingClientRect();
+  const x = touch.clientX - rect.left;
+  const y = touch.clientY - rect.top;
+  const vb = svg.viewBox.baseVal;
+  const scaleX = vb.width / rect.width;
+  const scaleY = vb.height / rect.height;
+  const vx = x * scaleX;
+  const vy = y * scaleY;
+
+  let found = null;
+  network.nodes.forEach((node, idx) => {
+    const r = getNodeRadius(node) * 1.5; // larger hit area for touch
+    const dx = vx - node.x;
+    const dy = vy - node.y;
+    if (dx*dx + dy*dy <= r*r) found = node;
+  });
+
+  if (found !== hoveredNode) {
+    hoveredNode = found?.id || null;
+    renderNodes();
+    if (hoveredNode) {
+      const node = network.nodes.find(n => n.id === hoveredNode);
+      const idx = network.nodes.findIndex(n => n.id === hoveredNode);
+      const contrib = phiData.contributions[idx] || 0;
+      tooltip.textContent = `${node.name} — φ-contribution: ${contrib.toFixed(3)}`;
+      tooltip.classList.add('visible');
+      tooltip.style.left = touch.clientX + 'px';
+      tooltip.style.top = (touch.clientY - 10) + 'px';
+      tooltip.setAttribute('aria-hidden', 'false');
+      triggerHaptic(contrib);
+      playClack(contrib);
+    } else {
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+    }
+  } else if (hoveredNode) {
+    tooltip.style.left = touch.clientX + 'px';
+    tooltip.style.top = (touch.clientY - 10) + 'px';
+  }
+  e.preventDefault();
+}, { passive: false });
+
+svg.addEventListener('touchend', () => {
+  hoveredNode = null;
+  tooltip.classList.remove('visible');
+  tooltip.setAttribute('aria-hidden', 'true');
+  renderNodes();
+});
+
+// ===== HAPTICS =====
+function triggerHaptic(phi) {
+  if (!navigator.vibrate) return;
+  // 160 Hz pulse: sharp for high phi, low thrum for low phi
+  if (phi > 0.5) {
+    navigator.vibrate([8, 4, 8, 4, 8]); // sharp triplet
+  } else {
+    navigator.vibrate([30, 20, 30]); // low thrum
+  }
+}
+
+// ===== AUDIO =====
+let audioCtx = null;
+let droneOsc = null;
+let droneGain = null;
+let filterNode = null;
+let clackBuffer = null;
+let audioInitialized = false;
+
+function initAudio() {
+  if (audioInitialized) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  // Guqin-like drone at 110 Hz (A2)
+  droneOsc = audioCtx.createOscillator();
+  droneOsc.type = 'triangle';
+  droneOsc.frequency.value = 110;
+  
+  filterNode = audioCtx.createBiquadFilter();
+  filterNode.type = 'lowpass';
+  filterNode.frequency.value = 800;
+  filterNode.Q.value = 2;
+  
+  droneGain = audioCtx.createGain();
+  droneGain.gain.value = 0.08;
+  
+  droneOsc.connect(filterNode).connect(droneGain).connect(audioCtx.destination);
+  droneOsc.start();
+  
+  // Generate clack sound (bamboo water-clock)
+  const sampleRate = audioCtx.sampleRate;
+  const duration = 0.08;
+  const len = sampleRate * duration;
+  clackBuffer = audioCtx.createBuffer(1, len, sampleRate);
+  const data = clackBuffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / sampleRate;
+    // Wooden clack: decaying noise with resonant peak
+    const env = Math.exp(-t * 80);
+    const tone = Math.sin(2 * Math.PI * 1200 * t) * Math.exp(-t * 200);
+    const noise = (Math.random() * 2 - 1) * Math.exp(-t * 150);
+    data[i] = (tone * 0.7 + noise * 0.3) * env * 0.3;
+  }
+  
+  audioInitialized = true;
+  updateDroneFilter();
+}
+
+function updateDroneFilter() {
+  if (!filterNode) return;
+  // High phi = bright (high cutoff), low phi = muted (low cutoff)
+  const cutoff = 400 + phiData.phi * 1800;
+  filterNode.frequency.setTargetAtTime(cutoff, audioCtx.currentTime, 0.5);
+  // Gain also follows phi
+  if (droneGain) {
+    droneGain.gain.setTargetAtTime(0.05 + phiData.phi * 0.08, audioCtx.currentTime, 0.5);
+  }
+}
+
+function playClack(phi) {
+  if (!audioCtx || !clackBuffer) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = clackBuffer;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.15 + phi * 0.2;
+  src.connect(gain).connect(audioCtx.destination);
+  src.start();
+}
+
+// ===== CONTROLS =====
+evapSlider.addEventListener('input', e => {
+  currentEvaporation = parseInt(e.target.value) / 100;
+  phiData = computePhi(network.nodes, network.edges, currentEvaporation);
+  updatePhiDisplay();
+  updateDroneFilter();
+  render();
+});
+
+droughtBtn.addEventListener('click', () => {
+  // Random edge severance (20-40% of edges)
+  const severCount = Math.floor(network.edges.length * (0.2 + Math.random() * 0.2));
+  const indices = [...Array(network.edges.length).keys()];
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const toSever = new Set(indices.slice(0, severCount));
+  network.edges = network.edges.filter((_, i) => !toSever.has(i));
+  
+  phiData = computePhi(network.nodes, network.edges, currentEvaporation);
+  updatePhiDisplay();
+  updateDroneFilter();
+  render();
+  
+  // Visual feedback
+  droughtBtn.textContent = '⚡ Shock!';
+  droughtBtn.style.background = '#e34234';
+  setTimeout(() => {
+    droughtBtn.textContent = 'Drought';
+    droughtBtn.style.background = '';
+  }, 1000);
+});
+
+// ===== BREATHING ANIMATION (0.1 Hz = 10s cycle) =====
+function animate(timestamp) {
+  if (!lastBreathTime) lastBreathTime = timestamp;
+  const dt = timestamp - lastBreathTime;
+  
+  // Spawn particles continuously
+  spawnParticles();
+  updateParticles(dt);
+  
+  // Breathing cycle: subtle node pulse every 10s
+  const breathPhase = (timestamp / 10000) % 1;
+  if (breathPhase < 0.02 && dt > 100) {
+    // Trigger a subtle global pulse
+    nodesLayer.querySelectorAll('.node').forEach((circle, i) => {
+      const node = network.nodes[i];
+      if (node) {
+        const r = getNodeRadius(node);
+        const baseR = r;
+        circle.setAttribute('r', baseR * (1 + 0.05 * Math.sin(timestamp / 500)));
+      }
+    });
+  }
+  
+  lastBreathTime = timestamp;
+  animationId = requestAnimationFrame(animate);
+}
+
+// ===== INIT =====
+function init() {
+  // Initialize audio on first user interaction
+  document.body.addEventListener('click', initAudio, { once: true });
+  document.body.addEventListener('touchstart', initAudio, { once: true });
+  document.body.addEventListener('keydown', initAudio, { once: true });
+  
+  render();
+  updatePhiDisplay();
+  animationId = requestAnimationFrame(animate);
+}
+
+init();
+
+// Cleanup on unload
+window.addEventListener('beforeunload', () => {
+  if (animationId) cancelAnimationFrame(animationId);
+  if (droneOsc) droneOsc.stop();
+  if (audioCtx) audioCtx.close();
+});
+</script>
+</body>
+</html>

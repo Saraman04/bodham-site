@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silent Propagation</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#000; overflow:hidden; touch-action:none; }
+  * { user-select:none; -webkit-tap-highlight-color:transparent; }
+</style>
+</head>
+<body>
+<script>
+(function() {
+  if (!navigator.vibrate) return;
+
+  function generateSession() {
+    const numCraters = 20 + Math.floor(Math.random() * 11); // 20-30
+    const silent = new Array(numCraters).fill(false).map(() => Math.random() < 0.1);
+    const delays = new Array(numCraters - 1).fill(0).map(() => 50 + Math.floor(Math.random() * 251)); // 50-300ms
+
+    // Troughs: two consecutive delays summing >400ms merge two craters
+    const troughAt = new Array(numCraters - 1).fill(false);
+    for (let i = 0; i < numCraters - 2; ) {
+      if (delays[i] + delays[i+1] > 400) {
+        troughAt[i] = true;
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+
+    const pattern = [];
+    let nextIsVibrate = true;
+
+    function addVibrate(dur) {
+      if (nextIsVibrate) {
+        pattern.push(dur);
+        nextIsVibrate = false;
+      } else {
+        pattern.push(0);
+        pattern.push(dur);
+        nextIsVibrate = false;
+      }
+    }
+
+    function addPause(dur) {
+      if (!nextIsVibrate) {
+        pattern.push(dur);
+        nextIsVibrate = true;
+      } else {
+        pattern.push(0);
+        pattern.push(dur);
+        nextIsVibrate = true;
+      }
+    }
+
+    let i = 0;
+    while (i < numCraters) {
+      if (i < numCraters - 1 && troughAt[i]) {
+        // Trough merges crater i and i+1, consumes delays[i] and delays[i+1]
+        const troughDur = 800 + Math.floor(Math.random() * 401); // 800-1200ms
+        addPause(troughDur);
+        i += 2;
+      } else {
+        // Normal crater
+        if (silent[i]) {
+          addPause(200); // silent crater: missing lub-dub (50+100+50)
+        } else {
+          addVibrate(50);  // lub
+          addPause(100);   // gap
+          addVibrate(50);  // dub
+        }
+        // Delay to next crater (if not last and not consumed by trough)
+        if (i < numCraters - 1) {
+          addPause(delays[i]);
+        }
+        i++;
+      }
+    }
+    return pattern;
+  }
+
+  function play() {
+    navigator.vibrate(0); // cancel any ongoing
+    const pattern = generateSession();
+    navigator.vibrate(pattern);
+  }
+
+  // Respond to tap/click/pointerdown
+  document.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    play();
+  }, { passive: false });
+})();
+</script>
+</body>
+</html>
