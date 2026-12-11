@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Spindle-Density Choir</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #1a1612; 
+  min-height: 100vh; 
+  display: flex; 
+  flex-direction: column; 
+  align-items: center; 
+  font-family: 'Segoe UI', system-ui, sans-serif; 
+  overflow-x: hidden;
+}
+#canvas-wrap { 
+  position: relative; 
+  width: 100%; 
+  max-width: 900px; 
+  aspect-ratio: 1; 
+  margin: 20px auto 0; 
+  background: #0d0a08; 
+  border: 4px solid #3d3328; 
+  border-radius: 8px; 
+  box-shadow: 
+    0 0 0 2px #2a2218,
+    0 20px 60px rgba(0,0,0,0.6),
+    inset 0 0 100px rgba(0,0,0,0.5);
+}
+canvas { display: block; width: 100%; height: 100%; }
+#ui { 
+  position: absolute; 
+  bottom: 30px; 
+  left: 50%; 
+  transform: translateX(-50%); 
+  display: flex; 
+  flex-direction: column; 
+  align-items: center; 
+  gap: 16px; 
+  z-index: 10; 
+  pointer-events: none;
+}
+#playBtn { 
+  pointer-events: auto; 
+  padding: 18px 48px; 
+  font-size: 1.1rem; 
+  font-weight: 600; 
+  letter-spacing: 0.15em; 
+  text-transform: uppercase; 
+  color: #f5ebe0; 
+  background: linear-gradient(180deg, #3d3328 0%, #2a2218 100%); 
+  border: 2px solid #5a4d3d; 
+  border-radius: 4px; 
+  cursor: pointer; 
+  transition: all 0.2s ease; 
+  box-shadow: 
+    0 4px 0 #1a1612,
+    0 8px 20px rgba(0,0,0,0.4);
+}
+#playBtn:hover { 
+  background: linear-gradient(180deg, #4a3f2f 0%, #352c1f 100%); 
+  border-color: #7a6b55; 
+  transform: translateY(-2px); 
+  box-shadow: 
+    0 6px 0 #1a1612,
+    0 12px 30px rgba(0,0,0,0.5);
+}
+#playBtn:active { 
+  transform: translateY(2px); 
+  box-shadow: 0 2px 0 #1a1612, 0 4px 10px rgba(0,0,0,0.4);
+}
+#playBtn:disabled { 
+  opacity: 0.5; 
+  cursor: not-allowed; 
+  transform: none; 
+}
+#status { 
+  color: #c9b896; 
+  font-size: 0.85rem; 
+  letter-spacing: 0.05em; 
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  white-space: nowrap;
+}
+#legend { 
+  display: flex; 
+  gap: 24px; 
+  padding: 10px 16px; 
+  background: rgba(13,10,8,0.9); 
+  border: 1px solid #3d3328; 
+  border-radius: 4px; 
+  pointer-events: auto;
+}
+.legend-item { 
+  display: flex; 
+  align-items: center; 
+  gap: 8px; 
+  color: #c9b896; 
+  font-size: 0.7rem; 
+  text-transform: uppercase; 
+  letter-spacing: 0.08em;
+}
+.legend-mark { 
+  width: 14px; 
+  height: 14px; 
+  border-radius: 50%; 
+  border: 2px solid;
+}
+.legend-moon { border-color: #6b8fc9; background: radial-gradient(circle at 30% 30%, #8db4e8 0%, transparent 70%); }
+.legend-sun { border-color: #d4a84a; background: radial-gradient(circle at 30% 30%, #f0d060 0%, transparent 70%); }
+.legend-typical { border-color: #f5ebe0; background: #f5ebe0; }
+@media (max-width: 940px) { 
+  #canvas-wrap { max-width: 95vw; margin: 15px auto 0; }
+  #ui { bottom: 15px; }
+  #legend { flex-wrap: wrap; justify-content: center; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { 
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="canvas-wrap">
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <button id="playBtn">Begin Night</button>
+    <div id="status">Awaiting first spindle...</div>
+    <div id="legend">
+      <div class="legend-item"><div class="legend-mark legend-typical"></div><span>Typical</span></div>
+      <div class="legend-item"><div class="legend-mark legend-moon"></div><span>Schizophrenia</span></div>
+      <div class="legend-item"><div class="legend-mark legend-sun"></div><span>Older Adult</span></div>
+    </div>
+  </div>
+</div>
+<script>
+// ===== CONFIG =====
+const GRID_SIZE = 9;
+const TOTAL_SLEEPERS = 708;
+const VISUAL_SLEEPERS = GRID_SIZE * GRID_SIZE; // 81
+const NIGHT_DURATION = 40 * 60; // 40 minutes in seconds
+const NREM_CYCLE_DURATION = 90 * 60 * (NIGHT_DURATION / (8 * 60 * 60)); // compressed 90-min cycle
+const CARRIER_FREQ = 160;
+const ENVELOPE_FREQ = 1; // 1 Hz lub-dub
+const SPINDLE_FREQ_MIN = 11;
+const SPINDLE_FREQ_MAX = 16;
+const SPINDLE_DURATION = 1.2; // seconds
+const PERCEPTION_THRESHOLD = 0.08; // minimum envelope depth to hear/see
+
+// ===== SLEEPER POPULATION =====
+// 708 total: ~400 typical, ~150 schizophrenia, ~158 older adults
+const sleepers = [];
+for (let i = 0; i < TOTAL_SLEEPERS; i++) {
+  const r = Math.random();
+  let type, baseDensity, variability, cycleResponse;
+  if (r < 0.21) { // schizophrenia ~150
+    type = 'schizophrenia';
+    baseDensity = 0.15 + Math.random() * 0.15; // low, fragmented
+    variability = 0.8;
+    cycleResponse = 0.3;
+  } else if (r < 0.43) { // older adults ~158
+    type = 'older';
+    baseDensity = 0.25 + Math.random() * 0.2; // moderate, decays
+    variability = 0.4;
+    cycleResponse = 0.5;
+  } else { // typical ~400
+    type = 'typical';
+    baseDensity = 0.45 + Math.random() * 0.3; // healthy
+    variability = 0.3;
+    cycleResponse = 1.0;
+  }
+  sleepers.push({
+    id: i,
+    type,
+    baseDensity,
+    variability,
+    cycleResponse,
+    currentDensity: baseDensity,
+    spindleSchedule: [],
+    visualIndex: i < VISUAL_SLEEPERS ? i : -1
+  });
+}
+
+// Assign visual sleepers to grid positions
+const visualSleepers = sleepers.filter(s => s.visualIndex >= 0);
+visualSleepers.forEach((s, idx) => {
+  s.gridX = idx % GRID_SIZE;
+  s.gridY = Math.floor(idx / GRID_SIZE);
+});
+
+// ===== AUDIO ENGINE =====
+let audioCtx = null;
+let carrierOsc = null;
+let carrierGain = null;
+let envelopeGain = null;
+let masterGain = null;
+let spindleOscs = []; // active spindle modulators
+let startTime = 0;
+let animationId = null;
+let isPlaying = false;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  // Master gain
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(audioCtx.destination);
+  
+  // Envelope gain (1 Hz lub-dub)
+  envelopeGain = audioCtx.createGain();
+  envelopeGain.gain.value = 0; // starts silent
+  envelopeGain.connect(masterGain);
+  
+  // Carrier
+  carrierOsc = audioCtx.createOscillator();
+  carrierOsc.type = 'sine';
+  carrierOsc.frequency.value = CARRIER_FREQ;
+  carrierOsc.connect(envelopeGain);
+  carrierOsc.start();
+  
+  // 1 Hz envelope oscillator modulating envelopeGain
+  const envOsc = audioCtx.createOscillator();
+  envOsc.type = 'sine';
+  envOsc.frequency.value = ENVELOPE_FREQ;
+  const envDepth = audioCtx.createGain();
+  envDepth.gain.value = 0; // controlled by collective spindle density
+  envOsc.connect(envDepth);
+  envDepth.connect(envelopeGain.gain);
+  envOsc.start();
+  
+  // Store reference to envelope depth for modulation
+  window.envelopeDepthNode = envDepth;
+  window.envelopeGainNode = envelopeGain;
+}
+
+function scheduleSpindle(sleeper, time) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  
+  const spindleFreq = SPINDLE_FREQ_MIN + Math.random() * (SPINDLE_FREQ_MAX - SPINDLE_FREQ_MIN);
+  const dur = SPINDLE_DURATION * (0.8 + Math.random() * 0.4);
+  
+  // Create AM modulator for this spindle
+  const modOsc = audioCtx.createOscillator();
+  modOsc.type = 'sine';
+  modOsc.frequency.value = spindleFreq;
+  
+  const modGain = audioCtx.createGain();
+  modGain.gain.value = 0;
+  
+  // Connect modulator to carrier's frequency (vibrato) AND amplitude (AM)
+  // For AM: modulate the carrier gain
+  const amGain = audioCtx.createGain();
+  amGain.gain.value = 0.15; // modulation depth
+  modOsc.connect(amGain);
+  amGain.connect(carrierOsc.frequency); // slight FM too
+  
+  // Also create a brief envelope swell on the 1 Hz envelope depth
+  const swellGain = audioCtx.createGain();
+  swellGain.gain.value = 0;
+  const swellOsc = audioCtx.createOscillator();
+  swellOsc.type = 'sine';
+  swellOsc.frequency.value = 0.5; // half Hz swell
+  swellOsc.connect(swellGain);
+  swellGain.connect(window.envelopeDepthNode.gain);
+  
+  const now = audioCtx.currentTime;
+  const start = Math.max(now, time - audioCtx.currentTime + startTime);
+  
+  // Ramp up
+  modGain.gain.setValueAtTime(0, start);
+  modGain.gain.linearRampToValueAtTime(1, start + 0.1);
+  modGain.gain.linearRampToValueAtTime(0, start + dur);
+  
+  swellGain.gain.setValueAtTime(0, start);
+  swellGain.gain.linearRampToValueAtTime(0.02 * sleeper.cycleResponse, start + 0.15);
+  swellGain.gain.linearRampToValueAtTime(0, start + dur + 0.5);
+  
+  modOsc.start(start);
+  modOsc.stop(start + dur + 0.1);
+  swellOsc.start(start);
+  swellOsc.stop(start + dur + 1);
+  
+  spindleOscs.push({ modOsc, modGain, swellOsc, swellGain, endTime: start + dur + 1 });
+}
+
+function updateAudioEnvelope(collectiveDensity) {
+  if (!window.envelopeDepthNode) return;
+  // Envelope depth proportional to collective spindle density
+  // But with threshold: below PERCEPTION_THRESHOLD, silence
+  const depth = collectiveDensity > PERCEPTION_THRESHOLD 
+    ? Math.min(0.6, collectiveDensity * 1.2)
+    : 0;
+  const now = audioCtx.currentTime;
+  window.envelopeDepthNode.gain.setTargetAtTime(depth, now, 0.1);
+}
+
+// ===== VISUAL ENGINE =====
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let width = 0, height = 0, cellSize = 0, gridOrigin = {x:0, y:0};
+let nightProgress = 0; // 0-1
+let lastFrameTime = 0;
+let collectiveDensityHistory = [];
+
+function resize() {
+  const wrap = document.getElementById('canvas-wrap');
+  const rect = wrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  width = rect.width;
+  height = rect.height;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.scale(dpr, dpr);
+  
+  cellSize = Math.min(width, height) / GRID_SIZE * 0.92;
+  gridOrigin.x = (width - cellSize * GRID_SIZE) / 2;
+  gridOrigin.y = (height - cellSize * GRID_SIZE) / 2;
+}
+
+function drawChalkLine(x1, y1, x2, y2, thickness, roughness = 0.5) {
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  const steps = 20;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const x = x1 + (x2 - x1) * t + (Math.random() - 0.5) * roughness;
+    const y = y1 + (y2 - y1) * t + (Math.random() - 0.5) * roughness;
+    ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = '#e8e0d0';
+  ctx.lineWidth = thickness;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.9;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+function drawStickFigure(cx, cy, scale, pulsePhase, density, type) {
+  const s = scale * 0.35;
+  const pulse = 1 + 0.15 * Math.sin(pulsePhase) * Math.max(0, (density - PERCEPTION_THRESHOLD) / (1 - PERCEPTION_THRESHOLD));
+  
+  // Body curled - fetal position
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pulse, pulse);
+  
+  // Chalk texture for figure
+  ctx.strokeStyle = '#d8d0c0';
+  ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.7 + 0.3 * density;
+  
+  // Head
+  ctx.beginPath();
+  ctx.arc(0, -s * 1.8, s * 0.6, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Body curve
+  ctx.beginPath();
+  ctx.moveTo(0, -s * 1.2);
+  ctx.quadraticCurveTo(-s * 0.5, -s * 0.5, -s * 0.8, s * 0.3);
+  ctx.stroke();
+  
+  // Knees pulled up
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.8, s * 0.3);
+  ctx.quadraticCurveTo(-s * 1.1, s * 0.1, -s * 0.6, -s * 0.2);
+  ctx.stroke();
+  
+  // Arm hugging
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.2, -s * 0.8);
+  ctx.quadraticCurveTo(-s * 0.6, -s * 0.4, -s * 0.5, s * 0.1);
+  ctx.stroke();
+  
+  ctx.restore();
+  
+  // Heart - red spiral
+  const heartSize = s * 0.5 * pulse;
+  ctx.save();
+  ctx.translate(cx, cy - s * 0.8);
+  ctx.scale(pulse, pulse);
+  ctx.strokeStyle = '#c0392b';
+  ctx.lineWidth = Math.max(1, 2 * scale);
+  ctx.globalAlpha = 0.6 + 0.4 * density;
+  ctx.beginPath();
+  for (let a = 0; a < Math.PI * 3; a += 0.2) {
+    const r = heartSize * (a / (Math.PI * 3)) * 0.5;
+    const x = r * Math.cos(a) * 0.8;
+    const y = r * Math.sin(a) * 0.6;
+    if (a === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+  
+  // Type markers
+  if (type === 'schizophrenia') {
+    // Blue moon
+    ctx.save();
+    ctx.translate(cx + s * 1.8, cy - s * 2.2);
+    ctx.strokeStyle = '#6b8fc9';
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.5, Math.PI * 0.2, Math.PI * 1.8);
+    ctx.stroke();
+    // Inner glow
+    ctx.strokeStyle = '#8db4e8';
+    ctx.lineWidth = Math.max(0.5, 1 * scale);
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.35, Math.PI * 0.3, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.restore();
+  } else if (type === 'older') {
+    // Yellow sun
+    ctx.save();
+    ctx.translate(cx + s * 1.8, cy - s * 2.2);
+    ctx.strokeStyle = '#d4a84a';
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+    // Rays
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * s * 0.55, Math.sin(a) * s * 0.55);
+      ctx.lineTo(Math.cos(a) * s * 0.85, Math.sin(a) * s * 0.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawGrid() {
+  // Background texture - pavement
+  const gradient = ctx.createRadialGradient(
+    width/2, height/2, 0,
+    width/2, height/2, Math.max(width, height)
+  );
+  gradient.addColorStop(0, '#14100d');
+  gradient.addColorStop(1, '#0a0806');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+  
+  // Subtle noise texture
+  ctx.save();
+  ctx.globalAlpha = 0.03;
+  for (let i = 0; i < 2000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? '#fff' : '#000';
+    ctx.fillRect(Math.random() * width, Math.random() * height, 1, 1);
+  }
+  ctx.restore();
+  
+  // Grid lines - thick chalk
+  const lineThickness = Math.max(3, cellSize * 0.04);
+  for (let i = 0; i <= GRID_SIZE; i++) {
+    const offset = i * cellSize;
+    // Vertical
+    drawChalkLine(
+      gridOrigin.x + offset, gridOrigin.y,
+      gridOrigin.x + offset, gridOrigin.y + GRID_SIZE * cellSize,
+      lineThickness, 0.8
+    );
+    // Horizontal
+    drawChalkLine(
+      gridOrigin.x, gridOrigin.y + offset,
+      gridOrigin.x + GRID_SIZE * cellSize, gridOrigin.y + offset,
+      lineThickness, 0.8
+    );
+  }
+  
+  // Chalk dust particles on lines
+  ctx.fillStyle = '#e8e0d0';
+  ctx.globalAlpha = 0.15;
+  for (let i = 0; i < 300; i++) {
+    const gx = Math.floor(Math.random() * (GRID_SIZE + 1));
+    const gy = Math.floor(Math.random() * (GRID_SIZE + 1));
+    const isVertical = Math.random() > 0.5;
+    const along = Math.random() * GRID_SIZE * cellSize;
+    const across = (Math.random() - 0.5) * lineThickness * 2;
+    let x, y;
+    if (isVertical) {
+      x = gridOrigin.x + gx * cellSize + across;
+      y = gridOrigin.y + along;
+    } else {
+      x = gridOrigin.x + along;
+      y = gridOrigin.y + gy * cellSize + across;
+    }
+    ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render(timestamp) {
+  if (!isPlaying) return;
+  
+  if (!lastFrameTime) lastFrameTime = timestamp;
+  const dt = (timestamp - lastFrameTime) / 1000;
+  lastFrameTime = timestamp;
+  
+  nightProgress += dt / NIGHT_DURATION;
+  if (nightProgress >= 1) nightProgress = 1;
+  
+  // Current NREM cycle phase (0-1 within cycle)
+  const cyclePhase = (nightProgress * NIGHT_DURATION) % NREM_CYCLE_DURATION / NREM_CYCLE_DURATION;
+  const cycleNumber = Math.floor(nightProgress * NIGHT_DURATION / NREM_CYCLE_DURATION);
+  
+  // Update each sleeper's density based on cycle
+  let totalDensity = 0;
+  let activeCount = 0;
+  
+  sleepers.forEach(s => {
+    // NREM2 density varies within cycle: peaks in middle of cycle
+    const cycleMod = Math.sin(cyclePhase * Math.PI) * 0.5 + 0.5; // 0-1
+    
+    // Age/condition effects across night
+    let nightDecay = 1;
+    if (s.type === 'older') {
+      nightDecay = 1 - nightProgress * 0.7; // gradual fade
+    } else if (s.type === 'schizophrenia') {
+      nightDecay = 0.6 + 0.4 * Math.sin(nightProgress * Math.PI * 4); // erratic
+    }
+    
+    const density = s.baseDensity * cycleMod * s.cycleResponse * nightDecay;
+    s.currentDensity = Math.max(0, density + (Math.random() - 0.5) * s.variability * 0.2);
+    
+    if (s.currentDensity > PERCEPTION_THRESHOLD) activeCount++;
+    totalDensity += s.currentDensity;
+  });
+  
+  const collectiveDensity = totalDensity / TOTAL_SLEEPERS;
+  collectiveDensityHistory.push(collectiveDensity);
+  if (collectiveDensityHistory.length > 200) collectiveDensityHistory.shift();
+  
+  // Schedule spindles probabilistically
+  const now = audioCtx ? audioCtx.currentTime : 0;
+  if (audioCtx && audioCtx.state === 'running') {
+    sleepers.forEach(s => {
+      if (s.currentDensity > PERCEPTION_THRESHOLD) {
+        // Probability per frame based on density
+        const prob = s.currentDensity * 0.002 * dt; // ~2% per second at density=1
+        if (Math.random() < prob) {
+          scheduleSpindle(s, now + 0.05);
+        }
+      }
+    });
+  }
+  
+  // Clean up finished spindle oscillators
+  spindleOscs = spindleOscs.filter(s => s.endTime > now);
+  
+  // Update audio envelope
+  updateAudioEnvelope(collectiveDensity);
+  
+  // ===== RENDER =====
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  drawGrid();
+  
+  // Pulse phase for 1 Hz visual sync
+  const pulsePhase = (nightProgress * NIGHT_DURATION) * ENVELOPE_FREQ * Math.PI * 2;
+  
+  // Draw sleepers
+  visualSleepers.forEach(s => {
+    const cx = gridOrigin.x + s.gridX * cellSize + cellSize / 2;
+    const cy = gridOrigin.y + s.gridY * cellSize + cellSize / 2;
+    const scale = cellSize / 100;
+    drawStickFigure(cx, cy, scale, pulsePhase, s.currentDensity, s.type);
+  });
+  
+  // Status text
+  const statusEl = document.getElementById('status');
+  const mins = Math.floor(nightProgress * NIGHT_DURATION / 60);
+  const secs = Math.floor(nightProgress * NIGHT_DURATION % 60);
+  statusEl.textContent = `Night ${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}  |  Singing: ${activeCount}/${TOTAL_SLEEPERS}  |  Cycle ${cycleNumber + 1}`;
+  
+  if (nightProgress < 1) {
+    animationId = requestAnimationFrame(render);
+  } else {
+    // Night ended - fade out
+    fadeOut();
+  }
+}
+
+function fadeOut() {
+  isPlaying = false;
+  let fade = 1;
+  function fadeFrame() {
+    fade -= 0.01;
+    if (fade <= 0) {
+      stopAudio();
+      document.getElementById('playBtn').textContent = 'Night Complete';
+      document.getElementById('playBtn').disabled = true;
+      document.getElementById('status').textContent = 'The carrier remains. The choir has fallen silent.';
+      return;
+    }
+    if (window.envelopeDepthNode) {
+      window.envelopeDepthNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.5);
+    }
+    if (masterGain) {
+      masterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 1);
+    }
+    requestAnimationFrame(fadeFrame);
+  }
+  fadeFrame();
+}
+
+function stopAudio() {
+  if (carrierOsc) {
+    carrierOsc.stop();
+    carrierOsc.disconnect();
+    carrierOsc = null;
+  }
+  spindleOscs.forEach(s => {
+    try { s.modOsc.stop(); s.swellOsc.stop(); } catch(e) {}
+  });
+  spindleOscs = [];
+  if (audioCtx) {
+    audioCtx.close();
+    audioCtx = null;
+  }
+  window.envelopeDepthNode = null;
+  window.envelopeGainNode = null;
+  masterGain = null;
+}
+
+function startNight() {
+  if (isPlaying) return;
+  
+  initAudio();
+  
+  // Resume audio context if suspended
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  
+  startTime = audioCtx.currentTime;
+  nightProgress = 0;
+  lastFrameTime = 0;
+  collectiveDensityHistory = [];
+  spindleOscs = [];
+  
+  // Reset sleeper densities
+  sleepers.forEach(s => {
+    s.currentDensity = s.baseDensity;
+  });
+  
+  isPlaying = true;
+  document.getElementById('playBtn').textContent = 'Night in Progress...';
+  document.getElementById('playBtn').disabled = true;
+  document.getElementById('status').textContent = 'Listening for first spindles...';
+  
+  animationId = requestAnimationFrame(render);
+}
+
+// ===== INIT =====
+resize();
+window.addEventListener('resize', resize);
+
+document.getElementById('playBtn').addEventListener('click', startNight);
+
+// Initial draw
+ctx.setTransform(1, 0, 0, 1, 0, 0);
+drawGrid();
+visualSleepers.forEach(s => {
+  const cx = gridOrigin.x + s.gridX * cellSize + cellSize / 2;
+  const cy = gridOrigin.y + s.gridY * cellSize + cellSize / 2;
+  const scale = cellSize / 100;
+  drawStickFigure(cx, cy, scale, 0, s.baseDensity, s.type);
+});
+</script>
+</body>
+</html>
