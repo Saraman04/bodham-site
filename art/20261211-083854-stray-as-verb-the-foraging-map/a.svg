@@ -1,0 +1,579 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="900" viewBox="0 0 1200 900" onload="init()">
+  <defs>
+    <filter id="perlin-noise" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="4" stitchTiles="stitch" result="noise"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.15 0"/>
+      <feBlend in="SourceGraphic" mode="multiply"/>
+    </filter>
+    <linearGradient id="sky-vignette" x1="0%" y1="0%" x2="100%" y2="100%" spreadMethod="pad">
+      <stop offset="0%" stop-color="#9BA3A8" stop-opacity="0.15"/>
+      <stop offset="30%" stop-color="#9BA3A8" stop-opacity="0"/>
+      <stop offset="70%" stop-color="#9BA3A8" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#9BA3A8" stop-opacity="0.15"/>
+    </linearGradient>
+    <radialGradient id="pheromone-dot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4A3728" stop-opacity="0.002"/>
+      <stop offset="100%" stop-color="#4A3728" stop-opacity="0"/>
+    </radialGradient>
+    <style><![CDATA[
+      .stray-boundary { fill: none; stroke: #6B5B4A; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.6; }
+      .gate-marker { fill: #E8C700; stroke: #4A3728; stroke-width: 1; cursor: pointer; transition: r 0.1s; }
+      .gate-marker:hover { r: 10; fill: #F0D000; }
+      .slider-track { fill: none; stroke: #6B5B4A; stroke-width: 4; }
+      .slider-handle { fill: #E8C700; stroke: #4A3728; stroke-width: 1.5; cursor: ew-resize; }
+      .slider-handle:hover { fill: #F0D000; }
+      .title-text { font-family: 'Georgia', serif; font-size: 14px; fill: #4A3728; opacity: 0.8; }
+      .label-text { font-family: 'Georgia', serif; font-size: 11px; fill: #6B5B4A; opacity: 0.7; }
+      .time-display { font-family: 'Georgia', serif; font-size: 12px; fill: #4A3728; }
+      .sound-toggle { cursor: pointer; }
+      .sound-toggle:hover .toggle-bg { fill: #E8C700; }
+      canvas { display: block; }
+    ]]></style>
+  </defs>
+
+  <!-- Dried-grass background with Perlin noise -->
+  <rect width="1200" height="900" fill="#D4C4A0" filter="url(#perlin-noise)"/>
+
+  <!-- Four Strays as irregular interlocking polygons -->
+  <path class="stray-boundary" d="M 80 80 L 520 60 L 580 280 L 380 320 L 220 420 L 100 380 Z" id="bootham"/>
+  <path class="stray-boundary" d="M 100 380 L 220 420 L 380 320 L 420 520 L 180 680 L 60 620 Z" id="micklegate"/>
+  <path class="stray-boundary" d="M 380 320 L 580 280 L 780 380 L 720 580 L 420 520 Z" id="monk"/>
+  <path class="stray-boundary" d="M 580 280 L 1120 100 L 1140 380 L 780 380 L 720 580 L 420 520 L 380 320 Z" id="walmgate"/>
+
+  <!-- Gates on perimeters (home gates for strayers) -->
+  <g id="gates">
+    <!-- Bootham gates (NW) -->
+    <circle class="gate-marker" cx="120" cy="100" r="7" data-stray="bootham" data-angle="-0.5"/>
+    <circle class="gate-marker" cx="480" cy="80" r="7" data-stray="bootham" data-angle="0.2"/>
+    <circle class="gate-marker" cx="560" cy="240" r="7" data-stray="bootham" data-angle="1.0"/>
+    <circle class="gate-marker" cx="200" cy="400" r="7" data-stray="bootham" data-angle="2.0"/>
+    <!-- Micklegate gates (SW) -->
+    <circle class="gate-marker" cx="80" cy="580" r="7" data-stray="micklegate" data-angle="2.5"/>
+    <circle class="gate-marker" cx="160" cy="660" r="7" data-stray="micklegate" data-angle="3.0"/>
+    <circle class="gate-marker" cx="380" cy="500" r="7" data-stray="micklegate" data-angle="1.5"/>
+    <circle class="gate-marker" cx="400" cy="340" r="7" data-stray="micklegate" data-angle="0.8"/>
+    <!-- Monk gates (SE) -->
+    <circle class="gate-marker" cx="760" cy="360" r="7" data-stray="monk" data-angle="-0.2"/>
+    <circle class="gate-marker" cx="700" cy="560" r="7" data-stray="monk" data-angle="2.2"/>
+    <circle class="gate-marker" cx="440" cy="500" r="7" data-stray="monk" data-angle="3.1"/>
+    <circle class="gate-marker" cx="560" cy="300" r="7" data-stray="monk" data-angle="0.5"/>
+    <!-- Walmgate gates (NE) -->
+    <circle class="gate-marker" cx="1100" cy="140" r="7" data-stray="walmgate" data-angle="-0.8"/>
+    <circle class="gate-marker" cx="1120" cy="340" r="7" data-stray="walmgate" data-angle="1.8"/>
+    <circle class="gate-marker" cx="760" cy="380" r="7" data-stray="walmgate" data-angle="2.8"/>
+    <circle class="gate-marker" cx="580" cy="260" r="7" data-stray="walmgate" data-angle="0.0"/>
+  </g>
+
+  <!-- Canvas for simulation (pheromone buffer + agents) -->
+  <foreignObject x="0" y="0" width="1200" height="900" pointer-events="none">
+    <canvas id="sim-canvas" width="1200" height="900" style="pointer-events: auto;"></canvas>
+  </foreignObject>
+
+  <!-- Sky vignette overlay -->
+  <rect width="1200" height="900" fill="url(#sky-vignette)" pointer-events="none"/>
+
+  <!-- UI: Title -->
+  <text x="600" y="35" text-anchor="middle" class="title-text">Stray as Verb: The Foraging Map</text>
+  <text x="600" y="55" text-anchor="middle" class="label-text">Four Strays of York — 200 strayers, Lévy walks, desire paths crystallizing</text>
+
+  <!-- UI: Time slider -->
+  <g id="time-slider" transform="translate(100, 850)">
+    <line class="slider-track" x1="0" y1="0" x2="1000" y2="0"/>
+    <circle class="slider-handle" id="slider-handle" cx="0" cy="0" r="10"/>
+    <text id="time-display" x="500" y="-18" text-anchor="middle" class="time-display">Time: 0:00 / ∞</text>
+  </g>
+
+  <!-- UI: Sound toggle -->
+  <g id="sound-toggle" class="sound-toggle" transform="translate(1050, 830)">
+    <rect class="toggle-bg" x="0" y="0" width="80" height="30" rx="15" fill="#6B5B4A" opacity="0.5"/>
+    <circle class="toggle-knob" cx="15" cy="15" r="12" fill="#E8C700" stroke="#4A3728" stroke-width="1"/>
+    <text x="40" y="21" text-anchor="middle" class="label-text" font-size="10px" pointer-events="none">SOUND</text>
+  </g>
+
+  <!-- UI: Stray labels -->
+  <text x="250" y="180" text-anchor="middle" class="label-text" opacity="0.5">Bootham Stray</text>
+  <text x="180" y="580" text-anchor="middle" class="label-text" opacity="0.5">Micklegate Stray</text>
+  <text x="620" y="500" text-anchor="middle" class="label-text" opacity="0.5">Monk Stray</text>
+  <text x="900" y="280" text-anchor="middle" class="label-text" opacity="0.5">Walmgate Stray</text>
+
+  <script><![CDATA[
+    // ===== SIMULATION CONSTANTS =====
+    const WIDTH = 1200, HEIGHT = 900;
+    const NUM_STRAYERS = 200;
+    const MU = 2.0; // Lévy exponent
+    const PHEROMONE_ALPHA = 0.002;
+    const EVAPORATION = 0.997;
+    const RENDER_INTERVAL = 30000; // 30 seconds wall time
+    const LONG_JUMP_THRESHOLD = 50;
+    const AGENT_SIZE = 3;
+
+    // Colors (no blue anywhere)
+    const BG_COLOR = [0xD4, 0xC4, 0xA0]; // ochre-tan
+    const PHEROMONE_COLOR = [0x4A, 0x37, 0x28]; // hoof-print brown
+    const GORSE_COLOR = [0xE8, 0xC7, 0x00]; // gorse yellow
+    const SKY_COLOR = [0x9B, 0xA3, 0xA8]; // sky-grey
+
+    // Stray polygons for boundary checking
+    const strays = {
+      bootham: [{x:80,y:80},{x:520,y:60},{x:580,y:280},{x:380,y:320},{x:220,y:420},{x:100,y:380}],
+      micklegate: [{x:100,y:380},{x:220,y:420},{x:380,y:320},{x:420,y:520},{x:180,y:680},{x:60,y:620}],
+      monk: [{x:380,y:320},{x:580,y:280},{x:780,y:380},{x:720,y:580},{x:420,y:520}],
+      walmgate: [{x:580,y:280},{x:1120,y:100},{x:1140,y:380},{x:780,y:380},{x:720,y:580},{x:420,y:520},{x:380,y:320}]
+    };
+
+    // Gates
+    const gateElements = document.querySelectorAll('.gate-marker');
+    const gates = Array.from(gateElements).map(el => ({
+      x: parseFloat(el.getAttribute('cx')),
+      y: parseFloat(el.getAttribute('cy')),
+      stray: el.getAttribute('data-stray'),
+      angle: parseFloat(el.getAttribute('data-angle')),
+      element: el
+    }));
+
+    // ===== CANVAS SETUP =====
+    const canvas = document.getElementById('sim-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Float32 pheromone buffer (offscreen)
+    const pheromoneBuffer = new Float32Array(WIDTH * HEIGHT);
+    
+    // Visible trail canvas (for rendered desire paths)
+    const trailCanvas = document.createElement('canvas');
+    trailCanvas.width = WIDTH;
+    trailCanvas.height = HEIGHT;
+    const trailCtx = trailCanvas.getContext('2d');
+    
+    // Agent trails for hover highlighting
+    const agentTrails = []; // each agent stores its recent path
+    const MAX_TRAIL_LENGTH = 500;
+
+    // ===== AGENT CLASS =====
+    class Straver {
+      constructor(gate) {
+        this.x = gate.x;
+        this.y = gate.y;
+        this.homeGate = gate;
+        this.angle = gate.angle + (Math.random() - 0.5) * 0.5;
+        this.stepRemaining = 0;
+        this.targetAngle = this.angle;
+        this.trail = [];
+        this.color = `hsl(${Math.random() * 30 + 20}, 60%, 40%)`; // brown tones
+        this.lastLongJump = 0;
+      }
+
+      // Power-law step length: p(l) ∝ l^(-μ), using inverse transform sampling
+      // l_min = 1, l_max = 200
+      levyStep() {
+        const lmin = 1, lmax = 200;
+        const u = Math.random();
+        if (MU === 1) return lmin * Math.pow(lmax / lmin, u);
+        const a = Math.pow(lmin, 1 - MU);
+        const b = Math.pow(lmax, 1 - MU);
+        return Math.pow(a + u * (b - a), 1 / (1 - MU));
+      }
+
+      // Point in polygon test
+      inAnyStray(x, y) {
+        for (const poly of Object.values(strays)) {
+          if (pointInPoly(x, y, poly)) return true;
+        }
+        return false;
+      }
+
+      // Reflect or wrap at boundary
+      constrain() {
+        if (!this.inAnyStray(this.x, this.y)) {
+          // Simple bounce back with random perturbation
+          this.angle += Math.PI + (Math.random() - 0.5) * 0.5;
+          this.x = Math.max(0, Math.min(WIDTH - 1, this.x));
+          this.y = Math.max(0, Math.min(HEIGHT - 1, this.y));
+          // Walk back toward center
+          for (let i = 0; i < 10; i++) {
+            this.x -= Math.cos(this.angle) * 5;
+            this.y -= Math.sin(this.angle) * 5;
+            if (this.inAnyStray(this.x, this.y)) break;
+          }
+        }
+      }
+
+      update() {
+        if (this.stepRemaining <= 0) {
+          // New Lévy step
+          const stepLen = this.levyStep();
+          this.stepRemaining = stepLen;
+          this.targetAngle = Math.random() * Math.PI * 2;
+          
+          if (stepLen > LONG_JUMP_THRESHOLD) {
+            this.lastLongJump = Date.now();
+            triggerSheepBell(this.x, this.y);
+          }
+          triggerFootfall();
+        }
+
+        // Move toward target angle with some persistence
+        this.angle += (this.targetAngle - this.angle) * 0.1 + (Math.random() - 0.5) * 0.05;
+        const move = Math.min(3, this.stepRemaining); // max 3px per frame
+        this.x += Math.cos(this.angle) * move;
+        this.y += Math.sin(this.angle) * move;
+        this.stepRemaining -= move;
+
+        this.constrain();
+
+        // Store trail for hover
+        this.trail.push({x: this.x, y: this.y, t: Date.now()});
+        if (this.trail.length > MAX_TRAIL_LENGTH) this.trail.shift();
+
+        // Deposit pheromone
+        depositPheromone(this.x, this.y);
+      }
+
+      draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.beginPath();
+        ctx.moveTo(AGENT_SIZE, 0);
+        ctx.lineTo(-AGENT_SIZE, -AGENT_SIZE * 0.6);
+        ctx.lineTo(-AGENT_SIZE, AGENT_SIZE * 0.6);
+        ctx.closePath();
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      drawTrail(ctx) {
+        if (this.trail.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo(this.trail[0].x, this.trail[0].y);
+        for (let i = 1; i < this.trail.length; i++) {
+          ctx.lineTo(this.trail[i].x, this.trail[i].y);
+        }
+        ctx.strokeStyle = '#E8C700';
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // ===== PHEROMONE SYSTEM =====
+    function depositPheromone(x, y) {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      if (ix >= 0 && ix < WIDTH && iy >= 0 && iy < HEIGHT) {
+        pheromoneBuffer[iy * WIDTH + ix] += PHEROMONE_ALPHA * 1000; // scaled for float32
+      }
+      // Also deposit in 3x3 neighborhood for 1px radial gradient effect
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = ix + dx, ny = iy + dy;
+          if (nx >= 0 && nx < WIDTH && ny >= 0 && ny < HEIGHT) {
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist <= 1) {
+              pheromoneBuffer[ny * WIDTH + nx] += PHEROMONE_ALPHA * 500 * (1 - dist);
+            }
+          }
+        }
+      }
+    }
+
+    function evaporate() {
+      for (let i = 0; i < pheromoneBuffer.length; i++) {
+        pheromoneBuffer[i] *= EVAPORATION;
+      }
+    }
+
+    function renderPheromoneToTrailCanvas() {
+      // Read buffer, apply threshold and color mapping
+      const imgData = trailCtx.createImageData(WIDTH, HEIGHT);
+      const data = imgData.data;
+      
+      let maxVal = 0;
+      for (let i = 0; i < pheromoneBuffer.length; i++) {
+        if (pheromoneBuffer[i] > maxVal) maxVal = pheromoneBuffer[i];
+      }
+      
+      for (let i = 0; i < pheromoneBuffer.length; i++) {
+        const val = pheromoneBuffer[i];
+        if (val < 0.5) continue; // threshold
+        
+        const normalized = Math.min(1, val / Math.max(1, maxVal));
+        const idx = i * 4;
+        
+        if (normalized > 0.7) {
+          // Highest concentration: hoof-print brown, 2-3px wide (handled by blur)
+          data[idx] = PHEROMONE_COLOR[0];
+          data[idx+1] = PHEROMONE_COLOR[1];
+          data[idx+2] = PHEROMONE_COLOR[2];
+          data[idx+3] = 255;
+        } else if (normalized > 0.2) {
+          // Mid-range: gorse yellow with opacity proportional to concentration
+          data[idx] = GORSE_COLOR[0];
+          data[idx+1] = GORSE_COLOR[1];
+          data[idx+2] = GORSE_COLOR[2];
+          data[idx+3] = Math.floor(255 * normalized * 0.8);
+        } else {
+          // Low: faint gorse
+          data[idx] = GORSE_COLOR[0];
+          data[idx+1] = GORSE_COLOR[1];
+          data[idx+2] = GORSE_COLOR[2];
+          data[idx+3] = Math.floor(255 * normalized * 0.3);
+        }
+      }
+      
+      trailCtx.putImageData(imgData, 0, 0);
+      
+      // Blur to create 2-3px wide corridors
+      trailCtx.filter = 'blur(1.5px)';
+      trailCtx.drawImage(trailCanvas, 0, 0);
+      trailCtx.filter = 'none';
+    }
+
+    // ===== AUDIO =====
+    let audioCtx = null;
+    let soundEnabled = false;
+    let globalPheromoneMass = 0;
+
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function triggerFootfall() {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createBufferSource();
+      const buffer = audioCtx.createBuffer(1, 441, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < 441; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i * 0.03);
+      }
+      osc.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 200;
+      filter.Q.value = 2;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.02;
+      osc.connect(filter).connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+    }
+
+    function triggerSheepBell(x, y) {
+      if (!soundEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 440 + Math.random() * 200;
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+      // Inharmonic partials
+      const osc2 = audioCtx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.value = osc.frequency.value * 2.76;
+      const gain2 = audioCtx.createGain();
+      gain2.gain.setValueAtTime(0.02, now);
+      gain2.gain.exponentialRampToValueAtTime(0.001, now + 1);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc2.connect(gain2).connect(audioCtx.destination);
+      osc.start(now);
+      osc2.start(now);
+      osc.stop(now + 2);
+      osc2.stop(now + 2);
+    }
+
+    function updateWindSound() {
+      if (!soundEnabled || !audioCtx) return;
+      // Wind amplitude tied to global pheromone mass
+      // Simplified: just a subtle ambient layer
+    }
+
+    // ===== POINT IN POLYGON =====
+    function pointInPoly(x, y, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    // ===== INITIALIZATION =====
+    let strayers = [];
+    let hoveredAgent = null;
+    let lastRenderTime = Date.now();
+    let simulationTime = 0;
+    let isScrubbing = false;
+    let timeScale = 1;
+    const MAX_SIM_TIME = 4 * 60 * 60 * 1000; // 4 hours in ms
+
+    function spawnStrayers(count, gate) {
+      for (let i = 0; i < count; i++) {
+        strayers.push(new Straver(gate));
+      }
+    }
+
+    function init() {
+      // Initial spawn: distribute 200 across all gates
+      const perGate = Math.floor(NUM_STRAYERS / gates.length);
+      gates.forEach(gate => spawnStrayers(perGate, gate));
+      // Remainder
+      for (let i = 0; i < NUM_STRAYERS % gates.length; i++) {
+        spawnStrayers(1, gates[i]);
+      }
+
+      // Event listeners
+      canvas.addEventListener('mousemove', onMouseMove);
+      canvas.addEventListener('click', onCanvasClick);
+      
+      const sliderHandle = document.getElementById('slider-handle');
+      const sliderTrack = document.querySelector('.slider-track');
+      sliderHandle.addEventListener('mousedown', startScrub);
+      document.addEventListener('mousemove', scrubMove);
+      document.addEventListener('mouseup', endScrub);
+      sliderTrack.parentElement.addEventListener('click', onTrackClick);
+
+      document.getElementById('sound-toggle').addEventListener('click', toggleSound);
+
+      gates.forEach(gate => {
+        gate.element.addEventListener('click', (e) => {
+          e.stopPropagation();
+          spawnStrayers(5, gate);
+          gate.element.setAttribute('r', '10');
+          setTimeout(() => gate.element.setAttribute('r', '7'), 150);
+        });
+      });
+
+      requestAnimationFrame(animate);
+    }
+
+    // ===== INTERACTION =====
+    function onMouseMove(e) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      
+      hoveredAgent = null;
+      let minDist = 20;
+      for (const agent of strayers) {
+        const dx = agent.x - mx;
+        const dy = agent.y - my;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < minDist) {
+          minDist = dist;
+          hoveredAgent = agent;
+        }
+      }
+    }
+
+    function onCanvasClick(e) {
+      // Click on empty space - could add a gate or just ignore
+    }
+
+    function startScrub(e) {
+      isScrubbing = true;
+      e.stopPropagation();
+    }
+
+    function scrubMove(e) {
+      if (!isScrubbing) return;
+      const track = document.querySelector('.slider-track');
+      const rect = track.getBoundingClientRect();
+      let pos = (e.clientX - rect.left) / rect.width;
+      pos = Math.max(0, Math.min(1, pos));
+      simulationTime = pos * MAX_SIM_TIME;
+      updateSlider(pos);
+      // Reconstruct pheromone state at this time (simplified: just jump)
+      // In a full implementation, we'd store history
+    }
+
+    function endScrub() {
+      isScrubbing = false;
+    }
+
+    function onTrackClick(e) {
+      if (isScrubbing) return;
+      const rect = e.target.getBoundingClientRect();
+      const pos = (e.clientX - rect.left) / rect.width;
+      simulationTime = Math.max(0, Math.min(1, pos)) * MAX_SIM_TIME;
+      updateSlider(simulationTime / MAX_SIM_TIME);
+    }
+
+    function updateSlider(pos) {
+      const handle = document.getElementById('slider-handle');
+      handle.setAttribute('cx', pos * 1000);
+      const mins = Math.floor(simulationTime / 60000);
+      const secs = Math.floor((simulationTime % 60000) / 1000);
+      document.getElementById('time-display').textContent = `Time: ${mins}:${secs.toString().padStart(2,'0')} / 240:00`;
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const knob = document.querySelector('.toggle-knob');
+      const bg = document.querySelector('.toggle-bg');
+      if (soundEnabled) {
+        initAudio();
+        knob.setAttribute('cx', '65');
+        bg.setAttribute('fill', '#E8C700');
+      } else {
+        knob.setAttribute('cx', '15');
+        bg.setAttribute('fill', '#6B5B4A');
+      }
+    }
+
+    // ===== MAIN LOOP =====
+    function animate(timestamp) {
+      if (!isScrubbing) {
+        simulationTime += 16 * timeScale; // ~60fps
+        if (simulationTime > MAX_SIM_TIME) simulationTime = MAX_SIM_TIME;
+        updateSlider(simulationTime / MAX_SIM_TIME);
+      }
+
+      // Clear main canvas (background is SVG)
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+      // Evaporate pheromone
+      evaporate();
+
+      // Update and draw agents
+      for (const agent of strayers) {
+        agent.update();
+        agent.draw(ctx);
+      }
+
+      // Draw hovered agent's trail
+      if (hoveredAgent) {
+        hoveredAgent.drawTrail(ctx);
+      }
+
+      // Render pheromone buffer to trail canvas every 30 seconds wall time
+      const now = Date.now();
+      if (now - lastRenderTime >= RENDER_INTERVAL) {
+        renderPheromoneToTrailCanvas();
+        lastRenderTime = now;
+      }
+
+      // Draw accumulated trails from trail canvas
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(trailCanvas, 0, 0);
+      ctx.globalAlpha = 1;
+
+      // Calculate global pheromone mass for wind sound
+      globalPheromoneMass = 0;
+      for (let i = 0; i < pheromoneBuffer.length; i++) {
+        globalPheromoneMass += pheromoneBuffer[i];
+      }
+      updateWindSound();
+
+      requestAnimationFrame(animate);
+    }
+
+    // Start
+    // init() is called on SVG load
+  ]]></script>
+</svg>
