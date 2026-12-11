@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Six Feet, Thirteen Cards</title><style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; height: 100vh; display: flex; justify-content: center; align-items: center; }
+canvas { display: block; image-rendering: pixelated; }
+</style></head><body><canvas id="c" width="1000" height="1000"></canvas><script>
+// ===== CONFIG =====
+const CANVAS_SIZE = 1000;
+const SIM_SIZE = 512;
+const NUM_ANTS = 2000;
+const GAUSSIAN_SIGMA = 2.0 / CANVAS_SIZE * SIM_SIZE;
+const PRESSURE_AMPLITUDE_MIN = 0.1;
+const PRESSURE_AMPLITUDE_MAX = 1.0;
+const DIFFUSION_D = 0.02;
+const DECAY_TAU = 5000.0;
+const FOOT_RADIUS = 3.0 / CANVAS_SIZE * SIM_SIZE;
+const ANT_SPEED = 0.0008;
+const TURN_RATE = 0.02;
+
+// ===== WEBGL 2 SETUP =====
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+if (!gl) { throw new Error('WebGL 2 not supported'); }
+
+const ext = gl.getExtension('EXT_color_buffer_float');
+if (!ext) { throw new Error('EXT_color_buffer_float not supported'); }
+
+// ===== SHADER COMPILATION =====
+function createShader(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error('Shader compile error: ' + gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+function createProgram(vs, fs) {
+  const program = gl.createProgram();
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error('Program link error: ' + gl.getProgramInfoLog(program));
+  }
+  return program;
+}
+
+// ===== FULLSCREEN QUAD =====
+const quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+const quadBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindVertexArray(null);
+
+// ===== TEXTURE HELPERS =====
+function createFloatTexture(width, height, channels = 1) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, channels === 1 ? gl.R32F : gl.RG32F, width, height, 0, channels === 1 ? gl.RED : gl.RG, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+function createFramebuffer(texture) {
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (status !== gl.FRAMEBUFFER_COMPLETE) { throw new Error('Framebuffer incomplete: ' + status); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return fb;
+}
+
+// ===== ANT DATA (CPU-side simulation, uploaded each frame) =====
+const antPositions = new Float32Array(NUM_ANTS * 2);
+const antVelocities = new Float32Array(NUM_ANTS * 2);
+const antAmplitudes = new Float32Array(NUM_ANTS);
+for (let i = 0; i < NUM_ANTS; i++) {
+  antPositions[i*2] = Math.random();
+  antPositions[i*2+1] = Math.random();
+  const angle = Math.random() * Math.PI * 2;
+  antVelocities[i*2] = Math.cos(angle) * ANT_SPEED;
+  antVelocities[i*2+1] = Math.sin(angle) * ANT_SPEED;
+  antAmplitudes[i] = PRESSURE_AMPLITUDE_MIN + Math.random() * (PRESSURE_AMPLITUDE_MAX - PRESSURE_AMPLITUDE_MIN);
+}
+const antPosTex = createFloatTexture(NUM_ANTS, 1, 2);
+const antVelTex = createFloatTexture(NUM_ANTS, 1, 2);
+const antAmpTex = createFloatTexture(NUM_ANTS, 1, 1);
+gl.bindTexture(gl.TEXTURE_2D, antPosTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUM_ANTS, 1, gl.RG, gl.FLOAT, antPositions);
+gl.bindTexture(gl.TEXTURE_2D, antVelTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUM_ANTS, 1, gl.RG, gl.FLOAT, antVelocities);
+gl.bindTexture(gl.TEXTURE_2D, antAmpTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUM_ANTS, 1, gl.RED, gl.FLOAT, antAmplitudes);
+
+// ===== SIMULATION TEXTURES =====
+const pressureTex = createFloatTexture(SIM_SIZE, SIM_SIZE, 1);
+const pressureFB = createFramebuffer(pressureTex);
+
+const pheromoneTexA = createFloatTexture(SIM_SIZE, SIM_SIZE, 1);
+const pheromoneTexB = createFloatTexture(SIM_SIZE, SIM_SIZE, 1);
+const pheromoneFBA = createFramebuffer(pheromoneTexA);
+const pheromoneFBB = createFramebuffer(pheromoneTexB);
+// Initialize pheromone to zero
+gl.bindFramebuffer(gl.FRAMEBUFFER, pheromoneFBA); gl.viewport(0,0,SIM_SIZE,SIM_SIZE); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+gl.bindFramebuffer(gl.FRAMEBUFFER, pheromoneFBB); gl.viewport(0,0,SIM_SIZE,SIM_SIZE); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+
+// ===== SHADERS =====
+// Pressure render: points as Gaussian blobs
+const pressureVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_instanceId;
+uniform sampler2D u_antPos;
+uniform sampler2D u_antAmp;
+uniform vec2 u_simSize;
+out float v_amplitude;
+void main() {
+  float id = a_instanceId.x + a_instanceId.y * 256.0;
+  if (id >= 2000.0) { gl_Position = vec4(0,0,0,0); return; }
+  vec2 pos = texelFetch(u_antPos, ivec2(int(id), 0), 0).rg;
+  float amp = texelFetch(u_antAmp, ivec2(int(id), 0), 0).r;
+  v_amplitude = amp;
+  vec2 clip = pos * 2.0 - 1.0;
+  gl_Position = vec4(clip, 0.0, 1.0);
+  gl_PointSize = 16.0;
+}
+`;
+const pressureFS = `#version 300 es
+precision highp float;
+in float v_amplitude;
+out float fragColor;
+uniform float u_sigma;
+void main() {
+  vec2 center = gl_PointCoord - 0.5;
+  float dist2 = dot(center, center);
+  float sigma2 = u_sigma * u_sigma;
+  fragColor = v_amplitude * exp(-dist2 * 0.25 / sigma2);
+}
+`;
+
+// Pheromone diffusion-decay
+const diffuseFS = `#version 300 es
+precision highp float;
+uniform sampler2D u_pheromone;
+uniform sampler2D u_pressure;
+uniform vec2 u_texelSize;
+uniform float u_dt;
+uniform float u_D;
+uniform float u_tau;
+out float fragColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy * u_texelSize;
+  float C = texture(u_pheromone, uv).r;
+  float P = texture(u_pressure, uv).r;
+  // 5-point Laplacian
+  float L = (
+    texture(u_pheromone, uv + vec2(u_texelSize.x, 0)).r +
+    texture(u_pheromone, uv - vec2(u_texelSize.x, 0)).r +
+    texture(u_pheromone, uv + vec2(0, u_texelSize.y)).r +
+    texture(u_pheromone, uv - vec2(0, u_texelSize.y)).r -
+    4.0 * C
+  );
+  float dCdt = u_D * L - C / u_tau + P * 0.5;
+  fragColor = max(0.0, C + dCdt * u_dt);
+}
+`;
+
+// Main render: compute gradients, HSV encoding
+const renderVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_pos;
+out vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+const renderFS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_pressure;
+uniform sampler2D u_pheromone;
+uniform vec2 u_texelSize;
+uniform bool u_debug;
+uniform vec2 u_center;
+uniform float u_time;
+
+vec3 hsv2rgb(vec3 hsv) {
+  vec3 rgb = clamp(abs(mod(hsv.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  return hsv.z * mix(vec3(1.0), rgb, hsv.y);
+}
+
+void main() {
+  vec2 uv = v_uv;
+  if (u_debug) {
+    // Global flow field debug: show pressure gradient as color-coded direction
+    float P = texture(u_pressure, uv).r;
+    float Px = texture(u_pressure, uv + vec2(u_texelSize.x, 0)).r;
+    float Py = texture(u_pressure, uv + vec2(0, u_texelSize.y)).r;
+    float Pmx = texture(u_pressure, uv - vec2(u_texelSize.x, 0)).r;
+    float Pmy = texture(u_pressure, uv - vec2(0, u_texelSize.y)).r;
+    vec2 gradP = vec2(Px - Pmx, Py - Pmy) * 0.5;
+    float mag = length(gradP);
+    float angle = atan(gradP.y, gradP.x);
+    float hue = (angle + 3.14159) / 6.28318;
+    vec3 hsv = vec3(hue, 0.8, mag * 5.0);
+    fragColor = vec4(hsv2rgb(hsv), 1.0);
+    return;
+  }
+
+  // Pressure gradient
+  float P = texture(u_pressure, uv).r;
+  float Px = texture(u_pressure, uv + vec2(u_texelSize.x, 0)).r;
+  float Py = texture(u_pressure, uv + vec2(0, u_texelSize.y)).r;
+  float Pmx = texture(u_pressure, uv - vec2(u_texelSize.x, 0)).r;
+  float Pmy = texture(u_pressure, uv - vec2(0, u_texelSize.y)).r;
+  vec2 gradP = vec2(Px - Pmx, Py - Pmy) * 0.5;
+  float magP = length(gradP);
+  float angleP = atan(gradP.y, gradP.x);
+  
+  // Pheromone gradient
+  float C = texture(u_pheromone, uv).r;
+  float Cx = texture(u_pheromone, uv + vec2(u_texelSize.x, 0)).r;
+  float Cy = texture(u_pheromone, uv + vec2(0, u_texelSize.y)).r;
+  float Cmx = texture(u_pheromone, uv - vec2(u_texelSize.x, 0)).r;
+  float Cmy = texture(u_pheromone, uv - vec2(0, u_texelSize.y)).r;
+  vec2 gradC = vec2(Cx - Cmx, Cy - Cmy) * 0.5;
+  float magC = length(gradC);
+  
+  // HSV encoding
+  float hue = (angleP + 3.14159) / 6.28318;
+  float sat = clamp(magC * 3.0, 0.0, 1.0);
+  float val = clamp(magP * 2.0, 0.0, 1.0);
+  
+  // Subtle bias at center (protagonist ant's influence)
+  float distToCenter = length(uv - u_center);
+  if (distToCenter < 0.02) {
+    val *= 1.5;
+    sat *= 1.2;
+  }
+  
+  vec3 rgb = hsv2rgb(vec3(hue, sat, val));
+  // Vignette
+  float vig = 1.0 - smoothstep(0.4, 0.7, length(uv - 0.5));
+  rgb *= vig;
+  fragColor = vec4(rgb, 1.0);
+}
+`;
+
+const pressureProg = createProgram(createShader(gl.VERTEX_SHADER, pressureVS), createShader(gl.FRAGMENT_SHADER, pressureFS));
+const diffuseProg = createProgram(createShader(gl.VERTEX_SHADER, renderVS), createShader(gl.FRAGMENT_SHADER, diffuseFS));
+const renderProg = createProgram(createShader(gl.VERTEX_SHADER, renderVS), createShader(gl.FRAGMENT_SHADER, renderFS));
+
+// ===== UNIFORM LOCATIONS =====
+const pressureUniforms = {
+  antPos: gl.getUniformLocation(pressureProg, 'u_antPos'),
+  antAmp: gl.getUniformLocation(pressureProg, 'u_antAmp'),
+  simSize: gl.getUniformLocation(pressureProg, 'u_simSize'),
+  sigma: gl.getUniformLocation(pressureProg, 'u_sigma'),
+};
+const diffuseUniforms = {
+  pheromone: gl.getUniformLocation(diffuseProg, 'u_pheromone'),
+  pressure: gl.getUniformLocation(diffuseProg, 'u_pressure'),
+  texelSize: gl.getUniformLocation(diffuseProg, 'u_texelSize'),
+  dt: gl.getUniformLocation(diffuseProg, 'u_dt'),
+  D: gl.getUniformLocation(diffuseProg, 'u_D'),
+  tau: gl.getUniformLocation(diffuseProg, 'u_tau'),
+};
+const renderUniforms = {
+  pressure: gl.getUniformLocation(renderProg, 'u_pressure'),
+  pheromone: gl.getUniformLocation(renderProg, 'u_pheromone'),
+  texelSize: gl.getUniformLocation(renderProg, 'u_texelSize'),
+  debug: gl.getUniformLocation(renderProg, 'u_debug'),
+  center: gl.getUniformLocation(renderProg, 'u_center'),
+  time: gl.getUniformLocation(renderProg, 'u_time'),
+};
+
+// ===== INSTANCE ID BUFFER FOR PRESSURE RENDER =====
+const instanceIds = new Float32Array(NUM_ANTS * 2);
+for (let i = 0; i < NUM_ANTS; i++) {
+  instanceIds[i*2] = i % 256;
+  instanceIds[i*2+1] = Math.floor(i / 256);
+}
+const instanceBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, instanceIds, gl.STATIC_DRAW);
+const pressureVAO = gl.createVertexArray();
+gl.bindVertexArray(pressureVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.vertexAttribDivisor(0, 1);
+gl.bindVertexArray(null);
+
+// ===== AUDIO =====
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const masterGain = audioCtx.createGain();
+masterGain.gain.value = 0.3;
+masterGain.connect(audioCtx.destination);
+
+// Rumble: low-frequency oscillator + noise
+const rumbleOsc = audioCtx.createOscillator();
+rumbleOsc.type = 'sine';
+rumbleOsc.frequency.value = 40;
+const rumbleGain = audioCtx.createGain();
+rumbleGain.gain.value = 0;
+rumbleOsc.connect(rumbleGain).connect(masterGain);
+rumbleOsc.start();
+
+// Binaural beats: two slightly different frequencies
+const beatLeft = audioCtx.createOscillator();
+beatLeft.type = 'sine';
+beatLeft.frequency.value = 200;
+const beatRight = audioCtx.createOscillator();
+beatRight.type = 'sine';
+beatRight.frequency.value = 204; // 4 Hz difference
+const beatGainL = audioCtx.createGain();
+beatGainL.gain.value = 0;
+const beatGainR = audioCtx.createGain();
+beatGainR.gain.value = 0;
+const merger = audioCtx.createChannelMerger(2);
+beatLeft.connect(beatGainL).connect(merger, 0, 0);
+beatRight.connect(beatGainR).connect(merger, 0, 1);
+merger.connect(masterGain);
+beatLeft.start();
+beatRight.start();
+
+// ===== DEBUG STATE =====
+let debugMode = false;
+window.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') debugMode = !debugMode; });
+
+// ===== MAIN LOOP =====
+let lastTime = performance.now();
+const centerUV = [0.5, 0.5];
+const texelSize = [1/SIM_SIZE, 1/SIM_SIZE];
+let pheromoneRead = pheromoneTexA;
+let pheromoneWrite = pheromoneTexB;
+let pheromoneReadFB = pheromoneFBA;
+let pheromoneWriteFB = pheromoneFBB;
+
+function updateAnts(dt) {
+  const biasStrength = 0.0005;
+  for (let i = 0; i < NUM_ANTS; i++) {
+    // Simple correlated random walk with boundary wrap
+    antVelocities[i*2] += (Math.random() - 0.5) * TURN_RATE;
+    antVelocities[i*2+1] += (Math.random() - 0.5) * TURN_RATE;
+    
+    // Protagonist ant at center exerts subtle bias on nearby ants
+    const dx = antPositions[i*2] - 0.5;
+    const dy = antPositions[i*2+1] - 0.5;
+    const dist2 = dx*dx + dy*dy;
+    if (dist2 < 0.02*0.02 && dist2 > 0.0001) {
+      const invDist = 1.0 / Math.sqrt(dist2);
+      antVelocities[i*2] -= dx * invDist * biasStrength;
+      antVelocities[i*2+1] -= dy * invDist * biasStrength;
+    }
+    
+    antPositions[i*2] += antVelocities[i*2] * dt;
+    antPositions[i*2+1] += antVelocities[i*2+1] * dt;
+    
+    // Wrap
+    if (antPositions[i*2] < 0) antPositions[i*2] += 1;
+    if (antPositions[i*2] > 1) antPositions[i*2] -= 1;
+    if (antPositions[i*2+1] < 0) antPositions[i*2+1] += 1;
+    if (antPositions[i*2+1] > 1) antPositions[i*2+1] -= 1;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, antPosTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUM_ANTS, 1, gl.RG, gl.FLOAT, antPositions);
+  gl.bindTexture(gl.TEXTURE_2D, antVelTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUM_ANTS, 1, gl.RG, gl.FLOAT, antVelocities);
+}
+
+function renderPressure() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, pressureFB);
+  gl.viewport(0, 0, SIM_SIZE, SIM_SIZE);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(pressureProg);
+  gl.bindVertexArray(pressureVAO);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, antPosTex); gl.uniform1i(pressureUniforms.antPos, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, antAmpTex); gl.uniform1i(pressureUniforms.antAmp, 1);
+  gl.uniform2f(pressureUniforms.simSize, SIM_SIZE, SIM_SIZE);
+  gl.uniform1f(pressureUniforms.sigma, GAUSSIAN_SIGMA);
+  gl.drawArraysInstanced(gl.POINTS, 0, 1, NUM_ANTS);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+function diffusePheromone(dt) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, pheromoneWriteFB);
+  gl.viewport(0, 0, SIM_SIZE, SIM_SIZE);
+  gl.useProgram(diffuseProg);
+  gl.bindVertexArray(quadVAO);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pheromoneRead); gl.uniform1i(diffuseUniforms.pheromone, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pressureTex); gl.uniform1i(diffuseUniforms.pressure, 1);
+  gl.uniform2fv(diffuseUniforms.texelSize, texelSize);
+  gl.uniform1f(diffuseUniforms.dt, dt);
+  gl.uniform1f(diffuseUniforms.D, DIFFUSION_D);
+  gl.uniform1f(diffuseUniforms.tau, DECAY_TAU);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+  // Swap
+  [pheromoneRead, pheromoneWrite] = [pheromoneWrite, pheromoneRead];
+  [pheromoneReadFB, pheromoneWriteFB] = [pheromoneWriteFB, pheromoneReadFB];
+}
+
+function renderFrame(time) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(renderProg);
+  gl.bindVertexArray(quadVAO);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pressureTex); gl.uniform1i(renderUniforms.pressure, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pheromoneRead); gl.uniform1i(renderUniforms.pheromone, 1);
+  gl.uniform2fv(renderUniforms.texelSize, texelSize);
+  gl.uniform1i(renderUniforms.debug, debugMode);
+  gl.uniform2fv(renderUniforms.center, centerUV);
+  gl.uniform1f(renderUniforms.time, time * 0.001);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+}
+
+function updateAudio(time) {
+  // Sample pressure and pheromone at center (readback via small framebuffer)
+  // For performance, approximate from simulation state
+  // We'll read a 1x1 pixel at center from pressure and pheromone textures
+  const readFB = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, readFB);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pressureTex, 0);
+  const px = new Float32Array(1);
+  gl.readPixels(SIM_SIZE/2, SIM_SIZE/2, 1, 1, gl.RED, gl.FLOAT, px);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pheromoneRead, 0);
+  const cx = new Float32Array(1);
+  gl.readPixels(SIM_SIZE/2, SIM_SIZE/2, 1, 1, gl.RED, gl.FLOAT, cx);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(readFB);
+  
+  const pressureMag = px[0];
+  const pheromoneConc = cx[0];
+  
+  // Rumble: 20-80 Hz based on pressure magnitude
+  const rumbleFreq = 20 + pressureMag * 60;
+  rumbleOsc.frequency.setTargetAtTime(rumbleFreq, audioCtx.currentTime, 0.1);
+  rumbleGain.gain.setTargetAtTime(Math.min(pressureMag * 0.5, 0.4), audioCtx.currentTime, 0.1);
+  
+  // Binaural beats: 0.5-4 Hz based on pheromone concentration
+  const beatFreq = 0.5 + pheromoneConc * 3.5;
+  beatLeft.frequency.setTargetAtTime(200, audioCtx.currentTime, 0.1);
+  beatRight.frequency.setTargetAtTime(200 + beatFreq, audioCtx.currentTime, 0.1);
+  beatGainL.gain.setTargetAtTime(Math.min(pheromoneConc * 0.3, 0.15), audioCtx.currentTime, 0.1);
+  beatGainR.gain.setTargetAtTime(Math.min(pheromoneConc * 0.3, 0.15), audioCtx.currentTime, 0.1);
+}
+
+function frame(now) {
+  const dt = now - lastTime;
+  lastTime = now;
+  
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  
+  updateAnts(dt);
+  renderPressure();
+  diffusePheromone(dt);
+  renderFrame(now);
+  updateAudio(now);
+  
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+</script></body></html>

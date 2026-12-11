@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Threshold at 553</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  @font-face { font-family: 'Eink'; src: local('Courier New'), local('Monospace'); }
+  body {
+    background: #0a0908;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'Georgia', serif;
+    color: #e8e0d0;
+    touch-action: none;
+  }
+  #canvas { display: block; }
+  .hint {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    color: #8a8070;
+    text-align: center;
+    pointer-events: none;
+    line-height: 1.5;
+    max-width: 90%;
+  }
+  .hint strong { color: #b8a890; }
+  .eink {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    width: 200px;
+    height: 200px;
+    background: #d4d0c0;
+    border: 3px solid #8a8070;
+    border-radius: 4px;
+    box-shadow:
+      inset 0 2px 4px rgba(0,0,0,0.15),
+      0 4px 12px rgba(0,0,0,0.4),
+      0 0 0 1px #5a5040;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .eink-label {
+    font-family: 'Eink', monospace;
+    font-size: 11px;
+    color: #3a3020;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .eink-canvas { width: 170px; height: 170px; background: #e8e4d8; border: 1px solid #a8a090; }
+  .day-indicator {
+    position: fixed;
+    top: 24px;
+    left: 24px;
+    font-family: 'Eink', monospace;
+    font-size: 12px;
+    color: #8a8070;
+    background: rgba(10,9,8,0.7);
+    padding: 8px 12px;
+    border-radius: 4px;
+    border: 1px solid #3a3020;
+  }
+  @media (max-width: 600px) {
+    .eink { width: 160px; height: 160px; top: 12px; right: 12px; }
+    .eink-canvas { width: 130px; height: 130px; }
+    .day-indicator { top: 12px; left: 12px; font-size: 10px; }
+    .hint { font-size: 11px; bottom: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="day-indicator" id="dayIndicator">Day 1 · 08:00</div>
+<div class="eink">
+  <div class="eink-label">Constellation</div>
+  <canvas class="eink-canvas" id="einkCanvas"></canvas>
+</div>
+<div class="hint"><strong>Human:</strong> touch lower half · <strong>Cat:</strong> touch upper left · <strong>Audio:</strong> tap to enable</div>
+<script>
+// ============ STATE ============
+const state = {
+  // Interaction
+  humanActive: false,
+  humanProximity: 0, // 0-1, distance from door
+  catActive: false,
+  catProximity: 0,
+  
+  // Timing
+  time: 0,
+  sessionStart: 0,
+  catRhythmStart: 0,
+  catRhythmActive: false,
+  
+  // Rhythms
+  humanPhase: 0,
+  catPhase: 0,
+  humanFreq: 0.1, // Hz
+  catFreq: 5, // Hz
+  coupling: 0, // -1 to 1
+  
+  // Visual
+  warmth: 0,
+  warmthTarget: 0,
+  particles: [],
+  vibrationOffset: 0,
+  
+  // Constellation
+  sessions: [], // {phaseDiff, coupling, timestamp}
+  currentSessionDots: [],
+  
+  // Audio
+  audioCtx: null,
+  masterGain: null,
+  celloOsc: null,
+  celloGain: null,
+  harmonicOsc: null,
+  harmonicGain: null,
+  subOsc: null,
+  subGain: null,
+  bowNoise: null,
+  bowGain: null,
+  lastBowChange: 0,
+  bowDirection: 1,
+  
+  // Day cycle
+  dayStart: 0,
+  dayNumber: 1,
+  
+  // Canvas
+  width: 0,
+  height: 0,
+  dpr: 1,
+  
+  // Interaction zones
+  humanZone: {x: 0, y: 0, w: 0, h: 0},
+  catZone: {x: 0, y: 0, w: 0, h: 0},
+  doorRect: {x: 0, y: 0, w: 0, h: 0},
+};
+
+// ============ PERSISTENCE ============
+function loadState() {
+  try {
+    const saved = localStorage.getItem('threshold553');
+    if (saved) {
+      const data = JSON.parse(saved);
+      state.sessions = data.sessions || [];
+      state.dayNumber = data.dayNumber || 1;
+      state.dayStart = data.dayStart || Date.now();
+      // Fade old sessions (10% per day)
+      const now = Date.now();
+      const daysSince = Math.floor((now - state.dayStart) / (8 * 60 * 60 * 1000));
+      if (daysSince > 0) {
+        state.sessions = state.sessions.map(s => ({
+          ...s,
+          opacity: Math.max(0, (s.opacity || 1) * Math.pow(0.9, daysSince))
+        })).filter(s => s.opacity > 0.05);
+        state.dayNumber += daysSince;
+        state.dayStart = now;
+      }
+    } else {
+      state.dayStart = Date.now();
+    }
+  } catch (e) { state.dayStart = Date.now(); }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem('threshold553', JSON.stringify({
+      sessions: state.sessions,
+      dayNumber: state.dayNumber,
+      dayStart: state.dayStart
+    }));
+  } catch (e) {}
+}
+
+// ============ AUDIO ============
+function initAudio() {
+  if (state.audioCtx) return;
+  state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  state.masterGain = state.audioCtx.createGain();
+  state.masterGain.gain.value = 0.35;
+  state.masterGain.connect(state.audioCtx.destination);
+
+  // Cello fundamental C2 = 65.41 Hz
+  state.celloOsc = state.audioCtx.createOscillator();
+  state.celloOsc.type = 'sawtooth';
+  state.celloOsc.frequency.value = 65.41;
+  state.celloGain = state.audioCtx.createGain();
+  state.celloGain.gain.value = 0;
+  state.celloOsc.connect(state.celloGain).connect(state.masterGain);
+  state.celloOsc.start();
+
+  // Harmonic G3 = 196 Hz (3rd harmonic of C2)
+  state.harmonicOsc = state.audioCtx.createOscillator();
+  state.harmonicOsc.type = 'sine';
+  state.harmonicOsc.frequency.value = 196;
+  state.harmonicGain = state.audioCtx.createGain();
+  state.harmonicGain.gain.value = 0;
+  state.harmonicOsc.connect(state.harmonicGain).connect(state.masterGain);
+  state.harmonicOsc.start();
+
+  // Sub-harmonic C1 = 32.7 Hz
+  state.subOsc = state.audioCtx.createOscillator();
+  state.subOsc.type = 'sine';
+  state.subOsc.frequency.value = 32.7;
+  state.subGain = state.audioCtx.createGain();
+  state.subGain.gain.value = 0;
+  state.subOsc.connect(state.subGain).connect(state.masterGain);
+  state.subOsc.start();
+
+  // Bow noise
+  const bufferSize = 4096;
+  state.bowNoise = state.audioCtx.createScriptProcessor(bufferSize, 1, 1);
+  state.bowGain = state.audioCtx.createGain();
+  state.bowGain.gain.value = 0;
+  state.bowNoise.onaudioprocess = e => {
+    const output = e.outputBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      output[i] = (Math.random() * 2 - 1) * 0.1;
+    }
+  };
+  state.bowNoise.connect(state.bowGain).connect(state.masterGain);
+
+  // Bow change rhythm (approx 4-5 seconds per bow)
+  state.lastBowChange = state.audioCtx.currentTime;
+}
+
+function updateAudio(dt) {
+  if (!state.audioCtx) return;
+  const now = state.audioCtx.currentTime;
+  
+  // Bow change detection
+  const bowPeriod = 4.5 + Math.sin(state.time * 0.15) * 0.5;
+  if (now - state.lastBowChange > bowPeriod) {
+    state.lastBowChange = now;
+    state.bowDirection *= -1;
+    // Audible bow change - brief noise burst
+    state.bowGain.gain.setValueAtTime(0.08, now);
+    state.bowGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+  }
+
+  // Base cello level follows human warmth
+  const baseLevel = 0.15 + state.warmth * 0.25;
+  state.celloGain.gain.setTargetAtTime(baseLevel, now, 0.5);
+
+  // Coupling determines harmonic vs sub-harmonic
+  if (state.coupling > 0.3) {
+    // Entrained - harmonic emerges
+    const hLevel = Math.min(1, (state.coupling - 0.3) / 0.7) * 0.3;
+    state.harmonicGain.gain.setTargetAtTime(hLevel, now, 1.0);
+    state.subGain.gain.setTargetAtTime(0, now, 1.0);
+  } else if (state.coupling < -0.3) {
+    // Fighting - sub-harmonic groans
+    const sLevel = Math.min(1, (-state.coupling - 0.3) / 0.7) * 0.25;
+    state.subGain.gain.setTargetAtTime(sLevel, now, 1.0);
+    state.harmonicGain.gain.setTargetAtTime(0, now, 1.0);
+  } else {
+    state.harmonicGain.gain.setTargetAtTime(0, now, 1.0);
+    state.subGain.gain.setTargetAtTime(0, now, 1.0);
+  }
+
+  // Subtle frequency modulation from rhythms
+  const humanMod = Math.sin(state.humanPhase) * 0.5;
+  const catMod = Math.sin(state.catPhase) * 0.2;
+  state.celloOsc.frequency.setValueAtTime(65.41 + humanMod + catMod, now);
+}
+
+// ============ CANVAS SETUP ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const einkCanvas = document.getElementById('einkCanvas');
+const einkCtx = einkCanvas.getContext('2d');
+
+function resize() {
+  state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  state.width = window.innerWidth;
+  state.height = window.innerHeight;
+  canvas.width = state.width * state.dpr;
+  canvas.height = state.height * state.dpr;
+  canvas.style.width = state.width + 'px';
+  canvas.style.height = state.height + 'px';
+  ctx.scale(state.dpr, state.dpr);
+
+  einkCanvas.width = 170 * state.dpr;
+  einkCanvas.height = 170 * state.dpr;
+  einkCanvas.style.width = '170px';
+  einkCanvas.style.height = '170px';
+  einkCtx.scale(state.dpr, state.dpr);
+
+  // Define zones
+  const doorW = Math.min(320, state.width * 0.6);
+  const doorH = Math.min(520, state.height * 0.75);
+  state.doorRect = {
+    x: (state.width - doorW) / 2,
+    y: (state.height - doorH) / 2,
+    w: doorW,
+    h: doorH
+  };
+
+  // Human mat: bottom center, wider
+  state.humanZone = {
+    x: state.doorRect.x - 40,
+    y: state.doorRect.y + doorH + 20,
+    w: doorW + 80,
+    h: 100
+  };
+
+  // Cat mat: upper left of door
+  state.catZone = {
+    x: state.doorRect.x - 120,
+    y: state.doorRect.y - 40,
+    w: 100,
+    h: 100
+  };
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+// ============ INTERACTION ============
+function getTouchPos(e) {
+  if (e.touches && e.touches.length) {
+    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  return { x: e.clientX, y: e.clientY };
+}
+
+function inRect(pt, r) {
+  return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+}
+
+function handlePointerDown(e) {
+  if (!state.audioCtx) initAudio();
+  if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+  const pos = getTouchPos(e);
+  if (inRect(pos, state.humanZone)) {
+    state.humanActive = true;
+    updateHumanProximity(pos);
+    if (!state.sessionStart) state.sessionStart = state.time;
+  }
+  if (inRect(pos, state.catZone)) {
+    state.catActive = true;
+  }
+  e.preventDefault();
+}
+
+function handlePointerMove(e) {
+  const pos = getTouchPos(e);
+  if (state.humanActive) updateHumanProximity(pos);
+  if (state.catActive) {
+    // Cat proximity: how close to door center
+    const dx = pos.x - (state.doorRect.x + state.doorRect.w / 2);
+    const dy = pos.y - (state.doorRect.y + state.doorRect.h / 2);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const maxDist = Math.sqrt(state.width * state.width + state.height * state.height);
+    state.catProximity = 1 - Math.min(1, dist / (maxDist * 0.5));
+  }
+}
+
+function updateHumanProximity(pos) {
+  // Proximity: 0 at bottom of zone, 1 at door threshold
+  const relY = (pos.y - state.humanZone.y) / state.humanZone.h;
+  state.humanProximity = 1 - Math.max(0, Math.min(1, relY));
+}
+
+function handlePointerUp(e) {
+  state.humanActive = false;
+  state.catActive = false;
+}
+
+['mousedown', 'touchstart'].forEach(evt => window.addEventListener(evt, handlePointerDown, {passive: false}));
+['mousemove', 'touchmove'].forEach(evt => window.addEventListener(evt, handlePointerMove, {passive: false}));
+['mouseup', 'touchend', 'touchcancel', 'mouseleave'].forEach(evt => window.addEventListener(evt, handlePointerUp));
+
+// ============ PARTICLES ============
+function spawnParticles() {
+  if (state.warmth < 0.1) return;
+  if (Math.random() > 0.3) return;
+  const cx = state.doorRect.x + state.doorRect.w / 2;
+  const cy = state.doorRect.y + state.doorRect.h / 2;
+  const angle = Math.random() * Math.PI * 2;
+  const r = (state.doorRect.w / 2 + 20) + Math.random() * 40;
+  state.particles.push({
+    x: cx + Math.cos(angle) * r,
+    y: cy + Math.sin(angle) * r,
+    vx: Math.cos(angle) * (0.2 + Math.random() * 0.3),
+    vy: Math.sin(angle) * (0.2 + Math.random() * 0.3) - 0.1,
+    life: 1,
+    size: 1.5 + Math.random() * 2,
+    hue: 20 + Math.random() * 15
+  });
+}
+
+function updateParticles(dt) {
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const p = state.particles[i];
+    p.x += p.vx * dt * 60;
+    p.y += p.vy * dt * 60;
+    p.life -= dt * 0.8;
+    p.vy += 0.002 * dt * 60; // gravity
+    if (p.life <= 0) state.particles.splice(i, 1);
+  }
+}
+
+// ============ RHYTHM COUPLING ============
+function updateRhythms(dt) {
+  // Human rhythm: 0.1 Hz base, slows with proximity
+  state.humanFreq = 0.1 * (0.5 + 0.5 * (1 - state.humanProximity));
+  state.humanPhase += state.humanFreq * 2 * Math.PI * dt;
+
+  // Cat rhythm starts after 90 seconds
+  if (!state.catRhythmActive && state.sessionStart && state.time - state.sessionStart > 90) {
+    state.catRhythmActive = true;
+    state.catRhythmStart = state.time;
+  }
+
+  if (state.catRhythmActive && state.catActive) {
+    // Cat frequency: 4-6 Hz, varies with proximity
+    state.catFreq = 4 + 2 * state.catProximity;
+    state.catPhase += state.catFreq * 2 * Math.PI * dt;
+  }
+
+  // Coupling calculation
+  if (state.humanActive && state.catRhythmActive && state.catActive) {
+    // Phase difference at human rhythm rate
+    const humanCycle = state.humanPhase % (2 * Math.PI);
+    const catAtHumanRate = (state.catPhase * state.humanFreq / state.catFreq) % (2 * Math.PI);
+    const diff = Math.abs(humanCycle - catAtHumanRate);
+    const phaseDiff = Math.min(diff, 2 * Math.PI - diff) / Math.PI; // 0-1
+    state.coupling = 1 - phaseDiff * 2; // 1 = in phase, -1 = anti-phase
+    
+    // Record for constellation
+    state.currentSessionDots.push({
+      phaseDiff: phaseDiff,
+      coupling: state.coupling,
+      time: state.time - state.sessionStart
+    });
+  } else {
+    state.coupling *= 0.98; // decay
+  }
+
+  // Warmth follows human proximity and coupling
+  state.warmthTarget = state.humanActive ? (0.3 + 0.7 * state.humanProximity) : 0;
+  if (state.coupling > 0) state.warmthTarget += state.coupling * 0.2;
+  state.warmth += (state.warmthTarget - state.warmth) * Math.min(1, dt * 3);
+}
+
+// ============ SESSION END ============
+function checkSessionEnd() {
+  if (state.sessionStart && !state.humanActive && state.time - state.sessionStart > 5) {
+    // Session ended, save constellation dot
+    if (state.currentSessionDots.length > 10) {
+      // Average coupling for this session
+      const avgCoupling = state.currentSessionDots.reduce((s, d) => s + d.coupling, 0) / state.currentSessionDots.length;
+      const avgPhaseDiff = state.currentSessionDots.reduce((s, d) => s + d.phaseDiff, 0) / state.currentSessionDots.length;
+      
+      // Position on e-ink: angle from phase diff, radius from coupling
+      const angle = avgPhaseDiff * Math.PI * 2;
+      const radius = 0.3 + 0.6 * (avgCoupling + 1) / 2;
+      state.sessions.push({
+        x: Math.cos(angle) * radius,
+        y: Math.sin(angle) * radius,
+        coupling: avgCoupling,
+        phaseDiff: avgPhaseDiff,
+        timestamp: Date.now(),
+        opacity: 1
+      });
+      saveState();
+    }
+    state.sessionStart = 0;
+    state.catRhythmActive = false;
+    state.currentSessionDots = [];
+  }
+}
+
+// ============ DAY CYCLE ============
+function updateDayCycle() {
+  const now = Date.now();
+  const dayMs = 8 * 60 * 60 * 1000; // 8 hours
+  const elapsed = now - state.dayStart;
+  const dayProgress = (elapsed % dayMs) / dayMs;
+  const hour = Math.floor(dayProgress * 8) + 8; // 8am - 4pm
+  const minute = Math.floor((dayProgress * 8 * 60) % 60);
+  document.getElementById('dayIndicator').textContent = `Day ${state.dayNumber} · ${hour.toString().padStart(2,'0')}:${minute.toString().padStart(2,'0')}`;
+
+  // Night reset check
+  if (elapsed > dayMs && state.sessions.length > 0) {
+    // Fade all sessions 10%
+    state.sessions.forEach(s => s.opacity *= 0.9);
+    state.sessions = state.sessions.filter(s => s.opacity > 0.05);
+    state.dayNumber++;
+    state.dayStart = now;
+    saveState();
+  }
+}
+
+// ============ RENDER MAIN ============
+function renderMain() {
+  const {width, height, doorRect, humanZone, catZone} = state;
+  ctx.clearRect(0, 0, width, height);
+
+  // Subtle floor vibration
+  state.vibrationOffset = Math.sin(state.time * 4 * 2 * Math.PI) * 0.15;
+  ctx.save();
+  ctx.translate(state.vibrationOffset, 0);
+
+  // Background gradient - darkened room
+  const grad = ctx.createRadialGradient(
+    width/2, height/2, 0,
+    width/2, height/2, Math.max(width, height) * 0.7
+  );
+  grad.addColorStop(0, '#1a1815');
+  grad.addColorStop(0.5, '#0f0e0c');
+  grad.addColorStop(1, '#050403');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Floor suggestion
+  ctx.fillStyle = 'rgba(60,50,40,0.15)';
+  ctx.fillRect(0, height * 0.75, width, height * 0.25);
+
+  // Door frame - ash wood
+  drawDoorFrame();
+
+  // Warmth bloom from door edges
+  if (state.warmth > 0.05) drawWarmthBloom();
+
+  // Particles
+  drawParticles();
+
+  // Pressure mats (subtle indicators)
+  drawMats();
+
+  // Current session trace
+  if (state.currentSessionDots.length > 1) drawSessionTrace();
+
+  // Vibration indicator
+  if (state.humanActive || state.catActive) drawVibrationHint();
+
+  ctx.restore();
+}
+
+function drawDoorFrame() {
+  const {x, y, w, h} = state.doorRect;
+  const thickness = 8;
+  
+  // Wood grain pattern
+  ctx.save();
+  ctx.translate(x, y);
+  
+  // Frame pieces
+  const pieces = [
+    {x: 0, y: 0, w: w, h: thickness}, // top
+    {x: 0, y: 0, w: thickness, h: h}, // left
+    {x: w - thickness, y: 0, w: thickness, h: h}, // right (latch side - worn)
+    {x: 0, y: h - thickness, w: w, h: thickness} // bottom
+  ];
+
+  pieces.forEach((p, i) => {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    
+    // Base wood color
+    const baseColor = i === 2 ? '#8b7355' : '#a08a6f'; // right side darker/worn
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, p.w, p.h);
+
+    // Wood grain
+    ctx.strokeStyle = i === 2 ? 'rgba(60,45,30,0.4)' : 'rgba(80,65,45,0.3)';
+    ctx.lineWidth = 0.5;
+    const grainCount = i < 2 ? Math.floor(p.w / 3) : Math.floor(p.h / 3);
+    const grainLen = i < 2 ? p.h : p.w;
+    for (let g = 0; g < grainCount; g++) {
+      const pos = (g + 0.5) * (i < 2 ? p.w : p.h) / grainCount;
+      const offset = (Math.sin(pos * 0.1 + state.time * 0.05) * 2);
+      ctx.beginPath();
+      if (i < 2) {
+        ctx.moveTo(pos + offset, 0);
+        ctx.lineTo(pos + offset * 0.5, grainLen);
+      } else {
+        ctx.moveTo(0, pos + offset);
+        ctx.lineTo(grainLen, pos + offset * 0.5);
+      }
+      ctx.stroke();
+    }
+
+    // Wear on latch edge
+    if (i === 2) {
+      ctx.fillStyle = 'rgba(50,35,25,0.3)';
+      ctx.fillRect(p.w - 2, 0, 2, p.h);
+      // Scratches
+      ctx.strokeStyle = 'rgba(40,25,15,0.4)';
+      ctx.lineWidth = 0.5;
+      for (let s = 0; s < 12; s++) {
+        const sy = s * p.h / 12 + Math.random() * 5;
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(p.w, sy + (Math.random() - 0.5) * 3);
+        ctx.stroke();
+      }
+    }
+
+    // Highlight edge
+    ctx.strokeStyle = 'rgba(255,240,220,0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (i === 0) { ctx.moveTo(0, 0); ctx.lineTo(p.w, 0); }
+    else if (i === 1) { ctx.moveTo(0, 0); ctx.lineTo(0, p.h); }
+    else if (i === 2) { ctx.moveTo(p.w, 0); ctx.lineTo(p.w, p.h); }
+    else { ctx.moveTo(0, p.h); ctx.lineTo(p.w, p.h); }
+    ctx.stroke();
+
+    ctx.restore();
+  });
+
+  // Hinge side (left) - subtle hinges
+  ctx.fillStyle = '#5a4a3a';
+  [0.15, 0.5, 0.85].forEach(frac => {
+    const hy = y + h * frac;
+    ctx.beginPath();
+    ctx.ellipse(x - 4, hy, 6, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7a6a5a';
+    ctx.beginPath();
+    ctx.ellipse(x - 4, hy, 3, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5a4a3a';
+  });
+
+  // Latch plate (right side)
+  const latchY = y + h * 0.45;
+  ctx.fillStyle = '#6a5a4a';
+  ctx.fillRect(x + w - thickness - 20, latchY - 30, 20, 60);
+  ctx.strokeStyle = '#8a7a6a';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + w - thickness - 20, latchY - 30, 20, 60);
+  
+  // Latch handle
+  ctx.beginPath();
+  ctx.arc(x + w - thickness - 10, latchY, 14, -Math.PI * 0.3, Math.PI * 1.3);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawWarmthBloom() {
+  const {x, y, w, h} = state.doorRect;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const maxR = Math.max(w, h) * 0.6;
+
+  // Pulsing glow at human frequency
+  const pulse = (Math.sin(state.humanPhase) + 1) / 2;
+  const intensity = state.warmth * (0.6 + 0.4 * pulse);
+
+  // Multiple glow layers
+  for (let layer = 3; layer >= 0; layer--) {
+    const r = maxR * (0.3 + 0.7 * layer / 3) * (0.9 + 0.1 * pulse);
+    const alpha = intensity * (0.04 + 0.03 * layer);
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r);
+    // Cat body warmth: 38°C ~ warm amber
+    grad.addColorStop(0, `rgba(255, 180, 90, ${alpha})`);
+    grad.addColorStop(0.5, `rgba(255, 140, 60, ${alpha * 0.6})`);
+    grad.addColorStop(1, `rgba(200, 80, 30, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - r, y - r, w + 2*r, h + 2*r);
+  }
+
+  // Edge highlight on frame
+  ctx.strokeStyle = `rgba(255, 180, 90, ${intensity * 0.4})`;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+}
+
+function drawParticles() {
+  state.particles.forEach(p => {
+    const alpha = p.life * 0.6;
+    ctx.fillStyle = `hsla(${p.hue}, 60%, 65%, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawMats() {
+  // Human mat
+  ctx.save();
+  ctx.globalAlpha = state.humanActive ? 0.3 : 0.1;
+  const hz = state.humanZone;
+  const hGrad = ctx.createLinearGradient(hz.x, hz.y, hz.x, hz.y + hz.h);
+  hGrad.addColorStop(0, '#4a5a6a');
+  hGrad.addColorStop(1, '#2a3a4a');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
+  ctx.strokeStyle = 'rgba(100,140,180,0.3)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(hz.x, hz.y, hz.w, hz.h);
+  
+  // Proximity indicator
+  if (state.humanActive) {
+    const py = hz.y + hz.h * (1 - state.humanProximity);
+    ctx.fillStyle = `rgba(255, 180, 90, ${0.3 + 0.3 * Math.sin(state.humanPhase)})`;
+    ctx.fillRect(hz.x + 10, py - 2, hz.w - 20, 4);
+  }
+  ctx.restore();
+
+  // Cat mat
+  ctx.save();
+  ctx.globalAlpha = state.catActive ? 0.3 : 0.1;
+  const cz = state.catZone;
+  const cGrad = ctx.createRadialGradient(cz.x + cz.w/2, cz.y + cz.h/2, 0, cz.x + cz.w/2, cz.y + cz.h/2, cz.w/2);
+  cGrad.addColorStop(0, '#6a5a4a');
+  cGrad.addColorStop(1, '#3a3025');
+  ctx.fillStyle = cGrad;
+  ctx.beginPath();
+  ctx.ellipse(cz.x + cz.w/2, cz.y + cz.h/2, cz.w/2, cz.h/2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140,120,100,0.3)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  
+  // Cat rhythm indicator
+  if (state.catRhythmActive && state.catActive) {
+    const pulse = (Math.sin(state.catPhase) + 1) / 2;
+    ctx.fillStyle = `rgba(200, 160, 100, ${0.2 + 0.3 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(cz.x + cz.w/2, cz.y + cz.h/2, 15 + 10 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSessionTrace() {
+  const {x, y, w, h} = state.doorRect;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(255, 180, 90, 0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  state.currentSessionDots.forEach((d, i) => {
+    const angle = d.phaseDiff * Math.PI * 2;
+    const r = 40 + 80 * (d.coupling + 1) / 2;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  
+  // Current position
+  if (state.currentSessionDots.length) {
+    const d = state.currentSessionDots[state.currentSessionDots.length - 1];
+    const angle = d.phaseDiff * Math.PI * 2;
+    const r = 40 + 80 * (d.coupling + 1) / 2;
+    ctx.fillStyle = 'rgba(255, 200, 120, 0.8)';
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * r, Math.sin(angle) * r, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawVibrationHint() {
+  // Subtle floor vibration lines
+  ctx.save();
+  ctx.strokeStyle = 'rgba(100,90,80,0.15)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < 5; i++) {
+    const y = state.height * 0.78 + i * 8 + Math.sin(state.time * 4 * 2 * Math.PI + i) * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(state.width * 0.2, y);
+    ctx.lineTo(state.width * 0.8, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ============ RENDER E-INK ============
+function renderEink() {
+  const ctx = einkCtx;
+  const w = 170, h = 170;
+  const cx = w / 2, cy = h / 2;
+
+  // E-ink background
+  ctx.fillStyle = '#e8e4d8';
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid lines (faint)
+  ctx.strokeStyle = '#c8c0b0';
+  ctx.lineWidth = 0.5;
+  for (let i = 1; i < 4; i++) {
+    const r = 30 + i * 30;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+
+  // Sessions as dots
+  state.sessions.forEach(s => {
+    const x = cx + s.x * 85;
+    const y = cy + s.y * 85;
+    const alpha = s.opacity || 1;
+    
+    // Dot color by coupling
+    let hue = 30; // warm for positive
+    if (s.coupling < -0.3) hue = 0; // red for fighting
+    else if (s.coupling < 0.3) hue = 45; // amber for neutral
+    
+    ctx.fillStyle = `hsla(${hue}, 50%, 35%, ${alpha * 0.8})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ghost ring
+    ctx.strokeStyle = `hsla(${hue}, 50%, 35%, ${alpha * 0.3})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // Center mark
+  ctx.fillStyle = '#8a8070';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Label
+  ctx.font = '9px Eink, monospace';
+  ctx.fillStyle = '#5a5040';
+  ctx.textAlign = 'center';
+  ctx.fillText('DOOR', cx, cy - 50);
+  ctx.fillText('CAT', cx, cy + 55);
+  ctx.save();
+  ctx.translate(cx - 50, cy);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('HUMAN', 0, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(cx + 50, cy);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillText('LATCH', 0, 0);
+  ctx.restore();
+}
+
+// ============ MAIN LOOP ============
+let lastTime = 0;
+function loop(timestamp) {
+  const dt = Math.min(0.1, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+  state.time += dt;
+
+  updateRhythms(dt);
+  updateParticles(dt);
+  checkSessionEnd();
+  updateDayCycle();
+  updateAudio(dt);
+  spawnParticles();
+
+  renderMain();
+  renderEink();
+
+  requestAnimationFrame(loop);
+}
+
+// Start
+loadState();
+requestAnimationFrame(loop);
+
+// Prevent context menu on long press
+window.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
