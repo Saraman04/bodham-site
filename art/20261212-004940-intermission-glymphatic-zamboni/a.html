@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Intermission: Glymphatic Zamboni</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: linear-gradient(180deg, #0a0f1a 0%, #0d1426 50%, #08101e 100%);
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #e8eef4;
+      overflow: hidden;
+      position: relative;
+    }
+    canvas { display: block; width: 100%; height: 100vh; }
+    .ui {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .play-btn {
+      pointer-events: auto;
+      padding: 1.2rem 3rem;
+      font-size: 1.4rem;
+      font-weight: 500;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      background: transparent;
+      border: 2px solid #4a9eff;
+      color: #4a9eff;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(10px);
+      background: rgba(10, 20, 40, 0.7);
+      box-shadow: 0 0 30px rgba(74, 158, 255, 0.15), inset 0 0 30px rgba(74, 158, 255, 0.05);
+    }
+    .play-btn:hover {
+      background: #4a9eff;
+      color: #0a0f1a;
+      box-shadow: 0 0 50px rgba(74, 158, 255, 0.4), inset 0 0 50px rgba(255,255,255,0.1);
+      transform: scale(1.02);
+    }
+    .play-btn:active { transform: scale(0.98); }
+    .play-btn.playing {
+      border-color: #ff6b4a;
+      color: #ff6b4a;
+      background: rgba(40, 15, 10, 0.7);
+    }
+    .play-btn.playing:hover {
+      background: #ff6b4a;
+      color: #0a0f1a;
+      box-shadow: 0 0 50px rgba(255, 107, 74, 0.4);
+    }
+    .status {
+      pointer-events: auto;
+      margin-top: 2rem;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.5s ease;
+    }
+    .status.visible { opacity: 1; transform: translateY(0); }
+    .period-info {
+      font-size: 0.9rem;
+      letter-spacing: 0.2em;
+      color: #7ab3ff;
+      margin-bottom: 0.5rem;
+      text-transform: uppercase;
+    }
+    .timer {
+      font-size: 2.5rem;
+      font-variant-numeric: tabular-nums;
+      font-weight: 300;
+      color: #e8eef4;
+      text-shadow: 0 0 20px rgba(74, 158, 255, 0.3);
+    }
+    .phase {
+      font-size: 0.85rem;
+      letter-spacing: 0.15em;
+      margin-top: 0.5rem;
+      color: #ffaa88;
+      text-transform: uppercase;
+      height: 1.2em;
+    }
+    .layers {
+      display: flex;
+      gap: 1.5rem;
+      margin-top: 1.5rem;
+      padding: 1rem 1.5rem;
+      background: rgba(10, 20, 40, 0.6);
+      border: 1px solid rgba(74, 158, 255, 0.2);
+      border-radius: 4px;
+      backdrop-filter: blur(10px);
+    }
+    .layer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+      min-width: 80px;
+    }
+    .layer-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      color: #6a9bd8;
+      text-transform: uppercase;
+    }
+    .layer-bar {
+      width: 60px;
+      height: 6px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 3px;
+      overflow: hidden;
+      position: relative;
+    }
+    .layer-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 3px;
+      transition: width 0.1s linear, background 0.3s;
+    }
+    .layer.haptic .layer-fill { background: linear-gradient(90deg, #ff6b4a, #ffaa88); }
+    .layer.purr .layer-fill { background: linear-gradient(90deg, #ffd700, #ffaa44); }
+    .layer.binaural .layer-fill { background: linear-gradient(90deg, #4affaa, #4a9eff); }
+    .layer.harmonic .layer-fill { background: linear-gradient(90deg, #aaccff, #7ab3ff); }
+    .legend {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 1.5rem;
+      right: 1.5rem;
+      display: flex;
+      justify-content: center;
+      gap: 2rem;
+      flex-wrap: wrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      z-index: 5;
+    }
+    .legend.visible { opacity: 0.7; }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.7rem;
+      letter-spacing: 0.05em;
+      color: #8ab0d8;
+    }
+    .legend-color {
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+    }
+    @media (max-width: 600px) {
+      .play-btn { padding: 1rem 2rem; font-size: 1.1rem; }
+      .timer { font-size: 1.8rem; }
+      .layers { gap: 1rem; padding: 0.8rem 1rem; }
+      .layer { min-width: 60px; }
+      .layer-bar { width: 45px; }
+      .legend { gap: 1rem; bottom: 1rem; left: 1rem; right: 1rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div class="ui">
+    <button class="play-btn" id="playBtn">Begin Intermission</button>
+    <div class="status" id="status">
+      <div class="period-info" id="periodInfo">Period 1 of 3</div>
+      <div class="timer" id="timer">00:00 / 30:00</div>
+      <div class="phase" id="phase">Play — NREM Mimic</div>
+      <div class="layers">
+        <div class="layer haptic"><span class="layer-label">Haptic 0.1 Hz</span><div class="layer-bar"><div class="layer-fill" id="hapticBar"></div></div></div>
+        <div class="layer purr"><span class="layer-label">Purr 25–50 Hz</span><div class="layer-bar"><div class="layer-fill" id="purrBar"></div></div></div>
+        <div class="layer binaural"><span class="layer-label">Binaural 0.1 Hz</span><div class="layer-bar"><div class="layer-fill" id="binauralBar"></div></div></div>
+        <div class="layer harmonic"><span class="layer-label">Harmonics</span><div class="layer-bar"><div class="layer-fill" id="harmonicBar"></div></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="legend" id="legend">
+    <div class="legend-item"><span class="legend-color" style="background:linear-gradient(90deg,#ff6b4a,#ffaa88)"></span> Zamboni Sweep (0.1 Hz haptic)</div>
+    <div class="legend-item"><span class="legend-color" style="background:linear-gradient(90deg,#ffd700,#ffaa44)"></span> Purr Band (25–50 Hz bone)</div>
+    <div class="legend-item"><span class="legend-color" style="background:linear-gradient(90deg,#4affaa,#4a9eff)"></span> Phantom Tone (binaural 0.1 Hz)</div>
+    <div class="legend-item"><span class="legend-color" style="background:linear-gradient(90deg,#aaccff,#7ab3ff)"></span> Ice Harmonics (NREM)</div>
+  </div>
+  <script>
+    // ============ AUDIO ENGINE ============
+    const AudioEngine = (() => {
+      let ctx = null;
+      let masterGain = null;
+      let analyser = null;
+      let isPlaying = false;
+      let startTime = 0;
+      let currentPeriod = 0;
+      let periodStartTime = 0;
+      
+      // Nodes
+      let hapticOsc = null, hapticGain = null, hapticEnv = null;
+      let purrNoise = null, purrFilter = null, purrGain = null, purrEnv = null, purrTones = [];
+      let binauralL = null, binauralR = null, binauralGainL = null, binauralGainR = null, binauralEnv = null;
+      let harmonicOscs = [], harmonicGains = [], harmonicMasterGain = null;
+      let impactBuffers = [];
+      
+      // State
+      const PERIOD_DURATION = 30 * 60; // 30 minutes real, but we'll compress
+      const COMPRESSION = 60; // 30 min -> 30 sec for demo
+      const COMPRESSED_PERIOD = PERIOD_DURATION / COMPRESSION; // 30 seconds
+      const TOTAL_DURATION = COMPRESSED_PERIOD * 3;
+      
+      // Visual data
+      const visualData = {
+        hapticLevel: 0,
+        purrLevel: 0,
+        binauralLevel: 0,
+        harmonicLevel: 0,
+        sweepPhase: 0,
+        period: 0,
+        timeInPeriod: 0,
+        isIntermission: false,
+        particles: [],
+        iceSurface: [],
+        zamboniPos: -1,
+        zamboniActive: false,
+        fogOpacity: 0
+      };
+      
+      function init() {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = ctx.createGain();
+        masterGain.gain.value = 0.35;
+        masterGain.connect(ctx.destination);
+        
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        masterGain.connect(analyser);
+        
+        createHapticLayer();
+        createPurrLayer();
+        createBinauralLayer();
+        createHarmonicLayer();
+        createImpactBuffers();
+        
+        // Start silent oscillators
+        hapticOsc.start();
+        binauralL.start();
+        binauralR.start();
+        harmonicOscs.forEach(o => o.start());
+        purrTones.forEach(o => o.start());
+        
+        // Initial gains at 0
+        hapticGain.gain.value = 0;
+        purrGain.gain.value = 0;
+        binauralGainL.gain.value = 0;
+        binauralGainR.gain.value = 0;
+        harmonicMasterGain.gain.value = 0;
+      }
+      
+      function createHapticLayer() {
+        // 0.1 Hz sine for haptic sweep
+        hapticOsc = ctx.createOscillator();
+        hapticOsc.type = 'sine';
+        hapticOsc.frequency.value = 0.1;
+        
+        hapticGain = ctx.createGain();
+        hapticGain.gain.value = 0;
+        
+        hapticEnv = ctx.createGain();
+        hapticEnv.gain.value = 1;
+        
+        hapticOsc.connect(hapticEnv).connect(hapticGain).connect(masterGain);
+      }
+      
+      function createPurrLayer() {
+        // Filtered pink noise for stochastic purr
+        const bufferSize = 2 * ctx.sampleRate;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+        for (let i=0;i<bufferSize;i++) {
+          const white = Math.random()*2-1;
+          b0 = 0.99886*b0 + white*0.0555179;
+          b1 = 0.99332*b1 + white*0.0750759;
+          b2 = 0.96900*b2 + white*0.1538520;
+          b3 = 0.86650*b3 + white*0.3104856;
+          b4 = 0.55000*b4 + white*0.5329522;
+          b5 = -0.7616*b5 - white*0.0168980;
+          data[i] = b0+b1+b2+b3+b4+b5+b6 + white*0.5362;
+          b6 = white*0.115926;
+        }
+        
+        purrNoise = ctx.createBufferSource();
+        purrNoise.buffer = noiseBuffer;
+        purrNoise.loop = true;
+        
+        purrFilter = ctx.createBiquadFilter();
+        purrFilter.type = 'bandpass';
+        purrFilter.frequency.value = 37;
+        purrFilter.Q.value = 2;
+        
+        purrGain = ctx.createGain();
+        purrGain.gain.value = 0;
+        
+        purrEnv = ctx.createGain();
+        purrEnv.gain.value = 1;
+        
+        purrNoise.connect(purrFilter).connect(purrEnv).connect(purrGain).connect(masterGain);
+        
+        // Tactile chord tones for intermission: 32, 37, 43, 50 Hz
+        const chordFreqs = [32, 37, 43, 50];
+        chordFreqs.forEach(freq => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain).connect(purrEnv);
+          purrTones.push({osc, gain, freq});
+        });
+        
+        purrNoise.start();
+      }
+      
+      function createBinauralLayer() {
+        // 200 Hz left, 200.1 Hz right -> 0.1 Hz phantom
+        binauralL = ctx.createOscillator();
+        binauralL.type = 'sine';
+        binauralL.frequency.value = 200;
+        
+        binauralR = ctx.createOscillator();
+        binauralR.type = 'sine';
+        binauralR.frequency.value = 200.1;
+        
+        binauralGainL = ctx.createGain();
+        binauralGainL.gain.value = 0;
+        binauralGainR = ctx.createGain();
+        binauralGainR.gain.value = 0;
+        
+        binauralEnv = ctx.createGain();
+        binauralEnv.gain.value = 1;
+        
+        // Merge to mono for master, but keep separate for binaural effect
+        const merger = ctx.createChannelMerger(2);
+        binauralL.connect(binauralGainL).connect(merger, 0, 0);
+        binauralR.connect(binauralGainR).connect(merger, 0, 1);
+        merger.connect(binauralEnv).connect(masterGain);
+      }
+      
+      function createHarmonicLayer() {
+        harmonicMasterGain = ctx.createGain();
+        harmonicMasterGain.gain.value = 0;
+        harmonicMasterGain.connect(masterGain);
+        
+        // Glassy high partials (ice)
+        const highPartials = [1200, 1500, 1800, 2100, 2400, 2700, 3000, 3300];
+        highPartials.forEach(freq => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain).connect(harmonicMasterGain);
+          harmonicOscs.push(osc);
+          harmonicGains.push(gain);
+        });
+        
+        // Low sustains (deep water)
+        const lowSustains = [40, 55, 73, 98];
+        lowSustains.forEach(freq => {
+          const osc = ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain).connect(harmonicMasterGain);
+          harmonicOscs.push(osc);
+          harmonicGains.push(gain);
+        });
+      }
+      
+      function createImpactBuffers() {
+        // Percussive impacts (checks, falls)
+        for (let i=0;i<8;i++) {
+          const dur = 0.15 + Math.random()*0.15;
+          const buffer = ctx.createBuffer(1, dur * ctx.sampleRate, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let j=0;j<data.length;j++) {
+            const t = j / data.length;
+            const freq = 80 + Math.random()*120;
+            data[j] = Math.sin(2*Math.PI*freq*t) * Math.exp(-t*30) * (Math.random()*0.5+0.5);
+          }
+          impactBuffers.push(buffer);
+        }
+      }
+      
+      function playImpact() {
+        if (!isPlaying) return;
+        const src = ctx.createBufferSource();
+        src.buffer = impactBuffers[Math.floor(Math.random()*impactBuffers.length)];
+        const gain = ctx.createGain();
+        gain.gain.value = 0.15 * (0.5 + Math.random()*0.5);
+        src.connect(gain).connect(masterGain);
+        src.start();
+      }
+      
+      function scheduleImpacts() {
+        if (!isPlaying) return;
+        // Sparse impacts during play phase
+        if (!visualData.isIntermission && Math.random() < 0.02) {
+          playImpact();
+        }
+        setTimeout(scheduleImpacts, 500);
+      }
+      
+      function start() {
+        if (isPlaying) return;
+        if (!ctx) init();
+        if (ctx.state === 'suspended') ctx.resume();
+        
+        isPlaying = true;
+        startTime = ctx.currentTime;
+        periodStartTime = startTime;
+        currentPeriod = 0;
+        
+        // Fade in harmonic layer (play phase)
+        harmonicMasterGain.gain.setValueAtTime(0, ctx.currentTime);
+        harmonicMasterGain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 5);
+        
+        // Start harmonic oscillators with individual levels
+        harmonicGains.forEach((gain, i) => {
+          const baseLevel = i < 8 ? 0.008 : 0.02; // high partials quieter
+          gain.gain.setValueAtTime(0, ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(baseLevel, ctx.currentTime + 3);
+          // Slow modulation
+          modulateHarmonic(gain, baseLevel, i);
+        });
+        
+        // Start purr noise at low level
+        purrGain.gain.setValueAtTime(0, ctx.currentTime);
+        purrGain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 10);
+        purrFilter.frequency.setValueAtTime(37, ctx.currentTime);
+        purrFilter.Q.setValueAtTime(2, ctx.currentTime);
+        
+        scheduleImpacts();
+        runPeriodCycle();
+      }
+      
+      function modulateHarmonic(gain, baseLevel, index) {
+        if (!isPlaying) return;
+        const rate = 0.005 + Math.random()*0.01;
+        const depth = baseLevel * 0.5;
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        for (let i=1;i<20;i++) {
+          const t = now + i * 2;
+          const val = baseLevel + Math.sin(t * rate * 2*Math.PI) * depth;
+          gain.gain.linearRampToValueAtTime(Math.max(0, val), t);
+        }
+        setTimeout(() => modulateHarmonic(gain, baseLevel, index), 40000);
+      }
+      
+      function runPeriodCycle() {
+        if (!isPlaying) return;
+        
+        const periodDur = COMPRESSED_PERIOD;
+        const intermissionStart = periodDur - 10; // Last 10 seconds = intermission
+        const now = ctx.currentTime;
+        const elapsed = now - periodStartTime;
+        
+        if (elapsed >= periodDur) {
+          currentPeriod++;
+          if (currentPeriod >= 3) {
+            endPiece();
+            return;
+          }
+          periodStartTime = now;
+          startNewPeriod();
+          return;
+        }
+        
+        const wasIntermission = visualData.isIntermission;
+        visualData.isIntermission = elapsed >= intermissionStart;
+        visualData.period = currentPeriod;
+        visualData.timeInPeriod = elapsed;
+        
+        if (visualData.isIntermission && !wasIntermission) {
+          startIntermission();
+        } else if (!visualData.isIntermission && wasIntermission) {
+          endIntermission();
+        }
+        
+        if (visualData.isIntermission) {
+          updateIntermission(elapsed - intermissionStart);
+        }
+        
+        requestAnimationFrame(runPeriodCycle);
+      }
+      
+      function startNewPeriod() {
+        visualData.zamboniPos = -1;
+        visualData.zamboniActive = false;
+        visualData.fogOpacity = 1;
+        
+        // Reset harmonic layer for new period
+        harmonicMasterGain.gain.cancelScheduledValues(ctx.currentTime);
+        harmonicMasterGain.gain.setValueAtTime(harmonicMasterGain.gain.value, ctx.currentTime);
+        harmonicMasterGain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 3);
+        
+        // Reset purr
+        purrGain.gain.cancelScheduledValues(ctx.currentTime);
+        purrGain.gain.setValueAtTime(purrGain.gain.value, ctx.currentTime);
+        purrGain.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 5);
+        purrTones.forEach(t => t.gain.gain.setValueAtTime(0, ctx.currentTime));
+        
+        // Reset binaural
+        binauralGainL.gain.setValueAtTime(0, ctx.currentTime);
+        binauralGainR.gain.setValueAtTime(0, ctx.currentTime);
+      }
+      
+      function startIntermission() {
+        visualData.zamboniActive = true;
+        visualData.zamboniPos = 0;
+        
+        // Dampen high partials (fogged glass clearing)
+        for (let i=0;i<8;i++) {
+          harmonicGains[i].gain.cancelScheduledValues(ctx.currentTime);
+          harmonicGains[i].gain.linearRampToValueAtTime(0.001, ctx.currentTime + 3);
+        }
+        
+        // Purr band thickens to tactile chord
+        purrGain.gain.cancelScheduledValues(ctx.currentTime);
+        purrGain.gain.linearRampToValueAtTime(0.03, ctx.currentTime + 2); // noise down
+        purrTones.forEach((t, idx) => {
+          t.gain.gain.cancelScheduledValues(ctx.currentTime);
+          t.gain.gain.linearRampToValueAtTime(0.06, ctx.currentTime + 1 + idx*0.3);
+        });
+        
+        // Binaural 0.1 Hz grows audible
+        binauralGainL.gain.cancelScheduledValues(ctx.currentTime);
+        binauralGainR.gain.cancelScheduledValues(ctx.currentTime);
+        binauralGainL.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 2);
+        binauralGainR.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 2);
+        
+        // Start haptic sweep envelope
+        runHapticSweep();
+      }
+      
+      function runHapticSweep() {
+        if (!visualData.isIntermission) return;
+        
+        const sweepDur = 10; // 10 seconds intermission
+        const sweepCycles = 1; // One 0.1 Hz cycle = 10 seconds
+        const now = ctx.currentTime;
+        
+        // 5s rise / 5s fall sine envelope at 0.1 Hz
+        hapticGain.gain.cancelScheduledValues(now);
+        hapticGain.gain.setValueAtTime(0, now);
+        hapticGain.gain.linearRampToValueAtTime(0.25, now + 5);
+        hapticGain.gain.linearRampToValueAtTime(0, now + 10);
+        
+        // Purr envelope syncs with haptic
+        purrEnv.gain.cancelScheduledValues(now);
+        purrEnv.gain.setValueAtTime(1, now);
+        purrEnv.gain.linearRampToValueAtTime(1.5, now + 5);
+        purrEnv.gain.linearRampToValueAtTime(1, now + 10);
+        
+        // Binaural envelope syncs
+        binauralEnv.gain.cancelScheduledValues(now);
+        binauralEnv.gain.setValueAtTime(1, now);
+        binauralEnv.gain.linearRampToValueAtTime(1.3, now + 5);
+        binauralEnv.gain.linearRampToValueAtTime(1, now + 10);
+        
+        visualData.sweepPhase = 0;
+        animateSweep(now);
+      }
+      
+      function animateSweep(startTime) {
+        if (!visualData.isIntermission) return;
+        const elapsed = ctx.currentTime - startTime;
+        if (elapsed >= 10) return;
+        
+        visualData.sweepPhase = elapsed / 10;
+        visualData.zamboniPos = visualData.sweepPhase;
+        visualData.hapticLevel = Math.sin(visualData.sweepPhase * Math.PI);
+        
+        requestAnimationFrame(() => animateSweep(startTime));
+      }
+      
+      function updateIntermission(intermissionElapsed) {
+        // Visual updates handled in animateSweep
+      }
+      
+      function endIntermission() {
+        // Should not happen in this structure (intermission ends period)
+      }
+      
+      function endPiece() {
+        isPlaying = false;
+        const now = ctx.currentTime;
+        
+        // Fade everything except 37 Hz purr
+        harmonicMasterGain.gain.cancelScheduledValues(now);
+        harmonicMasterGain.gain.linearRampToValueAtTime(0, now + 3);
+        
+        hapticGain.gain.cancelScheduledValues(now);
+        hapticGain.gain.linearRampToValueAtTime(0, now + 1);
+        
+        binauralGainL.gain.cancelScheduledValues(now);
+        binauralGainR.gain.cancelScheduledValues(now);
+        binauralGainL.gain.linearRampToValueAtTime(0, now + 2);
+        binauralGainR.gain.linearRampToValueAtTime(0, now + 2);
+        
+        purrGain.gain.cancelScheduledValues(now);
+        purrGain.gain.linearRampToValueAtTime(0, now + 2);
+        
+        purrEnv.gain.cancelScheduledValues(now);
+        purrEnv.gain.linearRampToValueAtTime(1, now);
+        
+        // Sustain 37 Hz purr (index 1 in chordFreqs)
+        purrTones.forEach((t, idx) => {
+          t.gain.gain.cancelScheduledValues(now);
+          if (Math.abs(t.freq - 37) < 1) {
+            t.gain.gain.linearRampToValueAtTime(0.12, now + 1);
+            // Keep it going
+            setTimeout(() => {
+              if (!isPlaying) t.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 10);
+            }, 30000);
+          } else {
+            t.gain.gain.linearRampToValueAtTime(0, now + 2);
+          }
+        });
+        
+        visualData.zamboniActive = false;
+        visualData.fogOpacity = 0;
+      }
+      
+      function stop() {
+        isPlaying = false;
+        if (ctx) {
+          masterGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
+        }
+      }
+      
+      function getVisualData() {
+        // Update levels for UI bars
+        visualData.hapticLevel = hapticGain.gain.value || 0;
+        visualData.purrLevel = purrGain.gain.value || 0;
+        visualData.binauralLevel = binauralGainL.gain.value || 0;
+        visualData.harmonicLevel = harmonicMasterGain.gain.value || 0;
+        return visualData;
+      }
+      
+      function getTimeInfo() {
+        if (!isPlaying) return { period: 0, periodTime: 0, totalTime: 0, isIntermission: false };
+        const now = ctx.currentTime;
+        const totalElapsed = now - startTime;
+        const periodElapsed = now - periodStartTime;
+        return {
+          period: currentPeriod + 1,
+          periodTime: periodElapsed,
+          totalTime: totalElapsed,
+          isIntermission: visualData.isIntermission
+        };
+      }
+      
+      function getAnalyserData() {
+        if (!analyser) return null;
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteFrequencyData(data);
+        return data;
+      }
+      
+      return { start, stop, getVisualData, getTimeInfo, getAnalyserData, init };
+    })();
+
+    // ============ VISUAL ENGINE ============
+    const VisualEngine = (() => {
+      let canvas = null, ctx = null;
+      let width = 0, height = 0;
+      let animationId = null;
+      let particles = [];
+      let iceCracks = [];
+      let time = 0;
+      
+      function init() {
+        canvas = document.getElementById('canvas');
+        ctx = canvas.getContext('2d');
+        resize();
+        window.addEventListener('resize', resize);
+        createParticles();
+        createIceCracks();
+      }
+      
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * devicePixelRatio;
+        canvas.height = height * devicePixelRatio;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.scale(devicePixelRatio, devicePixelRatio);
+        
+        // Recreate particles for new size
+        createParticles();
+        createIceCracks();
+      }
+      
+      function createParticles() {
+        particles = [];
+        const count = Math.min(200, Math.floor(width * height / 3000));
+        for (let i=0;i<count;i++) {
+          particles.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            size: Math.random() * 2 + 0.5,
+            speedX: (Math.random() - 0.5) * 0.3,
+            speedY: (Math.random() - 0.5) * 0.3,
+            phase: Math.random() * Math.PI * 2,
+            type: Math.random() < 0.6 ? 'ice' : 'fluid'
+          });
+        }
+      }
+      
+      function createIceCracks() {
+        iceCracks = [];
+        for (let i=0;i<8;i++) {
+          const startX = Math.random() * width;
+          const startY = Math.random() * height;
+          const segments = 5 + Math.floor(Math.random()*5);
+          const points = [{x: startX, y: startY}];
+          let cx = startX, cy = startY;
+          for (let s=0;s<segments;s++) {
+            cx += (Math.random()-0.5) * 120;
+            cy += (Math.random()-0.5) * 120;
+            cx = Math.max(50, Math.min(width-50, cx));
+            cy = Math.max(50, Math.min(height-50, cy));
+            points.push({x: cx, y: cy});
+          }
+          iceCracks.push({points, opacity: 0.15 + Math.random()*0.15});
+        }
+      }
+      
+      function render(audioData, freqData) {
+        const vd = audioData;
+        time += 1/60;
+        
+        // Clear with subtle trail for motion blur
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.25)';
+        ctx.fillRect(0, 0, width, height);
+        
+        // Background gradient shifts with period
+        const periodHue = [220, 200, 180][vd.period] || 220;
+        const bgGrad = ctx.createRadialGradient(
+          width/2, height/2, 0,
+          width/2, height/2, Math.max(width, height)
+        );
+        const fog = vd.fogOpacity;
+        bgGrad.addColorStop(0, `hsla(${periodHue}, 30%, ${8 + fog*5}%, 1)`);
+        bgGrad.addColorStop(0.5, `hsla(${periodHue}, 25%, ${5 + fog*3}%, 1)`);
+        bgGrad.addColorStop(1, `hsla(${periodHue + 20}, 20%, ${3 + fog*2}%, 1)`);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+        
+        // Zamboni sweep visual
+        if (vd.zamboniActive) {
+          renderZamboni(vd);
+        }
+        
+        // Ice surface with cracks
+        renderIceSurface(vd);
+        
+        // Particles (glymphatic fluid / CSF)
+        renderParticles(vd, freqData);
+        
+        // Purr frequency visualization
+        renderPurrField(vd);
+        
+        // Binaural pressure wave
+        renderBinauralWave(vd);
+        
+        // Harmonic sparkles
+        renderHarmonics(vd, freqData);
+        
+        // Period indicator line
+        renderPeriodProgress(vd);
+      }
+      
+      function renderZamboni(vd) {
+        const y = vd.zamboniPos * height;
+        const sweepHeight = 80;
+        
+        // Zamboni glow
+        const grad = ctx.createLinearGradient(0, y - sweepHeight/2, 0, y + sweepHeight/2);
+        grad.addColorStop(0, 'rgba(255, 107, 74, 0)');
+        grad.addColorStop(0.3, 'rgba(255, 170, 136, 0.15)');
+        grad.addColorStop(0.5, 'rgba(255, 215, 0, 0.3)');
+        grad.addColorStop(0.7, 'rgba(255, 170, 136, 0.15)');
+        grad.addColorStop(1, 'rgba(255, 107, 74, 0)');
+        
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, y - sweepHeight/2, width, sweepHeight);
+        
+        // Leading edge - the blade
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.6 + 0.4*Math.sin(time*10)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+        
+        // Trailing fresh ice
+        const freshGrad = ctx.createLinearGradient(0, y, 0, y + sweepHeight/2);
+        freshGrad.addColorStop(0, 'rgba(170, 220, 255, 0.2)');
+        freshGrad.addColorStop(1, 'rgba(170, 220, 255, 0)');
+        ctx.fillStyle = freshGrad;
+        ctx.fillRect(0, y, width, sweepHeight/2);
+        
+        // Waste particles being cleared ahead
+        for (let i=0;i<20;i++) {
+          const x = (time * 50 + i * 40) % (width + 100) - 50;
+          const py = y - sweepHeight/2 - 20 + Math.sin(time*5 + i) * 15;
+          const alpha = 0.3 * (1 - vd.zamboniPos);
+          ctx.fillStyle = `rgba(100, 80, 60, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(x, py, 2 + Math.random()*3, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+      
+      function renderIceSurface(vd) {
+        // Subtle ice texture lines
+        ctx.strokeStyle = `rgba(170, 200, 240, ${0.05 + vd.fogOpacity*0.05})`;
+        ctx.lineWidth = 1;
+        for (let i=0;i<height;i+=30) {
+          ctx.beginPath();
+          ctx.moveTo(0, i + Math.sin(time*0.5 + i*0.01) * 3);
+          ctx.lineTo(width, i + Math.sin(time*0.5 + i*0.01 + 10) * 3);
+          ctx.stroke();
+        }
+        
+        // Cracks
+        iceCracks.forEach(crack => {
+          ctx.strokeStyle = `rgba(120, 160, 200, ${crack.opacity * (1 - vd.fogOpacity*0.5)})`;
+          ctx.lineWidth = 1.5;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(crack.points[0].x, crack.points[0].y);
+          for (let i=1;i<crack.points.length;i++) {
+            const p = crack.points[i];
+            const px = p.x + Math.sin(time*0.3 + i) * 0.5;
+            const py = p.y + Math.cos(time*0.3 + i) * 0.5;
+            ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        });
+        
+        // Fresh ice behind zamboni
+        if (vd.zamboniActive) {
+          const y = vd.zamboniPos * height;
+          ctx.fillStyle = `rgba(200, 230, 255, ${0.1 * (1 - vd.zamboniPos)})`;
+          ctx.fillRect(0, y, width, height - y);
+        }
+      }
+      
+      function renderParticles(vd, freqData) {
+        particles.forEach(p => {
+          // Drift with slow fluid motion
+          p.x += p.speedX + Math.sin(time*0.1 + p.phase) * 0.05;
+          p.y += p.speedY + Math.cos(time*0.1 + p.phase) * 0.05;
+          
+          // Wrap around
+          if (p.x < -10) p.x = width + 10;
+          if (p.x > width + 10) p.x = -10;
+          if (p.y < -10) p.y = height + 10;
+          if (p.y > height + 10) p.y = -10;
+          
+          // Zamboni sweeps particles
+          if (vd.zamboniActive) {
+            const zY = vd.zamboniPos * height;
+            const dist = Math.abs(p.y - zY);
+            if (dist < 60) {
+              p.y += (p.y > zY ? 1 : -1) * 2;
+            }
+          }
+          
+          let color, alpha;
+          if (p.type === 'ice') {
+            color = `170, 200, 240`;
+            alpha = 0.3 + 0.4 * Math.sin(time*2 + p.phase) * (1 - vd.fogOpacity);
+          } else {
+            color = `255, 180, 100`;
+            alpha = 0.2 + 0.3 * Math.sin(time*1.5 + p.phase) * vd.purrLevel * 5;
+          }
+          
+          ctx.fillStyle = `rgba(${color}, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.8 + 0.4*Math.sin(time*3+p.phase)), 0, Math.PI*2);
+          ctx.fill();
+        });
+      }
+      
+      function renderPurrField(vd) {
+        if (vd.purrLevel < 0.01) return;
+        
+        // Concentric circles at mastoid positions (left/right)
+        const centers = [
+          {x: width * 0.2, y: height * 0.5},
+          {x: width * 0.8, y: height * 0.5}
+        ];
+        
+        const purrFreqs = [32, 37, 43, 50];
+        purrFreqs.forEach((freq, fi) => {
+          centers.forEach((c, ci) => {
+            const maxR = 150 + freq * 2;
+            for (let r=20; r<maxR; r+= (freq/2)) {
+              const phase = time * (freq/10) + fi * 2 + ci * Math.PI;
+              const alpha = 0.03 * vd.purrLevel * 10 * (1 - r/maxR) * (0.7 + 0.3*Math.sin(phase));
+              if (alpha <= 0) continue;
+              ctx.strokeStyle = `rgba(255, 215, 100, ${alpha})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.arc(c.x, c.y, r + Math.sin(phase)*3, 0, Math.PI*2);
+              ctx.stroke();
+            }
+          });
+        });
+      }
+      
+      function renderBinauralWave(vd) {
+        if (vd.binauralLevel < 0.01) return;
+        
+        // Slow pressure wave behind eyes - horizontal bands
+        const bands = 6;
+        for (let i=0;i<bands;i++) {
+          const y = height * 0.35 + (height * 0.3 / bands) * i;
+          const phase = time * 0.1 * 2*Math.PI + i * 0.5;
+          const width_mult = 0.5 + 0.5 * Math.sin(phase);
+          const xCenter = width / 2;
+          const bandWidth = width * 0.6 * width_mult * vd.binauralLevel * 5;
+          const alpha = 0.08 * vd.binauralLevel * 10 * (0.5 + 0.5*Math.sin(phase));
+          
+          const grad = ctx.createLinearGradient(
+            xCenter - bandWidth/2, y,
+            xCenter + bandWidth/2, y
+          );
+          grad.addColorStop(0, 'rgba(74, 255, 170, 0)');
+          grad.addColorStop(0.5, `rgba(74, 158, 255, ${alpha})`);
+          grad.addColorStop(1, 'rgba(74, 255, 170, 0)');
+          
+          ctx.fillStyle = grad;
+          ctx.fillRect(xCenter - bandWidth/2, y - 8, bandWidth, 16);
+        }
+        
+        // Central eye pressure
+        const eyeAlpha = 0.15 * vd.binauralLevel * 10 * (0.7 + 0.3*Math.sin(time*0.1*2*Math.PI));
+        const grad = ctx.createRadialGradient(
+          width/2, height/2, 0,
+          width/2, height/2, 100
+        );
+        grad.addColorStop(0, `rgba(74, 158, 255, ${eyeAlpha})`);
+        grad.addColorStop(1, 'rgba(74, 158, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(width/2, height/2, 100, 0, Math.PI*2);
+        ctx.fill();
+      }
+      
+      function renderHarmonics(vd, freqData) {
+        if (vd.harmonicLevel < 0.01) return;
+        
+        // High partial sparkles
+        if (freqData) {
+          for (let i=0;i<freqData.length;i+=4) {
+            const freq = i * ctx.sampleRate / 512; // approximate
+            if (freq > 1000 && freqData[i] > 30) {
+              const x = (i / freqData.length) * width;
+              const y = height * (0.2 + 0.6 * Math.random());
+              const size = (freqData[i] / 255) * 4;
+              const alpha = 0.4 * vd.harmonicLevel * 5;
+              ctx.fillStyle = `rgba(170, 200, 255, ${alpha})`;
+              ctx.beginPath();
+              ctx.arc(x, y, size, 0, Math.PI*2);
+              ctx.fill();
+            }
+          }
+        }
+        
+        // Low sustain visualization - deep water ripples
+        for (let i=0;i<4;i++) {
+          const r = 50 + time * 20 + i * 80;
+          const alpha = 0.05 * vd.harmonicLevel * 5 * (1 - r/400);
+          if (alpha <= 0) continue;
+          ctx.strokeStyle = `rgba(74, 120, 180, ${alpha})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(width/2, height*0.7, r % 400, 0, Math.PI*2);
+          ctx.stroke();
+        }
+      }
+      
+      function renderPeriodProgress(vd) {
+        const barHeight = 4;
+        const y = height - barHeight;
+        const periodProgress = (vd.timeInPeriod / 30) % 1; // 30 sec compressed
+        
+        // Background
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.8)';
+        ctx.fillRect(0, y, width, barHeight);
+        
+        // Period segments
+        for (let p=0;p<3;p++) {
+          const segWidth = width / 3;
+          const x = p * segWidth;
+          if (p < vd.period) {
+            ctx.fillStyle = 'rgba(74, 158, 255, 0.5)';
+            ctx.fillRect(x, y, segWidth, barHeight);
+          } else if (p === vd.period) {
+            ctx.fillStyle = 'rgba(255, 170, 136, 0.7)';
+            ctx.fillRect(x, y, segWidth * periodProgress, barHeight);
+            // Intermission marker
+            if (vd.isIntermission) {
+              ctx.fillStyle = 'rgba(255, 215, 0, 0.9)';
+              ctx.fillRect(x + segWidth * 0.67, y, segWidth * 0.33, barHeight);
+            }
+          } else {
+            ctx.fillStyle = 'rgba(74, 158, 255, 0.1)';
+            ctx.fillRect(x, y, segWidth, barHeight);
+          }
+          // Divider
+          if (p < 2) {
+            ctx.fillStyle = 'rgba(74, 158, 255, 0.3)';
+            ctx.fillRect(x + segWidth - 1, y, 2, barHeight);
+          }
+        }
+      }
+      
+      function start() {
+        function loop() {
+          const audioData = AudioEngine.getVisualData();
+          const freqData = AudioEngine.getAnalyserData();
+          render(audioData, freqData);
+          animationId = requestAnimationFrame(loop);
+        }
+        loop();
+      }
+      
+      function stop() {
+        if (animationId) cancelAnimationFrame(animationId);
+      }
+      
+      return { init, start, stop };
+    })();
+
+    // ============ UI CONTROLLER ============
+    const UI = (() => {
+      const playBtn = document.getElementById('playBtn');
+      const status = document.getElementById('status');
+      const periodInfo = document.getElementById('periodInfo');
+      const timer = document.getElementById('timer');
+      const phase = document.getElementById('phase');
+      const hapticBar = document.getElementById('hapticBar');
+      const purrBar = document.getElementById('purrBar');
+      const binauralBar = document.getElementById('binauralBar');
+      const harmonicBar = document.getElementById('harmonicBar');
+      const legend = document.getElementById('legend');
+      
+      let updateId = null;
+      
+      function init() {
+        playBtn.addEventListener('click', togglePlay);
+        
+        // Keyboard shortcut
+        document.addEventListener('keydown', (e) => {
+          if (e.code === 'Space' && e.target === document.body) {
+            e.preventDefault();
+            togglePlay();
+          }
+        });
+      }
+      
+      function togglePlay() {
+        if (AudioEngine.getVisualData().period > 0 && AudioEngine.getVisualData().period < 4 && !playBtn.classList.contains('playing')) {
+          // Resume
+          AudioEngine.start();
+          VisualEngine.start();
+          playBtn.classList.add('playing');
+          playBtn.textContent = 'Pause Intermission';
+          startUIUpdate();
+        } else if (playBtn.classList.contains('playing')) {
+          // Pause
+          AudioEngine.stop();
+          VisualEngine.stop();
+          playBtn.classList.remove('playing');
+          playBtn.textContent = 'Resume Intermission';
+          stopUIUpdate();
+        } else {
+          // Fresh start
+          AudioEngine.start();
+          VisualEngine.start();
+          playBtn.classList.add('playing');
+          playBtn.textContent = 'Pause Intermission';
+          status.classList.add('visible');
+          legend.classList.add('visible');
+          startUIUpdate();
+        }
+      }
+      
+      function startUIUpdate() {
+        function update() {
+          const timeInfo = AudioEngine.getTimeInfo();
+          const vd = AudioEngine.getVisualData();
+          
+          if (timeInfo.period > 0) {
+            periodInfo.textContent = `Period ${timeInfo.period} of 3`;
+          }
+          
+          const fmt = (s) => {
+            const m = Math.floor(s / 60);
+            const sec = Math.floor(s % 60);
+            return `${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}`;
+          };
+          
+          // Show compressed time but label as 30:00
+          const periodElapsed = timeInfo.periodTime;
+          const periodTotal = 30; // compressed seconds shown as minutes
+          timer.textContent = `${fmt(periodElapsed)} / 30:00`;
+          
+          phase.textContent = timeInfo.isIntermission ? 'Intermission — Zamboni Sweep' : 'Play — NREM Mimic';
+          phase.style.color = timeInfo.isIntermission ? '#ffd700' : '#ffaa88';
+          
+          // Bars
+          hapticBar.style.width = `${Math.min(100, vd.hapticLevel * 400)}%`;
+          purrBar.style.width = `${Math.min(100, vd.purrLevel * 1000)}%`;
+          binauralBar.style.width = `${Math.min(100, vd.binauralLevel * 1000)}%`;
+          harmonicBar.style.width = `${Math.min(100, vd.harmonicLevel * 500)}%`;
+          
+          if (timeInfo.period >= 3 && !timeInfo.isIntermission && vd.hapticLevel < 0.01) {
+            // Piece ended
+            playBtn.classList.remove('playing');
+            playBtn.textContent = 'Intermission Complete';
+            playBtn.disabled = true;
+            phase.textContent = 'Ice Ready — Next Game Implicit';
+            phase.style.color = '#4affaa';
+            stopUIUpdate();
+            return;
+          }
+          
+          updateId = requestAnimationFrame(update);
+        }
+        update();
+      }
+      
+      function stopUIUpdate() {
+        if (updateId) cancelAnimationFrame(updateId);
+      }
+      
+      return { init };
+    })();
+
+    // ============ INIT ============
+    document.addEventListener('DOMContentLoaded', () => {
+      VisualEngine.init();
+      UI.init();
+      // Pre-init audio context on first interaction
+      document.body.addEventListener('click', () => {
+        if (!AudioEngine.init) return;
+        AudioEngine.init();
+      }, { once: true });
+    });
+  </script>
+</body>
+</html>
