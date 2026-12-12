@@ -2,985 +2,123 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Adaptive Resonance Breathing Pacer — Prototype</title>
+<title>Prototype of Adaptive Resonance Breathing Pacer</title>
 <style>
-:root{--bg:#0b0d12;--fg:#e8e8ec;--muted:#7a7d8a;--acc:#00d4aa;--acc2:#ff6b4a;--warn:#ffcc00;--panel:#13161f;--border:#2a2f3a;--grid:#1e2330}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;display:flex;flex-direction:column}
-a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:rgba(11,13,18,0.95);backdrop-filter:blur(8px);z-index:10}
-h1{font-size:1.1rem;font-weight:600;letter-spacing:0.3px}
-.badge{font-size:0.7rem;padding:2px 8px;border-radius:999px;background:var(--grid);color:var(--muted);font-weight:500}
-main{flex:1;padding:16px;display:grid;grid-template-columns:1fr;gap:12px;max-width:1000px;margin:0 auto;width:100%}
-@media(min-width:900px){main{grid-template-columns:1fr 360px}}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.panel h2{font-size:0.85rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px}
-.canvas-wrap{position:relative;width:100%;aspect-ratio:16/9;background:var(--bg);border-radius:8px;border:1px solid var(--border);overflow:hidden}
-canvas{display:block;width:100%;height:100%}
-.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
-.control-group{display:flex;flex-direction:column;gap:4px}
-label{font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px}
-input[type=range]{-webkit-appearance:none;appearance:none;background:var(--grid);height:6px;border-radius:3px;outline:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--acc);cursor:pointer;box-shadow:0 2px 6px rgba(0,212,170,0.4)}
-input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);cursor:pointer;border:none;box-shadow:0 2px 6px rgba(0,212,170,0.4)}
-.value{font-size:0.85rem;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
-.btn-row{display:flex;flex-wrap:wrap;gap:8px}
-button{padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--grid);color:var(--fg);font-size:0.8rem;font-weight:500;cursor:pointer;transition:all 0.15s}
-button:hover{background:var(--border)}button:active{transform:scale(0.98)}
-button.primary{background:var(--acc);color:#051014;border-color:var(--acc)}button.primary:hover{background:#00e8bb}
-button.danger{background:var(--acc2);color:#1a0805;border-color:var(--acc2)}button.danger:hover{background:#ff856b}
-button:disabled{opacity:0.4;cursor:not-allowed}
-.status-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:0.75rem}
-.status-item{display:flex;align-items:center;gap:6px}
-.dot{width:8px;height:8px;border-radius:50%}
-.dot.ok{background:var(--acc);box-shadow:0 0 8px var(--acc)}
-.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
-.dot.bad{background:var(--acc2);box-shadow:0 0 8px var(--acc2)}
-.dot.neutral{background:var(--muted)}
-.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:0.65rem;color:var(--muted)}
-.legend span{display:flex;align-items:center;gap:4px}
-.legend .swatch{width:14px;height:3px;border-radius:2px}
-.instructions{font-size:0.7rem;line-height:1.6;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px}
-.instructions strong{color:var(--fg)}
-.instructions ol{margin-left:18px;margin-top:6px}
-.instructions li{margin:4px 0}
-.phase-tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:0.6rem;font-weight:600;text-transform:uppercase}
-.phase-idle{background:#2a2f3a;color:var(--muted)}
-.phase-anchor{background:#1a3a2e;color:var(--acc)}
-.phase-sweep{background:#3a2e1a;color:var(--warn)}
-.phase-locked{background:#1a2e3a;color:#4da3ff}
-.phase-disturbed{background:#3a1a1a;color:var(--acc2)}
-footer{padding:16px;text-align:center;font-size:0.65rem;color:var(--muted);border-top:1px solid var(--border)}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:0.75rem;opacity:0;transition:all 0.3s;z-index:100;pointer-events:none}
-.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  body {font-family: Arial, sans-serif; margin:0; padding:0; display:flex; flex-direction:column; align-items:center; background:#f0f4f8; height:100vh; overflow:hidden;}
+  h1 {margin-top:10px; font-size:1.5rem;}
+  #controls {display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:10px;}
+  .control {display:flex; flex-direction:column; align-items:center;}
+  label {font-size:0.9rem; margin-bottom:4px;}
+  input[type=range] {width:150px;}
+  #circle {width:150px; height:150px; border-radius:50%; background:#4a90e2; margin:20px; transition:transform 0.1s linear;}
+  #sensor {font-size:0.9rem; background:#fff; padding:10px; border-radius:6px; box-shadow:0 2px 5px rgba(0,0,0,0.1);}
+  button {padding:6px 12px; font-size:0.9rem; cursor:pointer;}
 </style>
 </head>
 <body>
-<header>
-<h1>Adaptive Resonance Breathing Pacer <span class="badge">Prototype</span></h1>
-<div class="badge" id="version">v1.0</div>
-</header>
-<main>
-<section class="panel" style="grid-column:1/-1">
-<h2>Real-Time Simulation</h2>
-<div class="canvas-wrap">
-<canvas id="mainCanvas"></canvas>
-<div class="phase-tag phase-idle" id="phaseTag">Idle</div>
+<h1>Adaptive Resonance Breathing Pacer (Simulation)</h1>
+<div id="controls">
+  <div class="control">
+    <label for="rate">Breathing Rate (breaths/min)</label>
+    <input id="rate" type="number" min="3" max="10" step="0.1" value="6">
+  </div>
+  <div class="control">
+    <label for="ratio">Exhale:Inhale Ratio</label>
+    <select id="ratio">
+      <option value="1">1:1</option>
+      <option value="1.5" selected>1.5:1</option>
+      <option value="2">2:1</option>
+    </select>
+  </div>
+  <div class="control">
+    <label for="gain">Feedback Gain</label>
+    <input id="gain" type="range" min="0" max="1" step="0.01" value="0.5">
+  </div>
+  <div class="control">
+    <button id="toggle">Start</button>
+  </div>
 </div>
-<div class="legend" id="legend"></div>
-</section>
-
-<section class="panel">
-<h2>Resonance Configuration</h2>
-<div class="controls">
-<div class="control-group">
-<label>True Resonance (breaths/min)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="resonanceBpm" min="4" max="10" step="0.1" value="6"><span class="value" id="resonanceBpmVal">6.0</span></div>
+<div id="circle"></div>
+<div id="sensor">
+  <div>Chest‑movement amplitude: <span id="ampl">–</span> mm</div>
+  <div>Phase lag (breath↔HRV): <span id="lag">–</span> ms</div>
 </div>
-<div class="control-group">
-<label>RSA Amplitude at Peak (bpm)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="rsaAmp" min="2" max="25" step="0.5" value="12"><span class="value" id="rsaAmpVal">12.0</span></div>
-</div>
-<div class="control-group">
-<label>Resonance Width (sharpness)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="resonanceWidth" min="0.5" max="3" step="0.1" value="1.2"><span class="value" id="resonanceWidthVal">1.2</span></div>
-</div>
-<div class="control-group">
-<label>Base Heart Rate (bpm)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="baseHR" min="50" max="90" step="1" value="65"><span class="value" id="baseHRVal">65</span></div>
-</div>
-<div class="control-group">
-<label>HR Noise (bpm RMS)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="hrNoise" min="0" max="5" step="0.1" value="1.5"><span class="value" id="hrNoiseVal">1.5</span></div>
-</div>
-<div class="control-group">
-<label>Ectopic Beat Rate (/min)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="ectopicRate" min="0" max="6" step="0.5" value="0"><span class="value" id="ectopicRateVal">0</span></div>
-</div>
-</div>
-</section>
-
-<section class="panel">
-<h2>Pacer Algorithm</h2>
-<div class="controls">
-<div class="control-group">
-<label>Anchor Duration (s)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="anchorDur" min="30" max="180" step="10" value="90"><span class="value" id="anchorDurVal">90</span></div>
-</div>
-<div class="control-group">
-<label>Sweep Rate Duration (s)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="sweepDur" min="30" max="180" step="10" value="90"><span class="value" id="sweepDurVal">90</span></div>
-</div>
-<div class="control-group">
-<label>Sweep Range (± breaths/min)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="sweepRange" min="0.2" max="1.5" step="0.1" value="0.5"><span class="value" id="sweepRangeVal">0.5</span></div>
-</div>
-<div class="control-group">
-<label>Swing Threshold (% of best)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="swingThresh" min="50" max="95" step="5" value="80"><span class="value" id="swingThreshVal">80</span></div>
-</div>
-<div class="control-group">
-<label>Re-check Window (s)</label>
-<div style="display:flex;align-items:center;gap:8px"><input type="range" id="recheckWin" min="30" max="300" step="10" value="60"><span class="value" id="recheckWinVal">60</span></div>
-</div>
-<div class="control-group">
-<label>Exhale:Inhale Ratio</label>
-<div style="display:flex;align-items:center;gap:8px"><select id="exhaleRatio" style="background:var(--grid);border:1px solid var(--border);color:var(--fg);padding:8px;border-radius:6px;font-size:0.8rem"><option value="1">1:1</option><option value="1.5" selected>1.5:1</option><option value="2">2:1</option></select></div>
-</div>
-</div>
-</section>
-
-<section class="panel" style="grid-column:1/-1">
-<h2>Disturbance Injection</h2>
-<div class="btn-row">
-<button id="btnStressShift" class="danger">Stress Shift (+1.5 br/min)</button>
-<button id="btnNoiseBurst" class="danger">Noise Burst (15s)</button>
-<button id="btnEctopicBurst" class="danger">Ectopic Burst (10s)</button>
-<button id="btnReset" class="primary">Reset Simulation</button>
-</div>
-<div class="status-row" id="disturbanceStatus"></div>
-</section>
-
-<section class="panel" style="grid-column:1/-1">
-<h2>Session Metrics</h2>
-<div class="status-row" id="metricsRow"></div>
-</section>
-
-<section class="panel" style="grid-column:1/-1">
-<h2>How It Works</h2>
-<div class="instructions">
-<strong>This prototype simulates the core detection/adaptation logic of an adaptive resonance breathing pacer.</strong>
-<ol>
-<li><strong>Synthetic HR Generation:</strong> A heart-rate signal is generated with respiratory sinus arrhythmia (RSA) whose amplitude follows a Gaussian-like curve peaking at the <em>true resonance frequency</em> (configurable). Breathing at rates away from resonance produces smaller heart-rate swings.</li>
-<li><strong>Anchor Check:</strong> At session start, the pacer guides breathing at the <em>last known resonance rate</em> for 90s (configurable). It measures <em>heart-rate swing per breath</em> (max RR − min RR within each breath cycle, median across breaths). If swing ≥ 80% of personal best, it locks immediately.</li>
-<li><strong>Micro-Sweep:</strong> If anchor fails twice, a 3-rate sweep tests: last known ±0.5 breaths/min. Each rate held 90s. Rate with highest median swing wins.</li>
-<li><strong>Guided Breathing:</strong> Vibrotactile cue at detected resonance rate. Default 1.5:1 exhale:inhale envelope at 160 Hz carrier (simulated visually).</li>
-<li><strong>Adaptive Maintenance:</strong> Rolling window continuously monitors swing. If swing drops below threshold, re-check triggers.</li>
-<li><strong>Disturbances:</strong> Inject stress shifts (resonance moves), noise bursts, or ectopic beats to test re-detection.</li>
-</ol>
-<strong>Plots:</strong> Top — Heart rate (blue) with breath envelope (green). Middle — RSA amplitude vs. guided rate (dots = measured, line = true resonance curve). Bottom — Guided rate (green) vs. true resonance (orange dashed) over time.
-</div>
-</section>
-</main>
-<footer>Prototype for testing adaptive resonance detection logic. Not a medical device. Based on Lehrer &amp; Gevirtz, Capdevila 2021, Depoorter 2026, Bae 2021, Meehan &amp; Shaffer 2024.</footer>
-<div class="toast" id="toast"></div>
 <script>
-// ============ CONFIGURATION & STATE ============
-const state = {
-  // Resonance config
-  trueResonanceBpm: 6.0,
-  rsaAmplitude: 12.0,
-  resonanceWidth: 1.2,
-  baseHR: 65,
-  hrNoise: 1.5,
-  ectopicRate: 0,
-  
-  // Algorithm config
-  anchorDuration: 90,
-  sweepRateDuration: 90,
-  sweepRange: 0.5,
-  swingThreshold: 80,
-  recheckWindow: 60,
-  exhaleRatio: 1.5,
-  
-  // Runtime state
-  phase: 'idle', // idle, anchor, sweep, locked, disturbed
-  time: 0,
-  dt: 1/30, // 30 fps simulation
-  
-  // Breathing
-  guidedRateBpm: 6.0,
-  breathPhase: 0, // 0-1 within breath cycle
-  lastBreathTime: 0,
-  breathCount: 0,
-  
-  // HR signal
-  hrHistory: [], // {time, hr, rr, breathPhase, guidedRate}
-  maxHistory: 30 * 60 * 30, // 30 min at 30fps
-  
-  // RSA measurement
-  currentBreathSwings: [],
-  currentBreathMinRR: Infinity,
-  currentBreathMaxRR: -Infinity,
-  completedBreathSwings: [], // {rate, swing, time}
-  
-  // Sweep
-  sweepRates: [],
-  sweepIndex: 0,
-  sweepRateStartTime: 0,
-  anchorStartTime: 0,
-  anchorAttempts: 0,
-  personalBestSwing: 0,
-  lockedRate: null,
-  
-  // Re-check
-  lastRecheckTime: 0,
-  recheckSwingBuffer: [],
-  
-  // Disturbances
-  stressShiftActive: false,
-  stressShiftTarget: 0,
-  stressShiftStartTime: 0,
-  noiseBurstActive: false,
-  noiseBurstEndTime: 0,
-  ectopicBurstActive: false,
-  ectopicBurstEndTime: 0,
-  
-  // Visual
-  lastRenderTime: 0,
-  canvas: null,
-  ctx: null,
-  width: 0,
-  height: 0,
-  dpr: 1,
-};
+(() => {
+  const circle = document.getElementById('circle');
+  const rateInput = document.getElementById('rate');
+  const ratioSelect = document.getElementById('ratio');
+  const gainInput = document.getElementById('gain');
+  const toggleBtn = document.getElementById('toggle');
+  const amplSpan = document.getElementById('ampl');
+  const lagSpan = document.getElementById('lag');
 
-// ============ UTILITY FUNCTIONS ============
-function bpmToHz(bpm) { return bpm / 60; }
-function hzToBpm(hz) { return hz * 60; }
-function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
-function lerp(a, b, t) { return a + (b - a) * t; }
-function gaussian(x, center, width) { return Math.exp(-0.5 * Math.pow((x - center) / width, 2)); }
-function median(arr) { if (!arr.length) return 0; const s = [...arr].sort((a,b)=>a-b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; }
-function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2500); }
-function setPhase(phase) { state.phase = phase; const el = document.getElementById('phaseTag'); el.className = 'phase-tag phase-' + phase; el.textContent = phase.charAt(0).toUpperCase() + phase.slice(1); }
+  let running = false;
+  let startTime = 0;
+  let audioCtx, osc, gainNode;
+  let lastBreathTime = 0;
 
-// ============ RSA AMPLITUDE MODEL ============
-// Returns RSA amplitude (peak-to-peak HR swing in bpm) for a given breathing rate
-function getRsaAmplitudeAtRate(breathRateBpm) {
-  const diff = breathRateBpm - state.trueResonanceBpm;
-  const gauss = gaussian(breathRateBpm, state.trueResonanceBpm, state.resonanceWidth);
-  return state.rsaAmplitude * gauss;
-}
+  function start() {
+    if (running) return;
+    running = true;
+    toggleBtn.textContent = 'Stop';
+    startTime = performance.now();
+    lastBreathTime = startTime;
+    // audio setup
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    osc = audioCtx.createOscillator();
+    gainNode = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+    osc.connect(gainNode).connect(audioCtx.destination);
+    osc.start();
+    requestAnimationFrame(loop);
+  }
 
-// True resonance curve for plotting
-function getTrueResonanceCurve(rates) {
-  return rates.map(r => ({rate: r, amplitude: getRsaAmplitudeAtRate(r)}));
-}
+  function stop() {
+    if (!running) return;
+    running = false;
+    toggleBtn.textContent = 'Start';
+    if (osc) osc.stop();
+    if (audioCtx) audioCtx.close();
+  }
 
-// ============ HEART RATE GENERATION ============
-function generateHR(time) {
-  const guidedHz = bpmToHz(state.guidedRateBpm);
-  const breathCycle = 1 / guidedHz;
-  
-  // Breath phase (0-1)
-  const phase = (time % breathCycle) / breathCycle;
-  state.breathPhase = phase;
-  
-  // RSA component: sinusoidal HR modulation at breathing frequency
-  // Amplitude depends on how close guided rate is to true resonance
-  const rsaAmp = getRsaAmplitudeAtRate(state.guidedRateBpm);
-  const rsa = rsaAmp * Math.sin(2 * Math.PI * guidedHz * time - Math.PI/2); // Peak HR at end of inhale
-  
-  // Base HR with slow drift
-  const drift = 0.5 * Math.sin(2 * Math.PI * 0.005 * time); // Very slow 0.005 Hz drift
-  
-  // Noise
-  const noise = state.hrNoise * (Math.random() * 2 - 1) * 0.5;
-  
-  // Ectopic beats: occasional premature beats (short RR) followed by compensatory pause
-  let ectopic = 0;
-  if (state.ectopicBurstActive && state.ectopicRate > 0) {
-    const ectopicProb = state.ectopicRate / 60 * state.dt; // per frame probability
-    if (Math.random() < ectopicProb) {
-      ectopic = -30 + Math.random() * 20; // Sudden HR spike (short RR)
-      // Schedule compensatory pause next beat
-      setTimeout(() => { ectopic = 20 + Math.random() * 30; }, 500);
-    }
-  }
-  
-  const hr = state.baseHR + drift + rsa + noise + ectopic;
-  const rr = 60000 / hr; // RR interval in ms
-  
-  return { hr, rr, rsaAmp, phase };
-}
-
-// ============ SIMULATION STEP ============
-function step() {
-  const now = state.time;
-  const { hr, rr, rsaAmp, phase } = generateHR(now);
-  
-  // Track breath cycles for swing measurement
-  if (phase < state.breathPhase && state.breathPhase > 0.1) { // Breath cycle completed (phase wrapped)
-    const swing = state.currentBreathMaxRR - state.currentBreathMinRR;
-    if (swing > 0 && swing < 2000) { // Sanity check
-      state.currentBreathSwings.push(swing);
-      state.completedBreathSwings.push({
-        rate: state.guidedRateBpm,
-        swing: swing,
-        time: now,
-        rsaAmp: rsaAmp
-      });
-      // Keep last 200 swings
-      if (state.completedBreathSwings.length > 200) state.completedBreathSwings.shift();
-    }
-    state.currentBreathMinRR = Infinity;
-    state.currentBreathMaxRR = -Infinity;
-    state.breathCount++;
-  }
-  
-  state.currentBreathMinRR = Math.min(state.currentBreathMinRR, rr);
-  state.currentBreathMaxRR = Math.max(state.currentBreathMaxRR, rr);
-  
-  // Store history
-  state.hrHistory.push({ time: now, hr, rr, phase, guidedRate: state.guidedRateBpm, rsaAmp });
-  if (state.hrHistory.length > state.maxHistory) state.hrHistory.shift();
-  
-  // ============ ALGORITHM STATE MACHINE ============
-  switch (state.phase) {
-    case 'idle':
-      // Start anchor check
-      state.anchorStartTime = now;
-      state.anchorAttempts = 0;
-      state.guidedRateBpm = state.lockedRate !== null ? state.lockedRate : state.trueResonanceBpm;
-      setPhase('anchor');
-      showToast('Anchor check started at ' + state.guidedRateBpm.toFixed(1) + ' br/min');
-      break;
-    
-    case 'anchor': {
-      const elapsed = now - state.anchorStartTime;
-      if (elapsed >= state.anchorDuration) {
-        // Evaluate anchor
-        const recentSwings = state.currentBreathSwings.slice(-Math.ceil(state.anchorDuration * bpmToHz(state.guidedRateBpm)));
-        const medianSwing = median(recentSwings);
-        
-        if (state.personalBestSwing === 0 || medianSwing >= state.personalBestSwing * (state.swingThreshold / 100)) {
-          // Anchor passed
-          state.personalBestSwing = Math.max(state.personalBestSwing, medianSwing);
-          state.lockedRate = state.guidedRateBpm;
-          state.lastRecheckTime = now;
-          setPhase('locked');
-          showToast('Anchor passed. Locked at ' + state.lockedRate.toFixed(1) + ' br/min. Swing: ' + medianSwing.toFixed(0) + 'ms');
-        } else {
-          // Anchor failed
-          state.anchorAttempts++;
-          if (state.anchorAttempts >= 2) {
-            // Start micro-sweep
-            startSweep();
-          } else {
-            // Retry anchor
-            state.anchorStartTime = now;
-            state.currentBreathSwings = [];
-            showToast('Anchor failed (swing ' + medianSwing.toFixed(0) + 'ms). Retry ' + (state.anchorAttempts + 1) + '/2');
-          }
-        }
-      }
-      break;
-    }
-    
-    case 'sweep': {
-      const elapsed = now - state.sweepRateStartTime;
-      if (elapsed >= state.sweepRateDuration) {
-        // Evaluate current sweep rate
-        const recentSwings = state.currentBreathSwings.slice(-Math.ceil(state.sweepRateDuration * bpmToHz(state.guidedRateBpm)));
-        const medianSwing = median(recentSwings);
-        
-        // Store result
-        state.sweepRates[state.sweepIndex].measuredSwing = medianSwing;
-        state.sweepRates[state.sweepIndex].swings = [...recentSwings];
-        
-        state.sweepIndex++;
-        if (state.sweepIndex >= state.sweepRates.length) {
-          // Sweep complete, pick best
-          let best = state.sweepRates.reduce((a,b) => (a.measuredSwing > b.measuredSwing) ? a : b);
-          state.lockedRate = best.rate;
-          state.personalBestSwing = Math.max(state.personalBestSwing, best.measuredSwing);
-          state.guidedRateBpm = state.lockedRate;
-          state.lastRecheckTime = now;
-          state.currentBreathSwings = [];
-          setPhase('locked');
-          showToast('Sweep complete. Locked at ' + state.lockedRate.toFixed(1) + ' br/min (swing: ' + best.measuredSwing.toFixed(0) + 'ms)');
-        } else {
-          // Next rate
-          state.guidedRateBpm = state.sweepRates[state.sweepIndex].rate;
-          state.sweepRateStartTime = now;
-          state.currentBreathSwings = [];
-          showToast('Testing ' + state.guidedRateBpm.toFixed(1) + ' br/min...');
-        }
-      }
-      break;
-    }
-    
-    case 'locked': {
-      // Continuous monitoring
-      const elapsed = now - state.lastRecheckTime;
-      if (elapsed >= state.recheckWindow) {
-        // Check recent swing
-        const expectedBreaths = Math.ceil(state.recheckWindow * bpmToHz(state.guidedRateBpm));
-        const recentSwings = state.currentBreathSwings.slice(-expectedBreaths);
-        const medianSwing = median(recentSwings);
-        
-        if (medianSwing < state.personalBestSwing * (state.swingThreshold / 100)) {
-          // Swing dropped, re-check
-          setPhase('disturbed');
-          showToast('Swing dropped (' + medianSwing.toFixed(0) + 'ms). Re-checking...');
-          state.anchorStartTime = now;
-          state.anchorAttempts = 0;
-          state.currentBreathSwings = [];
-          setPhase('anchor');
-        } else {
-          state.lastRecheckTime = now;
-        }
-      }
-      break;
-    }
-    
-    case 'disturbed':
-      // Handled by disturbance injection
-      break;
-  }
-  
-  // ============ DISTURBANCE HANDLING ============
-  // Stress shift: gradually move true resonance
-  if (state.stressShiftActive) {
-    const shiftElapsed = now - state.stressShiftStartTime;
-    const shiftDuration = 30; // 30s transition
-    if (shiftElapsed < shiftDuration) {
-      const t = shiftElapsed / shiftDuration;
-      const eased = t < 0.5 ? 2*t*t : -1 + (4-2*t)*t;
-      state.trueResonanceBpm = lerp(state.stressShiftTarget - 1.5, state.stressShiftTarget, eased);
-      updateResonanceDisplay();
-    } else {
-      state.trueResonanceBpm = state.stressShiftTarget;
-      state.stressShiftActive = false;
-      updateResonanceDisplay();
-      showToast('Stress shift complete. True resonance now ' + state.trueResonanceBpm.toFixed(1) + ' br/min');
-    }
-  }
-  
-  // Noise burst
-  if (state.noiseBurstActive && now > state.noiseBurstEndTime) {
-    state.noiseBurstActive = false;
-    state.hrNoise = parseFloat(document.getElementById('hrNoise').value);
-    showToast('Noise burst ended');
-  }
-  
-  // Ectopic burst
-  if (state.ectopicBurstActive && now > state.ectopicBurstEndTime) {
-    state.ectopicBurstActive = false;
-    state.ectopicRate = parseFloat(document.getElementById('ectopicRate').value);
-    showToast('Ectopic burst ended');
-  }
-  
-  state.time += state.dt;
-}
-
-function startSweep() {
-  const center = state.lockedRate !== null ? state.lockedRate : state.trueResonanceBpm;
-  const range = state.sweepRange;
-  state.sweepRates = [
-    { rate: center - range, measuredSwing: 0, swings: [] },
-    { rate: center, measuredSwing: 0, swings: [] },
-    { rate: center + range, measuredSwing: 0, swings: [] }
-  ].filter(r => r.rate > 3 && r.rate < 12);
-  state.sweepIndex = 0;
-  state.guidedRateBpm = state.sweepRates[0].rate;
-  state.sweepRateStartTime = state.time;
-  state.currentBreathSwings = [];
-  setPhase('sweep');
-  showToast('Micro-sweep started: ' + state.sweepRates.map(r=>r.rate.toFixed(1)).join(', ') + ' br/min');
-}
-
-// ============ RENDERING ============
-function resizeCanvas() {
-  const wrap = document.querySelector('.canvas-wrap');
-  const rect = wrap.getBoundingClientRect();
-  state.dpr = window.devicePixelRatio || 1;
-  state.width = rect.width * state.dpr;
-  state.height = rect.height * state.dpr;
-  state.canvas.width = state.width;
-  state.height = state.height;
-  state.canvas.style.width = rect.width + 'px';
-  state.canvas.style.height = rect.height + 'px';
-  state.ctx.scale(state.dpr, state.dpr);
-  state.cssWidth = rect.width;
-  state.cssHeight = rect.height;
-}
-
-function draw() {
-  const ctx = state.ctx;
-  const w = state.cssWidth;
-  const h = state.cssHeight;
-  
-  // Clear
-  ctx.fillStyle = '#0b0d12';
-  ctx.fillRect(0, 0, w, h);
-  
-  // Three panels
-  const panelH = h / 3 - 8;
-  const gap = 12;
-  
-  // Time window for display (last 120s)
-  const viewWindow = 120;
-  const tMax = state.time;
-  const tMin = Math.max(0, tMax - viewWindow);
-  
-  // ============ PANEL 1: HR Signal + Breath Envelope ============
-  drawHRPanel(ctx, 0, 0, w, panelH, tMin, tMax);
-  
-  // ============ PANEL 2: RSA Amplitude vs Rate ============
-  drawRSAvsRatePanel(ctx, 0, panelH + gap, w, panelH, tMin, tMax);
-  
-  // ============ PANEL 3: Guided Rate vs True Resonance Over Time ============
-  drawRateTrackingPanel(ctx, 0, 2*(panelH + gap), w, panelH, tMin, tMax);
-  
-  // Update metrics
-  updateMetrics();
-  updateDisturbanceStatus();
-  updateLegend();
-}
-
-function drawHRPanel(ctx, x, y, w, h, tMin, tMax) {
-  ctx.save();
-  ctx.translate(x, y);
-  
-  // Background grid
-  ctx.strokeStyle = '#1e2330';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const gy = (i/4) * h;
-    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
-  }
-  for (let i = 0; i <= 6; i++) {
-    const gx = (i/6) * w;
-    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
-  }
-  
-  // Y axis: HR 40-100 bpm
-  const hrMin = 40, hrMax = 100;
-  const hrToY = (hr) => h - ((hr - hrMin) / (hrMax - hrMin)) * h;
-  
-  // Breath envelope (green fill)
-  ctx.fillStyle = 'rgba(0, 212, 170, 0.1)';
-  ctx.beginPath();
-  ctx.moveTo(0, h);
-  let first = true;
-  for (const pt of state.hrHistory) {
-    if (pt.time < tMin || pt.time > tMax) continue;
-    const px = ((pt.time - tMin) / (tMax - tMin)) * w;
-    const py = hrToY(pt.hr);
-    if (first) { ctx.moveTo(px, h); first = false; }
-    ctx.lineTo(px, py);
-  }
-  ctx.lineTo(w, h);
-  ctx.closePath();
-  ctx.fill();
-  
-  // HR line
-  ctx.strokeStyle = '#4da3ff';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  first = true;
-  for (const pt of state.hrHistory) {
-    if (pt.time < tMin || pt.time > tMax) continue;
-    const px = ((pt.time - tMin) / (tMax - tMin)) * w;
-    const py = hrToY(pt.hr);
-    if (first) { ctx.moveTo(px, py); first = false; }
-    else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-  
-  // Breath phase markers (vertical lines at inhale start)
-  ctx.strokeStyle = 'rgba(0,212,170,0.3)';
-  ctx.lineWidth = 1;
-  let lastPhase = 0;
-  for (const pt of state.hrHistory) {
-    if (pt.time < tMin || pt.time > tMax) continue;
-    if (pt.phase < lastPhase && lastPhase > 0.1) {
-      const px = ((pt.time - tMin) / (tMax - tMin)) * w;
-      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
-    }
-    lastPhase = pt.phase;
-  }
-  
-  // Current breath phase indicator
-  if (state.hrHistory.length) {
-    const latest = state.hrHistory[state.hrHistory.length - 1];
-    if (latest.time >= tMin) {
-      const px = ((latest.time - tMin) / (tMax - tMin)) * w;
-      ctx.fillStyle = '#00d4aa';
-      ctx.beginPath(); ctx.arc(px, hrToY(latest.hr), 4, 0, Math.PI*2); ctx.fill();
-    }
-  }
-  
-  // Labels
-  ctx.fillStyle = '#7a7d8a';
-  ctx.font = '10px system-ui';
-  ctx.fillText('Heart Rate (bpm)', 8, 14);
-  ctx.fillText('40', 8, h - 4);
-  ctx.fillText('100', 8, 14);
-  ctx.fillText('Breath phase →', w - 90, h - 4);
-  
-  ctx.restore();
-}
-
-function drawRSAvsRatePanel(ctx, x, y, w, h, tMin, tMax) {
-  ctx.save();
-  ctx.translate(x, y);
-  
-  // Grid
-  ctx.strokeStyle = '#1e2330';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const gy = (i/4) * h;
-    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
-  }
-  for (let i = 0; i <= 8; i++) {
-    const gx = (i/8) * w;
-    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
-  }
-  
-  // True resonance curve
-  const rates = [];
-  for (let r = 3; r <= 10; r += 0.1) rates.push(r);
-  const curve = getTrueResonanceCurve(rates);
-  
-  const rateToX = (rate) => ((rate - 3) / 7) * w;
-  const swingToY = (swing) => h - (swing / 30) * h; // Max 30ms swing
-  
-  // True curve
-  ctx.strokeStyle = 'rgba(255, 107, 74, 0.5)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  for (let i = 0; i < curve.length; i++) {
-    const px = rateToX(curve[i].rate);
-    const py = swingToY(curve[i].amplitude * 10); // Convert bpm swing to ms approx
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-  ctx.setLineDash([]);
-  
-  // Measured points (grouped by rate)
-  const byRate = {};
-  for (const s of state.completedBreathSwings) {
-    if (s.time < tMin) continue;
-    const key = Math.round(s.rate * 10) / 10;
-    if (!byRate[key]) byRate[key] = [];
-    byRate[key].push(s.swing);
-  }
-  
-  // Draw measured medians
-  for (const [rateStr, swings] of Object.entries(byRate)) {
-    const rate = parseFloat(rateStr);
-    const med = median(swings);
-    const px = rateToX(rate);
-    const py = swingToY(med);
-    
-    // Color by phase when measured
-    ctx.fillStyle = rate === state.guidedRateBpm ? '#00d4aa' : '#ffcc00';
-    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
-    
-    // Error bars (IQR)
-    if (swings.length > 3) {
-      const sorted = [...swings].sort((a,b)=>a-b);
-      const q1 = sorted[Math.floor(sorted.length*0.25)];
-      const q3 = sorted[Math.floor(sorted.length*0.75)];
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(px, swingToY(q1));
-      ctx.lineTo(px, swingToY(q3));
-      ctx.stroke();
-    }
-  }
-  
-  // Current guided rate marker
-  const cx = rateToX(state.guidedRateBpm);
-  ctx.strokeStyle = '#00d4aa';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
-  
-  // True resonance marker
-  const tx = rateToX(state.trueResonanceBpm);
-  ctx.strokeStyle = '#ff6b4a';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5,5]);
-  ctx.beginPath(); ctx.moveTo(tx, 0); ctx.lineTo(tx, h); ctx.stroke();
-  ctx.setLineDash([]);
-  
-  // Labels
-  ctx.fillStyle = '#7a7d8a';
-  ctx.font = '10px system-ui';
-  ctx.fillText('RSA Amplitude (HR swing ms)', 8, 14);
-  ctx.fillText('3 br/min', 8, h - 4);
-  ctx.fillText('10 br/min', w - 55, h - 4);
-  
-  ctx.restore();
-}
-
-function drawRateTrackingPanel(ctx, x, y, w, h, tMin, tMax) {
-  ctx.save();
-  ctx.translate(x, y);
-  
-  // Grid
-  ctx.strokeStyle = '#1e2330';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const gy = (i/4) * h;
-    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
-  }
-  for (let i = 0; i <= 6; i++) {
-    const gx = (i/6) * w;
-    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
-  }
-  
-  const rateToY = (rate) => h - ((rate - 3) / 7) * h;
-  const timeToX = (time) => ((time - tMin) / (tMax - tMin)) * w;
-  
-  // True resonance over time (dashed orange)
-  ctx.strokeStyle = 'rgba(255, 107, 74, 0.5)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  // We'd need history of true resonance - for now just current
-  // In a real implementation, track trueResonanceHistory
-  ctx.moveTo(0, rateToY(state.trueResonanceBpm));
-  ctx.lineTo(w, rateToY(state.trueResonanceBpm));
-  ctx.stroke();
-  ctx.setLineDash([]);
-  
-  // Guided rate history
-  // Collect guided rate changes from completedBreathSwings
-  const rateHistory = [];
-  let lastRate = null;
-  for (const s of state.completedBreathSwings) {
-    if (s.time < tMin) continue;
-    if (s.rate !== lastRate) {
-      rateHistory.push({time: s.time, rate: s.rate});
-      lastRate = s.rate;
-    }
-  }
-  if (state.hrHistory.length) {
-    rateHistory.push({time: state.time, rate: state.guidedRateBpm});
-  }
-  
-  // Draw guided rate as step line
-  ctx.strokeStyle = '#00d4aa';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let i = 0; i < rateHistory.length; i++) {
-    const px = timeToX(rateHistory[i].time);
-    const py = rateToY(rateHistory[i].rate);
-    if (i === 0) ctx.moveTo(px, py);
-    else {
-      const prevPx = timeToX(rateHistory[i-1].time);
-      ctx.lineTo(prevPx, py);
-      ctx.lineTo(px, py);
-    }
-  }
-  ctx.stroke();
-  
-  // Phase background bands
-  const phases = [
-    {name: 'anchor', color: 'rgba(0,212,170,0.05)'},
-    {name: 'sweep', color: 'rgba(255,204,0,0.05)'},
-    {name: 'locked', color: 'rgba(77,163,255,0.05)'},
-    {name: 'disturbed', color: 'rgba(255,107,74,0.05)'}
-  ];
-  // Simplified: just show current phase
-  
-  // Current time marker
-  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(w, 0); ctx.lineTo(w, h); ctx.stroke();
-  
-  // Labels
-  ctx.fillStyle = '#7a7d8a';
-  ctx.font = '10px system-ui';
-  ctx.fillText('Guided Rate (br/min)', 8, 14);
-  ctx.fillText('3', 8, h - 4);
-  ctx.fillText('10', 8, 14);
-  ctx.fillText('Time →', w - 50, h - 4);
-  
-  // Legend for this panel
-  ctx.font = '9px system-ui';
-  ctx.fillStyle = '#00d4aa'; ctx.fillText('● Guided', w - 100, 14);
-  ctx.fillStyle = '#ff6b4a'; ctx.fillText('⋯ True', w - 100, 26);
-  
-  ctx.restore();
-}
-
-function updateMetrics() {
-  const row = document.getElementById('metricsRow');
-  const recentSwings = state.currentBreathSwings.slice(-10);
-  const currentMedian = median(recentSwings);
-  const bestSwing = state.personalBestSwing;
-  
-  row.innerHTML = `
-    <div class="status-item"><span class="dot ${state.phase === 'locked' ? 'ok' : 'neutral'}"></span> Phase: <strong>${state.phase}</strong></div>
-    <div class="status-item"><span class="dot neutral"></span> Guided Rate: <strong>${state.guidedRateBpm.toFixed(1)}</strong> br/min</div>
-    <div class="status-item"><span class="dot ${Math.abs(state.guidedRateBpm - state.trueResonanceBpm) < 0.3 ? 'ok' : 'warn'}"></span> True Resonance: <strong>${state.trueResonanceBpm.toFixed(1)}</strong> br/min</div>
-    <div class="status-item"><span class="dot ${currentMedian >= bestSwing * 0.8 ? 'ok' : 'warn'}"></span> Current Swing: <strong>${currentMedian.toFixed(0)}</strong> ms</div>
-    <div class="status-item"><span class="dot neutral"></span> Personal Best: <strong>${bestSwing.toFixed(0)}</strong> ms</div>
-    <div class="status-item"><span class="dot neutral"></span> Breaths: <strong>${state.breathCount}</strong></div>
-    <div class="status-item"><span class="dot neutral"></span> Session: <strong>${(state.time/60).toFixed(1)}</strong> min</div>
-  `;
-}
-
-function updateDisturbanceStatus() {
-  const row = document.getElementById('disturbanceStatus');
-  const items = [];
-  if (state.stressShiftActive) items.push('<span class="dot warn"></span> Stress shift active');
-  if (state.noiseBurstActive) items.push('<span class="dot warn"></span> Noise burst active');
-  if (state.ectopicBurstActive) items.push('<span class="dot bad"></span> Ectopic burst active');
-  if (!items.length) items.push('<span class="dot ok"></span> No active disturbances');
-  row.innerHTML = items.join('');
-}
-
-function updateLegend() {
-  const legend = document.getElementById('legend');
-  legend.innerHTML = `
-    <span><span class="swatch" style="background:#4da3ff"></span> Heart Rate</span>
-    <span><span class="swatch" style="background:#00d4aa"></span> Breath Envelope / Guided Rate</span>
-    <span><span class="swatch" style="background:#ff6b4a"></span> True Resonance</span>
-    <span><span class="swatch" style="background:#ffcc00"></span> Measured Swing (sweep)</span>
-    <span><span class="swatch" style="background:#1e2330"></span> Grid</span>
-  `;
-}
-
-function updateResonanceDisplay() {
-  document.getElementById('resonanceBpmVal').textContent = state.trueResonanceBpm.toFixed(1);
-  document.getElementById('resonanceBpm').value = state.trueResonanceBpm;
-}
-
-// ============ EVENT HANDLERS ============
-function bindControls() {
-  // Resonance config
-  ['resonanceBpm', 'rsaAmp', 'resonanceWidth', 'baseHR', 'hrNoise', 'ectopicRate'].forEach(id => {
-    const el = document.getElementById(id);
-    const valEl = document.getElementById(id + 'Val');
-    el.addEventListener('input', () => {
-      const v = parseFloat(el.value);
-      state[id.replace('Val','')] = v;
-      valEl.textContent = v.toFixed(id === 'resonanceBpm' || id === 'rsaAmp' || id === 'resonanceWidth' ? 1 : 0);
-      if (id === 'resonanceBpm' && !state.stressShiftActive) {
-        state.trueResonanceBpm = v;
-      }
-    });
+  toggleBtn.addEventListener('click', () => {
+    running ? stop() : start();
   });
-  
-  // Algorithm config
-  ['anchorDur', 'sweepDur', 'sweepRange', 'swingThresh', 'recheckWin'].forEach(id => {
-    const el = document.getElementById(id);
-    const valEl = document.getElementById(id + 'Val');
-    el.addEventListener('input', () => {
-      const v = parseFloat(el.value);
-      const key = id.replace('Dur','Duration').replace('Thresh','Threshold').replace('Win','Window');
-      state[key] = v;
-      valEl.textContent = v + (id === 'sweepRange' ? '' : (id === 'swingThresh' ? '%' : 's'));
-    });
-  });
-  
-  document.getElementById('exhaleRatio').addEventListener('change', (e) => {
-    state.exhaleRatio = parseFloat(e.target.value);
-  });
-  
-  // Disturbance buttons
-  document.getElementById('btnStressShift').addEventListener('click', () => {
-    if (state.stressShiftActive) return;
-    state.stressShiftActive = true;
-    state.stressShiftTarget = clamp(state.trueResonanceBpm + 1.5, 4, 10);
-    state.stressShiftStartTime = state.time;
-    showToast('Stress shift injected: resonance moving to ' + state.stressShiftTarget.toFixed(1) + ' br/min');
-  });
-  
-  document.getElementById('btnNoiseBurst').addEventListener('click', () => {
-    state.noiseBurstActive = true;
-    state.noiseBurstEndTime = state.time + 15;
-    state.hrNoise = 8; // High noise
-    showToast('Noise burst injected (15s)');
-  });
-  
-  document.getElementById('btnEctopicBurst').addEventListener('click', () => {
-    state.ectopicBurstActive = true;
-    state.ectopicBurstEndTime = state.time + 10;
-    state.ectopicRate = 4; // 4 per minute
-    showToast('Ectopic burst injected (10s)');
-  });
-  
-  document.getElementById('btnReset').addEventListener('click', () => {
-    resetSimulation();
-  });
-}
 
-function resetSimulation() {
-  state.time = 0;
-  state.phase = 'idle';
-  state.hrHistory = [];
-  state.currentBreathSwings = [];
-  state.completedBreathSwings = [];
-  state.currentBreathMinRR = Infinity;
-  state.currentBreathMaxRR = -Infinity;
-  state.breathCount = 0;
-  state.sweepRates = [];
-  state.sweepIndex = 0;
-  state.anchorAttempts = 0;
-  state.personalBestSwing = 0;
-  state.lockedRate = null;
-  state.lastRecheckTime = 0;
-  state.recheckSwingBuffer = [];
-  state.stressShiftActive = false;
-  state.noiseBurstActive = false;
-  state.ectopicBurstActive = false;
-  state.guidedRateBpm = state.trueResonanceBpm;
-  state.hrNoise = parseFloat(document.getElementById('hrNoise').value);
-  state.ectopicRate = parseFloat(document.getElementById('ectopicRate').value);
-  setPhase('idle');
-  showToast('Simulation reset');
-}
-
-// ============ MAIN LOOP ============
-function loop(timestamp) {
-  if (!state.lastRenderTime) state.lastRenderTime = timestamp;
-  const elapsed = (timestamp - state.lastRenderTime) / 1000;
-  
-  // Fixed timestep simulation
-  while (elapsed > state.dt * 0.5) { // Run at least at 15Hz
-    step();
-    break; // One step per frame
+  function loop(ts) {
+    if (!running) return;
+    const rate = parseFloat(rateInput.value); // breaths per minute
+    const ratio = parseFloat(ratioSelect.value); // exhale:inhale
+    const cycleSec = 60 / rate; // seconds per breath
+    const exhaleSec = cycleSec * ratio / (1 + ratio);
+    const inhaleSec = cycleSec - exhaleSec;
+    const elapsed = (ts - startTime) / 1000; // seconds
+    const phase = (elapsed % cycleSec) / cycleSec; // 0‑1 within cycle
+    // Determine whether we are in inhale (0‑inhaleFrac) or exhale
+    const inhaleFrac = inhaleSec / cycleSec;
+    const inInhale = phase < inhaleFrac;
+    // Visual cue: scale between 0.5 (inhale) and 1.0 (exhale)
+    const scale = inInhale ? 0.5 + 0.5 * (phase / inhaleFrac) : 0.5 + 0.5 * ((phase - inhaleFrac) / (1 - inhaleFrac));
+    circle.style.transform = `scale(${scale})`;
+    // Audio cue: play tone only during exhale
+    const gainVal = inInhale ? 0 : parseFloat(gainInput.value);
+    gainNode.gain.setTargetAtTime(gainVal, audioCtx.currentTime, 0.01);
+    // Simulated sensor data – update once per breath (at start of inhale)
+    if (phase < 0.02 && ts - lastBreathTime > 500) { // approx new breath
+      lastBreathTime = ts;
+      // Simulate chest amplitude (mm) around 5 mm with small random walk
+      const amplitude = (5 + (Math.random() - 0.5) * 1).toFixed(2);
+      // Simulate phase lag (ms) between breathing and HRV proxy, random 0‑300 ms
+      const lag = Math.round(Math.random() * 300);
+      amplSpan.textContent = amplitude;
+      lagSpan.textContent = lag;
+    }
+    requestAnimationFrame(loop);
   }
-  
-  draw();
-  state.lastRenderTime = timestamp;
-  requestAnimationFrame(loop);
-}
-
-// ============ INIT ============
-function init() {
-  state.canvas = document.getElementById('mainCanvas');
-  state.ctx = state.canvas.getContext('2d');
-  
-  resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
-  
-  bindControls();
-  
-  // Initialize values from UI
-  state.trueResonanceBpm = parseFloat(document.getElementById('resonanceBpm').value);
-  state.rsaAmplitude = parseFloat(document.getElementById('rsaAmp').value);
-  state.resonanceWidth = parseFloat(document.getElementById('resonanceWidth').value);
-  state.baseHR = parseFloat(document.getElementById('baseHR').value);
-  state.hrNoise = parseFloat(document.getElementById('hrNoise').value);
-  state.ectopicRate = parseFloat(document.getElementById('ectopicRate').value);
-  state.anchorDuration = parseFloat(document.getElementById('anchorDur').value);
-  state.sweepRateDuration = parseFloat(document.getElementById('sweepDur').value);
-  state.sweepRange = parseFloat(document.getElementById('sweepRange').value);
-  state.swingThreshold = parseFloat(document.getElementById('swingThresh').value);
-  state.recheckWindow = parseFloat(document.getElementById('recheckWin').value);
-  state.exhaleRatio = parseFloat(document.getElementById('exhaleRatio').value);
-  
-  requestAnimationFrame(loop);
-}
-
-// Start when DOM ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
-  init();
-}
+})();
 </script>
 </body>
 </html>
