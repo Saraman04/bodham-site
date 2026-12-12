@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Hive's Stethoscope</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  @font-face {
+    font-family: 'HiveSerif';
+    src: local('Georgia'), local('Times New Roman'), local('serif');
+  }
+  
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #2d1f16;
+    font-family: 'HiveSerif', serif;
+    position: relative;
+  }
+  
+  /* Wood grain background */
+  .wood-bg {
+    position: fixed;
+    inset: 0;
+    background-image: 
+      radial-gradient(ellipse 200% 100% at 50% 0%, #3d2a1e 0%, #2d1f16 50%, #1a120c 100%),
+      url("data:image/svg+xml,%3Csvg viewBox='0 0 800 600' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.008 0.0005' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='800' height='600' filter='url(%23noise)' opacity='0.08'/%3E%3C/svg%3E");
+    background-size: cover, 800px 600px;
+    pointer-events: none;
+  }
+  
+  /* Vignette */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(10,8,6,0.6) 100%);
+    pointer-events: none;
+  }
+  
+  /* Main canvas */
+  #hiveCanvas {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 90vw;
+    max-height: 75vh;
+    border-radius: 24px;
+    box-shadow: 
+      0 0 0 2px rgba(180,140,90,0.3),
+      0 0 0 4px rgba(100,70,40,0.4),
+      0 20px 60px -10px rgba(0,0,0,0.8),
+      inset 0 0 100px rgba(0,0,0,0.5);
+    display: block;
+  }
+  
+  /* Stethoscope sensor */
+  .sensor {
+    position: fixed;
+    bottom: 4vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 140px;
+    cursor: pointer;
+    touch-action: none;
+    z-index: 100;
+    transition: transform 0.15s ease-out;
+  }
+  
+  .sensor:active, .sensor.pressed {
+    transform: translateX(-50%) scale(0.96);
+  }
+  
+  .sensor svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 8px 20px rgba(0,0,0,0.5));
+  }
+  
+  /* Fiber optic cable glow */
+  .fiber-glow {
+    position: fixed;
+    bottom: 140px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 200px;
+    pointer-events: none;
+    z-index: 50;
+    background: linear-gradient(to top, 
+      transparent 0%,
+      rgba(255,180,60,0.15) 20%,
+      rgba(255,200,100,0.4) 50%,
+      rgba(255,220,140,0.6) 80%,
+      rgba(255,230,160,0.3) 100%
+    );
+    border-radius: 2px;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+  }
+  
+  .fiber-glow.active {
+    opacity: 1;
+    animation: fiberPulse 3s ease-in-out infinite;
+  }
+  
+  @keyframes fiberPulse {
+    0%, 100% { opacity: 0.6; filter: blur(1px); }
+    50% { opacity: 1; filter: blur(0); }
+  }
+  
+  /* Frequency tuning UI */
+  .tuning-ring {
+    position: fixed;
+    bottom: 4vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 280px;
+    height: 280px;
+    pointer-events: none;
+    z-index: 80;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  
+  .tuning-ring.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  
+  .tuning-ring svg {
+    width: 100%;
+    height: 100%;
+  }
+  
+  .tuning-arc {
+    fill: none;
+    stroke: url(#arcGradient);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s ease, opacity 0.3s ease;
+    cursor: pointer;
+  }
+  
+  .tuning-arc:hover, .tuning-arc.active {
+    stroke-width: 12;
+    filter: drop-shadow(0 0 8px currentColor);
+  }
+  
+  .tuning-label {
+    font-size: 11px;
+    fill: rgba(255,230,180,0.8);
+    text-anchor: middle;
+    pointer-events: none;
+    font-family: 'HiveSerif', serif;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+  
+  .tuning-label.active {
+    fill: #ffd8a0;
+    font-weight: bold;
+  }
+  
+  /* Subtle instruction */
+  .whisper {
+    position: fixed;
+    top: 3vh;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,220,160,0.4);
+    font-size: 13px;
+    letter-spacing: 0.15em;
+    text-transform: lowercase;
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    animation: whisperFade 8s ease-in-out infinite;
+    white-space: nowrap;
+  }
+  
+  @keyframes whisperFade {
+    0%, 100% { opacity: 0.3; }
+    20%, 80% { opacity: 0.6; }
+  }
+  
+  /* Hive status indicators */
+  .hive-status {
+    position: fixed;
+    right: 3vw;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    pointer-events: none;
+    z-index: 60;
+  }
+  
+  .status-orb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
+    animation: orbBreathe 4s ease-in-out infinite;
+  }
+  
+  .status-orb:nth-child(2) { animation-delay: -1s; }
+  .status-orb:nth-child(3) { animation-delay: -2s; }
+  .status-orb:nth-child(4) { animation-delay: -3s; }
+  
+  @keyframes orbBreathe {
+    0%, 100% { transform: scale(1); opacity: 0.6; }
+    50% { transform: scale(1.3); opacity: 1; }
+  }
+  
+  .status-orb.queen { background: radial-gradient(circle at 30% 30%, #fff8e0, #e8a040); }
+  .status-orb.foragers { background: radial-gradient(circle at 30% 30%, #ffe0c0, #d06030); }
+  .status-orb.nurses { background: radial-gradient(circle at 30% 30%, #fff0d0, #c09050); }
+  .status-orb.builders { background: radial-gradient(circle at 30% 30%, #ffe8d0, #b08060); }
+  
+  @media (max-width: 768px) {
+    .hive-status { display: none; }
+    .sensor { width: 100px; height: 115px; bottom: 3vh; }
+    .tuning-ring { width: 240px; height: 240px; bottom: 3vh; }
+    .whisper { font-size: 11px; top: 2vh; }
+    #hiveCanvas { max-width: 95vw; max-height: 70vh; border-radius: 16px; }
+  }
+  
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="wood-bg"></div>
+  <div class="vignette"></div>
+  
+  <canvas id="hiveCanvas"></canvas>
+  
+  <div class="whisper">lift the stethoscope to listen</div>
+  
+  <div class="fiber-glow" id="fiberGlow"></div>
+  
+  <div class="sensor" id="sensor" role="button" aria-label="Stethoscope sensor - tap to listen to the hive" tabindex="0">
+    <svg viewBox="0 0 120 140" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="brassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#f0d890"/>
+          <stop offset="20%" stop-color="#e8c060"/>
+          <stop offset="50%" stop-color="#d4a840"/>
+          <stop offset="80%" stop-color="#b88830"/>
+          <stop offset="100%" stop-color="#906820"/>
+        </linearGradient>
+        <linearGradient id="tubeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#4a3520"/>
+          <stop offset="50%" stop-color="#6d4a28"/>
+          <stop offset="100%" stop-color="#4a3520"/>
+        </linearGradient>
+        <radialGradient id="capShine" cx="50%" cy="30%" r="60%">
+          <stop offset="0%" stop-color="#fff8e0" stop-opacity="0.6"/>
+          <stop offset="100%" stop-color="#f0d890" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="brassGlow">
+          <feGaussianBlur stdDeviation="1" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+      <!-- Ear tubes -->
+      <path d="M30 20 Q25 15 25 10 Q25 5 30 5 L35 5 Q40 5 40 10 Q40 15 35 20" fill="url(#tubeGrad)" filter="url(#brassGlow)"/>
+      <path d="M85 20 Q90 15 90 10 Q90 5 85 5 L80 5 Q75 5 75 10 Q75 15 80 20" fill="url(#tubeGrad)" filter="url(#brassGlow)"/>
+      <!-- Yoke -->
+      <path d="M32.5 20 L32.5 35 Q32.5 42 40 42 L80 42 Q87.5 42 87.5 35 L87.5 20" fill="none" stroke="url(#brassGrad)" stroke-width="5" stroke-linecap="round" filter="url(#brassGlow)"/>
+      <!-- Stem -->
+      <rect x="55" y="42" width="10" height="30" rx="3" fill="url(#brassGrad)" filter="url(#brassGlow)"/>
+      <!-- Chest piece -->
+      <ellipse cx="60" cy="85" rx="28" ry="18" fill="url(#brassGrad)" filter="url(#brassGlow)"/>
+      <ellipse cx="60" cy="85" rx="22" ry="13" fill="url(#tubeGrad)"/>
+      <ellipse cx="60" cy="85" rx="18" ry="10" fill="#2a1d12"/>
+      <!-- Diaphragm texture -->
+      <g fill="none" stroke="#3d2a18" stroke-width="0.5" opacity="0.6">
+        <circle cx="60" cy="85" r="16"/>
+        <circle cx="60" cy="85" r="12"/>
+        <circle cx="60" cy="85" r="8"/>
+        <circle cx="60" cy="85" r="4"/>
+      </g>
+      <!-- Center dot -->
+      <circle cx="60" cy="85" r="3" fill="#4a3520"/>
+      <!-- Shine on cap -->
+      <ellipse cx="60" cy="78" rx="20" ry="12" fill="url(#capShine)"/>
+      <!-- Engraving lines -->
+      <g stroke="#906820" stroke-width="0.5" opacity="0.4">
+        <line x1="38" y1="45" x2="82" y2="45"/>
+        <line x1="42" y1="48" x2="78" y2="48"/>
+        <line x1="50" y1="52" x2="70" y2="52"/>
+      </g>
+    </svg>
+  </div>
+  
+  <div class="tuning-ring" id="tuningRing" role="group" aria-label="Frequency tuning bands">
+    <svg viewBox="0 0 280 280">
+      <defs>
+        <linearGradient id="arcGradient" gradientUnits="userSpaceOnUse" x1="0" y1="280" x2="280" y2="0">
+          <stop offset="0%" stop-color="#e8a040"/>
+          <stop offset="33%" stop-color="#d07030"/>
+          <stop offset="66%" stop-color="#c09050"/>
+          <stop offset="100%" stop-color="#b88830"/>
+        </linearGradient>
+        <radialGradient id="centerGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fff8e0" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="#f0d890" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- Background ring -->
+      <circle cx="140" cy="140" r="110" fill="none" stroke="rgba(80,50,30,0.4)" stroke-width="8"/>
+      <!-- Queen band (low freq) -->
+      <path class="tuning-arc" id="arcQueen" d="M140 30 A110 110 0 0 1 236 140" data-band="queen" data-freq="low"/>
+      <!-- Foragers band (mid freq) -->
+      <path class="tuning-arc" id="arcForagers" d="M236 140 A110 110 0 0 1 140 250" data-band="foragers" data-freq="mid"/>
+      <!-- Nurses band (high freq) -->
+      <path class="tuning-arc" id="arcNurses" d="M140 250 A110 110 0 0 1 44 140" data-band="nurses" data-freq="high"/>
+      <!-- Builders band (broadband) -->
+      <path class="tuning-arc" id="arcBuilders" d="M44 140 A110 110 0 0 1 140 30" data-band="builders" data-freq="broad"/>
+      <!-- Center -->
+      <circle cx="140" cy="140" r="45" fill="url(#centerGlow)" stroke="rgba(180,140,90,0.3)" stroke-width="1"/>
+      <!-- Labels -->
+      <text class="tuning-label" id="labelQueen" x="140" y="110" text-anchor="middle">queen</text>
+      <text class="tuning-label" id="labelForagers" x="200" y="145" text-anchor="middle">foragers</text>
+      <text class="tuning-label" id="labelNurses" x="140" y="180" text-anchor="middle">nurses</text>
+      <text class="tuning-label" id="labelBuilders" x="80" y="145" text-anchor="middle">builders</text>
+    </svg>
+  </div>
+  
+  <div class="hive-status" aria-hidden="true">
+    <div class="status-orb queen" title="Queen - low frequency pulses"></div>
+    <div class="status-orb foragers" title="Foragers - waggle dance rhythms"></div>
+    <div class="status-orb nurses" title="Nurses - high frequency tending"></div>
+    <div class="status-orb builders" title="Builders - broadband comb vibration"></div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('hiveCanvas');
+  const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
+  const sensor = document.getElementById('sensor');
+  const fiberGlow = document.getElementById('fiberGlow');
+  const tuningRing = document.getElementById('tuningRing');
+  const arcs = document.querySelectorAll('.tuning-arc');
+  const labels = document.querySelectorAll('.tuning-label');
+  const whisper = document.querySelector('.whisper');
+
+  let width = 0, height = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  
+  // Hive simulation state
+  const hive = {
+    listening: false,
+    listeningTime: 0,
+    activeBand: 'all', // 'all', 'queen', 'foragers', 'nurses', 'builders'
+    bands: {
+      queen: { freq: 0.5, baseAmp: 0.8, color: '#fff0c0', particles: [] },
+      foragers: { freq: 2.5, baseAmp: 0.6, color: '#e8a050', particles: [] },
+      nurses: { freq: 8, baseAmp: 0.5, color: '#f0d890', particles: [] },
+      builders: { freq: 15, baseAmp: 0.4, color: '#d8b880', particles: [] }
+    },
+    globalPhase: 0,
+    watercolorBlobs: [],
+    humOsc: null,
+    humGain: null,
+    audioCtx: null,
+    bandGains: {},
+    lastInteraction: 0
+  };
+
+  // Initialize audio
+  function initAudio() {
+    if (hive.audioCtx) return;
+    hive.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    // Master gain
+    const masterGain = hive.audioCtx.createGain();
+    masterGain.gain.value = 0;
+    masterGain.connect(hive.audioCtx.destination);
+    
+    // Main hum oscillator
+    hive.humOsc = hive.audioCtx.createOscillator();
+    hive.humOsc.type = 'sine';
+    hive.humOsc.frequency.value = 80;
+    
+    hive.humGain = hive.audioCtx.createGain();
+    hive.humGain.gain.value = 0;
+    
+    hive.humOsc.connect(hive.humGain);
+    hive.humGain.connect(masterGain);
+    hive.humOsc.start();
+    
+    // Band-specific oscillators for tuning
+    Object.keys(hive.bands).forEach(band => {
+      const osc = hive.audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 60 + hive.bands[band].freq * 15;
+      
+      const gain = hive.audioCtx.createGain();
+      gain.gain.value = 0;
+      
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start();
+      
+      hive.bandGains[band] = gain;
+    });
+  }
+
+  // Resize canvas
+  function resize() {
+    const maxW = Math.min(window.innerWidth * 0.9, 700);
+    const maxH = Math.min(window.innerHeight * 0.75, 550);
+    const size = Math.min(maxW, maxH);
+    
+    width = size;
+    height = size;
+    
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    
+    initWatercolorBlobs();
+  }
+
+  // Initialize watercolor blob particles
+  function initWatercolorBlobs() {
+    hive.watercolorBlobs = [];
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const maxR = Math.min(width, height) * 0.42;
+    
+    for (let i = 0; i < 120; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = Math.random() * maxR * 0.7;
+      hive.watercolorBlobs.push({
+        x: centerX + Math.cos(angle) * radius,
+        y: centerY + Math.sin(angle) * radius,
+        baseX: centerX + Math.cos(angle) * radius,
+        baseY: centerY + Math.sin(angle) * radius,
+        angle: angle,
+        radius: radius,
+        size: 8 + Math.random() * 24,
+        baseSize: 8 + Math.random() * 24,
+        hue: 35 + Math.random() * 25, // warm gold/amber range
+        saturation: 40 + Math.random() * 30,
+        lightness: 35 + Math.random() * 25,
+        alpha: 0.15 + Math.random() * 0.25,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.005 + Math.random() * 0.015,
+        band: ['queen', 'foragers', 'nurses', 'builders'][Math.floor(Math.random() * 4)],
+        responsiveness: 0.3 + Math.random() * 0.7
+      });
+    }
+  }
+
+  // Start listening
+  function startListening() {
+    if (hive.listening) return;
+    hive.listening = true;
+    hive.listeningTime = 0;
+    hive.lastInteraction = performance.now();
+    
+    initAudio();
+    
+    if (hive.audioCtx.state === 'suspended') {
+      hive.audioCtx.resume();
+    }
+    
+    // Fade in master volume to ~45dB equivalent
+    const masterGain = hive.humGain.connect ? hive.humGain : null;
+    // We'll animate gains in the audio loop
+    
+    fiberGlow.classList.add('active');
+    tuningRing.classList.add('visible');
+    whisper.style.opacity = '0';
+    whisper.style.pointerEvents = 'none';
+    
+    sensor.setAttribute('aria-label', 'Stethoscope sensor - tap to stop listening');
+    sensor.setAttribute('aria-pressed', 'true');
+  }
+
+  // Stop listening
+  function stopListening() {
+    if (!hive.listening) return;
+    hive.listening = false;
+    
+    fiberGlow.classList.remove('active');
+    tuningRing.classList.remove('visible');
+    whisper.style.opacity = '0.4';
+    
+    sensor.setAttribute('aria-label', 'Stethoscope sensor - tap to listen to the hive');
+    sensor.setAttribute('aria-pressed', 'false');
+    
+    // Fade out audio
+    if (hive.humGain) {
+      hive.humGain.gain.exponentialRampToValueAtTime(0.001, hive.audioCtx.currentTime + 1);
+    }
+    Object.values(hive.bandGains).forEach(gain => {
+      gain.gain.exponentialRampToValueAtTime(0.001, hive.audioCtx.currentTime + 1);
+    });
+  }
+
+  // Toggle listening
+  function toggleListening() {
+    if (hive.listening) stopListening();
+    else startListening();
+  }
+
+  // Set active frequency band
+  function setActiveBand(band) {
+    hive.activeBand = band;
+    
+    arcs.forEach(arc => {
+      arc.classList.toggle('active', arc.dataset.band === band || (band === 'all' && !arc.classList.contains('active')));
+    });
+    
+    labels.forEach(label => {
+      const bandName = label.id.replace('label', '').toLowerCase();
+      label.classList.toggle('active', bandName === band || band === 'all');
+    });
+    
+    // Update audio band gains
+    if (hive.audioCtx) {
+      const now = hive.audioCtx.currentTime;
+      Object.keys(hive.bandGains).forEach(b => {
+        const target = (band === 'all' || band === b) ? 0.15 : 0.001;
+        hive.bandGains[b].gain.exponentialRampToValueAtTime(target, now + 0.3);
+      });
+      // Adjust main hum
+      if (band === 'all') {
+        hive.humGain.gain.exponentialRampToValueAtTime(0.08, now + 0.3);
+        hive.humOsc.frequency.exponentialRampToValueAtTime(80, now + 0.3);
+      } else {
+        hive.humGain.gain.exponentialRampToValueAtTime(0.02, now + 0.3);
+        hive.humOsc.frequency.exponentialRampToValueAtTime(60 + hive.bands[band].freq * 15, now + 0.3);
+      }
+    }
+  }
+
+  // Sensor interaction
+  let pressTimer = null;
+  let isLongPress = false;
+
+  function onSensorDown(e) {
+    e.preventDefault();
+    sensor.classList.add('pressed');
+    hive.lastInteraction = performance.now();
+    
+    pressTimer = setTimeout(() => {
+      isLongPress = true;
+      if (hive.listening) {
+        // Cycle through bands on long press
+        const bands = ['all', 'queen', 'foragers', 'nurses', 'builders'];
+        const currentIdx = bands.indexOf(hive.activeBand);
+        const nextIdx = (currentIdx + 1) % bands.length;
+        setActiveBand(bands[nextIdx]);
+        
+        // Haptic feedback if available
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+    }, 400);
+  }
+
+  function onSensorUp(e) {
+    e.preventDefault();
+    sensor.classList.remove('pressed');
+    clearTimeout(pressTimer);
+    
+    if (!isLongPress) {
+      toggleListening();
+      if (navigator.vibrate) navigator.vibrate(hive.listening ? [20, 30, 20] : 50);
+    }
+    isLongPress = false;
+  }
+
+  sensor.addEventListener('mousedown', onSensorDown);
+  sensor.addEventListener('mouseup', onSensorUp);
+  sensor.addEventListener('mouseleave', onSensorUp);
+  sensor.addEventListener('touchstart', onSensorDown, { passive: false });
+  sensor.addEventListener('touchend', onSensorUp, { passive: false });
+  sensor.addEventListener('touchcancel', onSensorUp);
+  
+  sensor.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSensorDown(e);
+    }
+  });
+  sensor.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSensorUp(e);
+    }
+  });
+
+  // Tuning ring interaction
+  arcs.forEach(arc => {
+    arc.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setActiveBand(arc.dataset.band);
+      if (navigator.vibrate) navigator.vibrate(20);
+    });
+    arc.addEventListener('touchstart', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      setActiveBand(arc.dataset.band);
+      if (navigator.vibrate) navigator.vibrate(20);
+    }, { passive: false });
+  });
+
+  // Canvas pointer movement for subtle parallax
+  let pointerX = 0.5, pointerY = 0.5;
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    pointerX = (e.clientX - rect.left) / rect.width;
+    pointerY = (e.clientY - rect.top) / rect.height;
+  });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches[0]) {
+      const rect = canvas.getBoundingClientRect();
+      pointerX = (e.touches[0].clientX - rect.left) / rect.width;
+      pointerY = (e.touches[0].clientY - rect.top) / rect.height;
+    }
+  }, { passive: true });
+
+  // Audio update loop
+  function updateAudio(time) {
+    if (!hive.listening || !hive.audioCtx) return;
+    
+    const t = time * 0.001;
+    
+    // Main hum modulation - simulate hive breathing
+    const breath = Math.sin(t * 0.15) * 0.3 + Math.sin(t * 0.07) * 0.2;
+    const waggle = Math.sin(t * 2.5) * 0.15;
+    const humAmp = 0.06 + breath * 0.02 + waggle * 0.01;
+    
+    hive.humGain.gain.linearRampToValueAtTime(Math.max(0.01, humAmp), hive.audioCtx.currentTime + 0.1);
+    hive.humOsc.frequency.linearRampToValueAtTime(75 + breath * 8 + waggle * 5, hive.audioCtx.currentTime + 0.1);
+    
+    // Band-specific modulation
+    Object.keys(hive.bands).forEach(band => {
+      const b = hive.bands[band];
+      const bandPhase = t * b.freq;
+      const amp = b.baseAmp * (0.5 + 0.5 * Math.sin(bandPhase)) * (0.7 + 0.3 * Math.sin(t * 0.3));
+      
+      if (hive.activeBand === 'all' || hive.activeBand === band) {
+        hive.bandGains[band].gain.linearRampToValueAtTime(amp * 0.12, hive.audioCtx.currentTime + 0.05);
+      }
+    });
+  }
+
+  // Animation loop
+  function animate(time) {
+    if (!hive.listening) {
+      // Idle state - subtle breathing
+      drawIdle(time);
+    } else {
+      hive.listeningTime = time * 0.001;
+      drawListening(time);
+      updateAudio(time);
+    }
+    requestAnimationFrame(animate);
+  }
+
+  // Draw idle state
+  function drawIdle(time) {
+    const t = time * 0.001;
+    const cx = width / 2;
+    const cy = height / 2;
+    
+    ctx.clearRect(0, 0, width, height);
+    
+    // Draw wooden frame background
+    drawWoodFrame();
+    
+    // Very subtle dormant blobs
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    hive.watercolorBlobs.forEach(blob => {
+      const breathe = Math.sin(t * 0.3 + blob.phase) * 0.05;
+      const size = blob.baseSize * (1 + breathe);
+      
+      const grad = ctx.createRadialGradient(blob.baseX, blob.baseY, 0, blob.baseX, blob.baseY, size);
+      grad.addColorStop(0, `hsla(${blob.hue}, ${blob.saturation}%, ${blob.lightness}%, ${blob.alpha * 0.5})`);
+      grad.addColorStop(1, `hsla(${blob.hue}, ${blob.saturation}%, ${blob.lightness}%, 0)`);
+      
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(blob.baseX, blob.baseY, size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+    
+    // Faint pulse at center
+    const pulse = (Math.sin(t * 0.5) + 1) * 0.5;
+    const pulseGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 60);
+    pulseGrad.addColorStop(0, `rgba(255, 220, 140, ${0.03 * pulse})`);
+    pulseGrad.addColorStop(1, 'rgba(255, 220, 140, 0)');
+    ctx.fillStyle = pulseGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Draw wood frame
+  function drawWoodFrame() {
+    const padding = 12;
+    const r = 20;
+    
+    // Outer dark wood
+    const outerGrad = ctx.createLinearGradient(0, 0, width, height);
+    outerGrad.addColorStop(0, '#3d2a1e');
+    outerGrad.addColorStop(0.5, '#2d1f16');
+    outerGrad.addColorStop(1, '#1a120c');
+    
+    ctx.fillStyle = outerGrad;
+    roundRect(ctx, padding, padding, width - padding * 2, height - padding * 2, r);
+    ctx.fill();
+    
+    // Inner warm wood
+    const innerGrad = ctx.createLinearGradient(padding, padding, width - padding, height - padding);
+    innerGrad.addColorStop(0, '#4a3528');
+    innerGrad.addColorStop(0.5, '#3d2a1e');
+    innerGrad.addColorStop(1, '#2d1f16');
+    
+    ctx.fillStyle = innerGrad;
+    roundRect(ctx, padding + 3, padding + 3, width - padding * 2 - 6, height - padding * 2 - 6, r - 3);
+    ctx.fill();
+    
+    // Inner shadow
+    ctx.save();
+    roundRect(ctx, padding + 3, padding + 3, width - padding * 2 - 6, height - padding * 2 - 6, r - 3);
+    ctx.clip();
+    const shadowGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.7);
+    shadowGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    shadowGrad.addColorStop(1, 'rgba(0,0,0,0.4)');
+    ctx.fillStyle = shadowGrad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // Draw listening state
+  function drawListening(time) {
+    const t = time * 0.001;
+    const cx = width / 2;
+    const cy = height / 2;
+    
+    ctx.clearRect(0, 0, width, height);
+    drawWoodFrame();
+    
+    // Update and draw watercolor blobs
+    hive.watercolorBlobs.forEach(blob => {
+      const band = hive.bands[blob.band];
+      if (!band) return;
+      
+      // Check if this blob's band is active
+      const isActive = hive.activeBand === 'all' || hive.activeBand === blob.band;
+      if (!isActive) return;
+      
+      // Band phase
+      const bandPhase = t * band.freq;
+      const bandAmp = band.baseAmp * (0.5 + 0.5 * Math.sin(bandPhase)) * (0.7 + 0.3 * Math.sin(t * 0.3));
+      
+      // Blob movement
+      const breathe = Math.sin(t * 0.4 + blob.phase) * 0.15;
+      const pulse = Math.sin(bandPhase + blob.phase) * blob.responsiveness;
+      const wander = Math.sin(t * blob.speed + blob.phase) * 8;
+      
+      blob.x = blob.baseX + Math.cos(blob.angle) * wander + (pointerX - 0.5) * 20 * bandAmp;
+      blob.y = blob.baseY + Math.sin(blob.angle) * wander + (pointerY - 0.5) * 20 * bandAmp;
+      
+      const size = blob.baseSize * (1 + breathe + pulse * 0.4) * (0.5 + bandAmp * 0.5);
+      const alpha = blob.alpha * (0.4 + bandAmp * 0.6);
+      
+      // Watercolor-style radial gradient
+      const grad = ctx.createRadialGradient(blob.x, blob.y, 0, blob.x, blob.y, size);
+      const hue = blob.hue + Math.sin(t * 0.2 + blob.phase) * 5;
+      const sat = blob.saturation;
+      const light = blob.lightness + pulse * 10;
+      
+      grad.addColorStop(0, `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.8})`);
+      grad.addColorStop(0.3, `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.5})`);
+      grad.addColorStop(0.6, `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.2})`);
+      grad.addColorStop(1, `hsla(${hue}, ${sat}%, ${light}%, 0)`);
+      
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(blob.x, blob.y, size, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Soft edge bloom
+      if (bandAmp > 0.6) {
+        const bloomGrad = ctx.createRadialGradient(blob.x, blob.y, size * 0.5, blob.x, blob.y, size * 1.8);
+        bloomGrad.addColorStop(0, `hsla(${hue}, ${sat}%, ${light + 15}%, ${alpha * 0.15})`);
+        bloomGrad.addColorStop(1, 'hsla(0,0%,0%,0)');
+        ctx.fillStyle = bloomGrad;
+        ctx.beginPath();
+        ctx.arc(blob.x, blob.y, size * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    
+    // Central breathing orb
+    const centralBreath = Math.sin(t * 0.25) * 0.5 + 0.5;
+    const centralSize = 40 + centralBreath * 30;
+    const centralGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, centralSize);
+    centralGrad.addColorStop(0, `rgba(255, 240, 200, ${0.15 + centralBreath * 0.1})`);
+    centralGrad.addColorStop(0.4, `rgba(255, 210, 130, ${0.08 + centralBreath * 0.05})`);
+    centralGrad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+    ctx.fillStyle = centralGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, centralSize, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Concentric rings for active band
+    if (hive.activeBand !== 'all') {
+      const band = hive.bands[hive.activeBand];
+      const ringPhase = t * band.freq;
+      for (let r = 0; r < 3; r++) {
+        const ringRadius = 60 + r * 40 + Math.sin(ringPhase + r) * 15;
+        const ringAlpha = 0.08 * (1 - r * 0.2) * (0.5 + 0.5 * Math.sin(ringPhase + r));
+        ctx.strokeStyle = `hsla(${35 + r * 10}, 60%, 65%, ${ringAlpha})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    
+    // Faint vignette overlay
+    const vigGrad = ctx.createRadialGradient(cx, cy, width * 0.3, cx, cy, width * 0.8);
+    vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    vigGrad.addColorStop(1, 'rgba(10,8,6,0.3)');
+    ctx.fillStyle = vigGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Handle resize
+  window.addEventListener('resize', () => {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    resize();
+  });
+
+  // Prevent context menu on sensor
+  sensor.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Initialize
+  resize();
+  requestAnimationFrame(animate);
+
+  // Cleanup on unload
+  window.addEventListener('beforeunload', () => {
+    if (hive.audioCtx) hive.audioCtx.close();
+  });
+
+})();
+</script>
+</body>
+</html>
