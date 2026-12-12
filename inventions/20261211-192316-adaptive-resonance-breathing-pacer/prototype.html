@@ -3,772 +3,1064 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Prototype: Adaptive Resonance Breathing Pacer</title>
+<title>Adaptive Resonance Breathing Pacer — Prototype Simulation</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0d12; color: #e8e8e8; line-height: 1.5; }
-  .container { max-width: 1000px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 1.4rem; font-weight: 600; margin: 0 0 4px; }
-  .subtitle { color: #889; font-size: 0.85rem; margin-bottom: 16px; }
-  .badge { display: inline-block; background: #1a1f2e; border: 1px solid #2a3040; color: #9aa; padding: 4px 10px; border-radius: 4px; font-size: 0.7rem; font-weight: 500; letter-spacing: 0.3px; }
-  .panel { background: #11141c; border: 1px solid #1e2330; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-  .panel h2 { font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #6a8; margin: 0 0 12px; }
-  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-  .field { flex: 1; min-width: 120px; }
-  label { display: block; font-size: 0.7rem; color: #789; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-  select, input[type=range], input[type=number] { width: 100%; background: #0b0d12; border: 1px solid #2a3040; color: #e8e8e8; border-radius: 4px; padding: 8px 10px; font-size: 0.9rem; }
-  select:focus, input:focus { outline: none; border-color: #4a6; }
-  input[type=range] { padding: 0; height: 28px; }
-  .btn { background: #1a3a2a; border: 1px solid #2a5a3a; color: #8f8; padding: 10px 16px; border-radius: 4px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
-  .btn:hover { background: #2a4a3a; border-color: #3a7a4a; }
-  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  .btn.primary { background: #2a4a3a; border-color: #3a6a4a; }
-  .btn.primary:hover { background: #3a5a4a; }
-  .btn.danger { background: #3a1a1a; border-color: #5a2a2a; color: #f88; }
-  .btn.danger:hover { background: #4a2a2a; }
-  .status { font-size: 0.8rem; color: #8a8; min-height: 1.2em; }
-  .chart-wrap { position: relative; height: 220px; background: #080a0e; border: 1px solid #1e2330; border-radius: 6px; overflow: hidden; }
-  canvas { display: block; width: 100%; height: 100%; }
-  .chart-legend { display: flex; gap: 16px; padding: 8px 4px; font-size: 0.7rem; flex-wrap: wrap; }
+  :root {
+    --bg: #0b0d12;
+    --fg: #e8eaf0;
+    --muted: #6b7280;
+    --accent: #00d4aa;
+    --accent-dim: #00d4aa40;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --card: #13161f;
+    --border: #2a2f3a;
+    --input-bg: #0e1117;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--fg); line-height: 1.6; min-height: 100vh; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+  header { margin-bottom: 24px; }
+  h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); font-weight: 700; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); margin-top: 4px; font-size: 0.95rem; }
+  .grid { display: grid; gap: 16px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .card h2::before { content: ''; width: 8px; height: 8px; background: var(--accent); border-radius: 2px; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+  .row { display: grid; gap: 12px; }
+  @media (min-width: 500px) { .row { grid-template-columns: 1fr 1fr; } }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=number], select { width: 100%; background: var(--input-bg); border: 1px solid var(--border); color: var(--fg); padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; }
+  input[type=number]:focus, select:focus { outline: none; border-color: var(--accent); }
+  .value-display { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 1.1rem; color: var(--accent); }
+  .btn { background: var(--accent); color: #051014; border: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: transform 0.05s, box-shadow 0.15s; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .btn-group { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  .status { padding: 12px 16px; border-radius: 8px; font-size: 0.9rem; margin-top: 16px; display: none; }
+  .status.active { display: block; }
+  .status.running { background: var(--accent-dim); border: 1px solid var(--accent); }
+  .status.complete { background: #064e3b20; border: 1px solid #059669; }
+  .status.error { background: #7f1d1d20; border: 1px solid var(--danger); }
+  /* Breathing visualizer */
+  .breath-visualizer { position: relative; width: 100%; aspect-ratio: 1; max-width: 320px; margin: 0 auto 24px; }
+  .breath-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--border); transition: transform 0.1s linear, opacity 0.1s; }
+  .breath-ring.active { border-color: var(--accent); box-shadow: 0 0 40px var(--accent-dim), inset 0 0 40px var(--accent-dim); }
+  .breath-ring.pulse { animation: pulse 0.8s ease-out; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 var(--accent); } 70% { box-shadow: 0 0 0 20px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .breath-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .breath-phase { font-size: 1.5rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); transition: color 0.3s; }
+  .breath-phase.inhale { color: var(--accent); }
+  .breath-phase.exhale { color: var(--warn); }
+  .breath-count { font-size: 3rem; font-weight: 300; font-family: 'SF Mono', monospace; color: var(--fg); }
+  .breath-haptic { position: absolute; bottom: -30px; left: 50%; transform: translateX(-50%); width: 60px; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; display: none; }
+  .breath-haptic.active { display: block; }
+  .breath-haptic-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--warn)); width: 0%; transition: width 0.05s linear; }
+  /* Canvas chart */
+  .chart-wrapper { position: relative; height: 300px; margin-top: 16px; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .chart-legend { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 12px; font-size: 0.8rem; }
   .legend-item { display: flex; align-items: center; gap: 6px; }
-  .legend-color { width: 14px; height: 3px; border-radius: 2px; }
-  .rate-marker { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.15); pointer-events: none; }
-  .rate-label { position: absolute; top: 4px; left: 4px; font-size: 0.65rem; color: #688; background: rgba(8,10,14,0.8); padding: 1px 4px; border-radius: 2px; }
-  .current-rate { font-size: 1.1rem; font-weight: 600; color: #8f8; }
-  .current-rate span { font-size: 0.7rem; color: #6a8; font-weight: 400; }
-  .progress-bar { height: 4px; background: #1a1f2e; border-radius: 2px; overflow: hidden; margin-top: 8px; }
-  .progress-fill { height: 100%; background: linear-gradient(90deg, #4a6, #6c8); width: 0%; transition: width 0.2s linear; }
-  .export-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 12px; }
-  .info-box { background: #0b0d12; border: 1px solid #1e2330; border-radius: 6px; padding: 10px; }
-  .info-label { font-size: 0.65rem; color: #688; text-transform: uppercase; letter-spacing: 0.5px; }
-  .info-value { font-size: 0.95rem; font-weight: 500; color: #e8e8e8; }
-  @media (max-width: 600px) { .container { padding: 12px; } .panel { padding: 12px; } .chart-wrap { height: 180px; } }
-  .hidden { display: none !important; }
-  .algo-desc { font-size: 0.75rem; color: #789; margin-top: 8px; line-height: 1.5; }
-  .breath-indicator { width: 60px; height: 60px; border-radius: 50%; border: 2px solid #2a4a3a; background: radial-gradient(circle at 30% 30%, #2a4a3a 0%, #1a2a1a 70%); margin: 0 auto 12px; transition: transform 0.1s, box-shadow 0.1s; animation: breathe 10s ease-in-out infinite; }
-  .breath-indicator.active { box-shadow: 0 0 20px rgba(80,200,120,0.4); }
-  @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1a2a1a; border: 1px solid #3a5a3a; color: #8f8; padding: 10px 16px; border-radius: 6px; font-size: 0.8rem; z-index: 100; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
-  .toast.show { opacity: 1; }
+  .legend-color { width: 16px; height: 3px; border-radius: 2px; }
+  /* Results panel */
+  .results { display: grid; gap: 12px; margin-top: 16px; }
+  @media (min-width: 500px) { .results { grid-template-columns: repeat(3, 1fr); } }
+  .result-item { background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; text-align: center; }
+  .result-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .result-value { font-size: 1.5rem; font-weight: 600; font-family: 'SF Mono', monospace; color: var(--accent); }
+  .result-value.bpm { color: var(--warn); }
+  /* Comparison view */
+  .compare-toggle { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .toggle { position: relative; width: 56px; height: 28px; background: var(--border); border-radius: 14px; cursor: pointer; }
+  .toggle.active { background: var(--accent); }
+  .toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; background: var(--fg); border-radius: 50%; transition: transform 0.2s; }
+  .toggle.active::after { transform: translateX(28px); }
+  .compare-panels { display: none; margin-top: 16px; }
+  .compare-panels.active { display: block; }
+  .compare-grid { display: grid; gap: 16px; }
+  @media (min-width: 700px) { .compare-grid { grid-template-columns: 1fr 1fr; } }
+  .compare-panel { background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .compare-panel h3 { font-size: 0.9rem; margin-bottom: 12px; color: var(--muted); }
+  .compare-panel .chart-wrapper { height: 200px; }
+  /* Info panel */
+  .info { font-size: 0.85rem; color: var(--muted); line-height: 1.7; margin-top: 24px; padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  .info strong { color: var(--fg); }
+  .info code { background: var(--input-bg); padding: 2px 6px; border-radius: 4px; font-family: 'SF Mono', monospace; font-size: 0.85em; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    .breath-ring { transition: none !important; animation: none !important; }
+    .breath-haptic-bar { transition: none !important; }
+  }
 </style>
 </head>
 <body>
 <div class="container">
   <header>
     <h1>Adaptive Resonance Breathing Pacer</h1>
-    <p class="subtitle">Prototype simulation — explore how adaptive resonance detection works</p>
-    <span class="badge">Simulated physiology; no clinical validation</span>
+    <p class="subtitle">Prototype simulation — in-browser model of resonance sweep, adaptive peak-finding, and guided breathing</p>
   </header>
 
-  <section class="panel">
-    <h2>1. Simulated User Profile</h2>
-    <div class="row">
-      <div class="field"><label>Age</label><select id="age"><option value="25">25</option><option value="30">30</option><option value="35" selected>35</option><option value="40">40</option><option value="45">45</option><option value="50">50</option><option value="55">55</option><option value="60">60</option></select></div>
-      <div class="field"><label>Fitness Level</label><select id="fitness"><option value="low">Low (sedentary)</option><option value="moderate" selected>Moderate</option><option value="high">High (athlete)</option></select></div>
-      <div class="field"><label>Baseline RMSSD (ms)</label><input type="range" id="baselineRmssd" min="15" max="80" value="35" step="1"><div style="font-size:0.7rem;color:#789;margin-top:4px;"><span id="rmssdVal">35</span> ms</div></div>
-    </div>
-    <div class="info-grid" id="profileInfo">
-      <div class="info-box"><div class="info-label">True Resonance</div><div class="info-value" id="trueRes">—</div></div>
-      <div class="info-box"><div class="info-label">Resonance (bpm)</div><div class="info-value" id="trueResBpm">—</div></div>
-      <div class="info-box"><div class="info-label">Noise Level</div><div class="info-value" id="noiseLevel">—</div></div>
-    </div>
-  </section>
+  <div class="grid">
+    <!-- LEFT: Controls & Breathing Visualizer -->
+    <div class="card">
+      <h2>Session Controls</h2>
+      <div class="row">
+        <div>
+          <label for="trueResonance">True Resonance Frequency (Hz) <span class="sr-only">— your physiological resonance</span></label>
+          <input type="range" id="trueResonance" min="0.04" max="0.12" step="0.005" value="0.1">
+          <div class="value-display" id="trueResonanceVal">0.100 Hz (6.0 br/min)</div>
+        </div>
+        <div>
+          <label for="resonanceWidth">Resonance Width / Q-factor</label>
+          <input type="range" id="resonanceWidth" min="0.015" max="0.045" step="0.001" value="0.025">
+          <div class="value-display" id="resonanceWidthVal">0.025 Hz</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div>
+          <label for="noiseLevel">Measurement Noise (physio + sensor)</label>
+          <input type="range" id="noiseLevel" min="0.05" max="0.4" step="0.01" value="0.15">
+          <div class="value-display" id="noiseLevelVal">0.15</div>
+        </div>
+        <div>
+          <label for="driftPerMin">Resonance Drift per Minute (Hz)</label>
+          <input type="range" id="driftPerMin" min="0" max="0.002" step="0.0001" value="0">
+          <div class="value-display" id="driftPerMinVal">0.0000 Hz/min</div>
+        </div>
+      </div>
 
-  <section class="panel">
-    <h2>2. Sweep Configuration</h2>
-    <div class="row">
-      <div class="field"><label>Hold Duration per Rate</label><input type="range" id="holdDur" min="30" max="600" value="180" step="30"><div style="font-size:0.7rem;color:#789;margin-top:4px;"><span id="holdDurVal">180</span> s (3 min)</div></div>
-      <div class="field"><label>Algorithm</label><select id="algo"><option value="fixed">Fixed sweep — all rates</option><option value="bayesian" selected>Bayesian adaptive — narrows search</option><option value="gold">Gold standard — 10 min/rate</option></select></div>
-      <div class="field"><label>Rate Range (breaths/min)</label><input type="number" id="rateMin" value="4.5" step="0.5" min="3" max="8" style="width:48%;display:inline-block;"><span style="color:#789;margin:0 8px;">to</span><input type="number" id="rateMax" value="6.5" step="0.5" min="4" max="10" style="width:48%;display:inline-block;"></div>
-    </div>
-    <p class="algo-desc" id="algoDesc">Bayesian mode starts wide, then focuses on the promising region after each hold using a Gaussian posterior over resonance frequency.</p>
-  </section>
+      <hr style="border-color:var(--border); margin:20px 0;">
 
-  <section class="panel">
-    <h2>3. Live Simulation</h2>
-    <div class="row" style="align-items:center;justify-content:space-between;">
+      <h2 style="margin-top:8px;">Sweep Parameters</h2>
+      <div class="row">
+        <div>
+          <label for="sweepMin">Sweep Min (Hz)</label>
+          <input type="number" id="sweepMin" step="0.005" min="0.04" max="0.115" value="0.06">
+        </div>
+        <div>
+          <label for="sweepMax">Sweep Max (Hz)</label>
+          <input type="number" id="sweepMax" step="0.005" min="0.065" max="0.12" value="0.11">
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div>
+          <label for="stepSize">Rate Step (breaths/min)</label>
+          <input type="number" id="stepSize" step="0.5" min="0.5" max="2" value="0.5">
+        </div>
+        <div>
+          <label for="holdTime">Hold Time per Step (seconds)</label>
+          <input type="number" id="holdTime" step="10" min="10" max="300" value="90">
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <div>
+          <label for="refineMethod">Refinement Method</label>
+          <select id="refineMethod">
+            <option value="golden">Golden-section search</option>
+            <option value="bayesian">Bayesian optimization (GP-UCB)</option>
+          </select>
+        </div>
+        <div>
+          <label for="refineSteps">Refinement Steps</label>
+          <input type="number" id="refineSteps" min="3" max="15" value="8">
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn" id="btnSweep">Run Coarse Sweep</button>
+        <button class="btn secondary" id="btnRefine" disabled>Refine Peak</button>
+        <button class="btn secondary" id="btnGuided" disabled>Start Guided Breathing</button>
+        <button class="btn secondary" id="btnReset">Reset</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- RIGHT: Breathing Visualizer + Live Chart -->
+    <div class="card">
+      <h2>Live Session</h2>
+      <div class="breath-visualizer" role="img" aria-label="Breathing pacer visualization">
+        <div class="breath-ring" id="breathRing" aria-hidden="true"></div>
+        <div class="breath-text">
+          <span class="breath-phase" id="breathPhase">IDLE</span>
+          <span class="breath-count" id="breathCount">—</span>
+        </div>
+        <div class="breath-haptic" id="breathHaptic" aria-hidden="true"><div class="breath-haptic-bar" id="breathHapticBar"></div></div>
+      </div>
+      <div class="chart-wrapper" id="chartWrapper" role="img" aria-label="Live HRV power vs breathing rate plot"></div>
+      <div class="chart-legend" id="chartLegend"></div>
+      <div class="results" id="results" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- Comparison Panel -->
+  <div class="card">
+    <h2>Hold-Duration Comparison</h2>
+    <p style="color:var(--muted); font-size:0.9rem; margin-bottom:16px;">Compare short holds (20 s) vs long holds (3–5 min) to see why longer holds resolve the resonance peak. Runs independent simulations with identical underlying physiology.</p>
+    <label class="compare-toggle">
+      <input type="checkbox" id="compareToggle" aria-label="Enable comparison mode">
+      <span class="toggle" id="compareToggleVisual" role="switch" aria-checked="false"></span>
+      <span style="font-size:0.9rem;">Enable comparison</span>
+    </label>
+    <div class="row" style="margin-top:12px;">
       <div>
-        <div class="current-rate">Current rate: <span id="currRate">—</span> breaths/min <span id="currRateHz">(— Hz)</span></div>
-        <div class="status" id="status">Configure profile and press Start</div>
+        <label for="shortHold">Short Hold (seconds)</label>
+        <input type="number" id="shortHold" min="10" max="60" step="5" value="20">
       </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn primary" id="btnStart">Start Sweep</button>
-        <button class="btn" id="btnPause" disabled>Pause</button>
-        <button class="btn danger" id="btnReset" disabled>Reset</button>
-      </div>
-    </div>
-    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-    <div class="breath-indicator" id="breathIndicator"></div>
-
-    <div class="chart-wrap" id="chartWrap">
-      <canvas id="chart"></canvas>
-      <div class="chart-legend">
-        <div class="legend-item"><div class="legend-color" style="background:#4af"></div><span>LF Power (ms²)</span></div>
-        <div class="legend-item"><div class="legend-color" style="background:#8f8"></div><span>RMSSD (ms)</span></div>
-        <div class="legend-item"><div class="legend-color" style="background:#fa4"></div><span>HF Power (ms²)</span></div>
+      <div>
+        <label for="longHold">Long Hold (seconds)</label>
+        <input type="number" id="longHold" min="60" max="300" step="30" value="180">
       </div>
     </div>
-    <div class="info-grid" id="liveInfo">
-      <div class="info-box"><div class="info-label">LF Power</div><div class="info-value" id="liveLf">—</div></div>
-      <div class="info-box"><div class="info-label">RMSSD</div><div class="info-value" id="liveRmssd">—</div></div>
-      <div class="info-box"><div class="info-label">HF Power</div><div class="info-value" id="liveHf">—</div></div>
-      <div class="info-box"><div class="info-label">Elapsed</div><div class="info-value" id="liveElapsed">0:00</div></div>
+    <div class="btn-group" style="margin-top:16px;">
+      <button class="btn" id="btnCompare" disabled>Run Comparison</button>
     </div>
-  </section>
+    <div class="compare-panels" id="comparePanels" role="region" aria-label="Comparison results">
+      <div class="compare-grid">
+        <div class="compare-panel">
+          <h3>Short Hold: <span id="shortHoldLabel">20 s</span> per rate</h3>
+          <div class="chart-wrapper" id="shortChartWrapper"></div>
+          <div class="results" id="shortResults"></div>
+        </div>
+        <div class="compare-panel">
+          <h3>Long Hold: <span id="longHoldLabel">180 s</span> per rate</h3>
+          <div class="chart-wrapper" id="longChartWrapper"></div>
+          <div class="results" id="longResults"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-  <section class="panel">
-    <h2>4. Results &amp; Export</h2>
-    <div class="export-row">
-      <button class="btn" id="btnExport" disabled>Export CSV</button>
-      <button class="btn" id="btnClear" disabled>Clear Results</button>
-    </div>
-    <div style="max-height:300px;overflow:auto;border:1px solid #1e2330;border-radius:6px;background:#0b0d12;margin-top:12px;">
-      <table style="width:100%;border-collapse:collapse;font-size:0.75rem;">
-        <thead><tr style="position:sticky;top:0;background:#11141c;"><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">Rate (bpm)</th><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">Duration (s)</th><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">LF Power</th><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">RMSSD</th><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">HF Power</th><th style="text-align:left;padding:8px 10px;border-bottom:1px solid #2a3040;color:#6a8;">Algorithm</th></tr></thead>
-        <tbody id="resultsBody"></tbody>
-      </table>
-    </div>
-    <div id="peakInfo" class="hidden" style="margin-top:12px;padding:10px;background:#1a2a1a;border:1px solid #3a5a3a;border-radius:6px;font-size:0.8rem;">
-      <strong>Detected resonance peak:</strong> <span id="peakRate">—</span> breaths/min — LF power: <span id="peakLf">—</span> ms²
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>How It Works</h2>
-    <p style="font-size:0.8rem;color:#889;line-height:1.6;margin:0;">This simulation models respiratory sinus arrhythmia (RSA): heart-rate oscillates with breathing, and the amplitude peaks at your personal resonance frequency (typically 0.08–0.12 Hz, or 4.8–7.2 breaths/min). LF-HRV power (0.04–0.15 Hz) reflects this resonance. The sweep holds each rate long enough for spectral estimates to stabilize — <strong>20 seconds is too short</strong> (only ~2 breaths at 6/min); the default 3 minutes gives ~18 cycles. Bayesian mode updates a posterior over resonance frequency after each hold, narrowing the next search window. Gold standard uses 10 minutes per rate for high-resolution reference. All physiology is synthetic; no clinical claims.</p>
-  </section>
+  <div class="info">
+    <strong>How this simulation works</strong><br>
+    • A virtual "heart" generates RSA (respiratory sinus arrhythmia) with amplitude following a Lorentzian resonance curve centered at your <strong>true resonance frequency</strong> (default 0.1 Hz = 6 breaths/min).<br>
+    • <strong>Heart-rate swing per breath</strong> (RSA amplitude) is computed each breath cycle — it responds within a few breaths, so 90 s (≈9 breaths at 0.1 Hz) gives a stable median.<br>
+    • <strong>LF-HRV power</strong> (spectral) requires ~2+ minutes per rate for frequency resolution; the simulation models this by adding more measurement noise for shorter holds.<br>
+    • <strong>Coarse sweep</strong> tests rates across your range at the chosen step/hold time. <strong>Refinement</strong> uses golden-section or Bayesian optimization to home in on the peak.<br>
+    • <strong>Guided breathing</strong> runs at the detected rate with vibrotactile cue (160 Hz carrier, exhale-only, raised-cosine envelope) at your chosen exhale:inhale ratio.<br>
+    • <strong>Comparison mode</strong> runs two independent sweeps with identical physiology but different hold durations, showing how short holds produce noisy, unreliable peak detection.
+  </div>
 </div>
-<div class="toast" id="toast"></div>
 
 <script>
-// ===== Physiology Model =====
-class PhysiologyModel {
-  constructor(age, fitness, baselineRmssd) {
-    this.age = age;
-    this.fitness = fitness;
-    this.baselineRmssd = baselineRmssd;
-    // True resonance frequency in Hz (0.08–0.12 Hz typical)
-    // Age: older → lower resonance. Fitness: higher → lower resonance.
-    let baseHz = 0.10;
-    baseHz -= (age - 35) * 0.0008;
-    if (fitness === 'high') baseHz -= 0.008;
-    else if (fitness === 'low') baseHz += 0.005;
-    // Baseline RMSSD correlates with vagal tone → slightly lower resonance
-    baseHz -= (baselineRmssd - 35) * 0.00015;
-    this.trueResonanceHz = Math.max(0.07, Math.min(0.13, baseHz));
-    this.trueResonanceBpm = this.trueResonanceHz * 60;
-    // Noise characteristics
-    this.noiseLevel = fitness === 'high' ? 0.15 : (fitness === 'low' ? 0.35 : 0.25);
-    this.noiseLevel += (age - 35) * 0.003;
-    // Peak sharpness (Q factor)
-    this.peakQ = fitness === 'high' ? 8 : (fitness === 'low' ? 4 : 6);
-    // Max LF power at resonance
-    this.maxLfPower = baselineRmssd * 12 + (fitness === 'high' ? 200 : 0);
-    // HF power baseline (less rate-dependent)
-    this.baseHfPower = baselineRmssd * 8;
-    // RMSSD at resonance
-    this.maxRmssd = baselineRmssd * 2.2;
-    this.minRmssd = baselineRmssd * 0.7;
-    // RNG seed for reproducibility
-    this.seed = Math.floor((age * 1000 + baselineRmssd * 10 + (fitness==='high'?1:fitness==='low'?2:3)) * 1000);
-  }
-  // Deterministic pseudo-random
-  rand() {
-    this.seed = (this.seed * 1664525 + 1013904223) >>> 0;
-    return this.seed / 4294967296;
-  }
-  gaussian(mean = 0, std = 1) {
-    // Box-Muller
-    const u1 = this.rand();
-    const u2 = this.rand();
-    return mean + std * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-  }
-  // Resonance response curve (Lorentzian-ish)
-  resonanceGain(bpm) {
-    const hz = bpm / 60;
-    const delta = hz - this.trueResonanceHz;
-    const gamma = this.trueResonanceHz / this.peakQ;
-    return 1 / (1 + Math.pow(delta / gamma, 2));
-  }
-  // Generate one breath cycle of RR intervals (ms) at given breathing rate
-  generateBreathCycle(bpm, t) {
-    const breathDur = 60000 / bpm; // ms per breath
-    const phase = (t % breathDur) / breathDur;
-    // RSA: sinusoidal HR modulation at breathing frequency
-    const gain = this.resonanceGain(bpm);
-    const rsaAmp = 40 * gain * (0.8 + 0.4 * this.rand()); // ms peak-to-peak
-    const hfJitter = 15 * this.noiseLevel * this.gaussian();
-    const meanRR = 60000 / (60 + 10 * this.gaussian()); // ~60 bpm base
-    const rr = meanRR + rsaAmp * Math.sin(2 * Math.PI * phase) + hfJitter;
-    return Math.max(300, Math.min(1500, rr));
-  }
-  // Compute metrics from RR series (ms)
-  computeMetrics(rrSeries) {
-    if (rrSeries.length < 4) return { lf: 0, rmssd: 0, hf: 0 };
-    // RMSSD
-    let sumSqDiff = 0;
-    for (let i = 1; i < rrSeries.length; i++) {
-      sumSqDiff += Math.pow(rrSeries[i] - rrSeries[i-1], 2);
-    }
-    const rmssd = Math.sqrt(sumSqDiff / (rrSeries.length - 1));
-    // Simple periodogram for LF (0.04–0.15 Hz) and HF (0.15–0.4 Hz)
-    // Resample to 4 Hz
-    const fs = 4;
-    const n = rrSeries.length;
-    const tTotal = rrSeries.reduce((a,b)=>a+b,0) / 1000;
-    const nResamp = Math.floor(tTotal * fs);
-    if (nResamp < 16) return { lf: 0, rmssd, hf: 0 };
-    const interp = [];
-    let t = 0, idx = 0, nextIdx = 1;
-    let cumT = 0;
-    for (let i = 0; i < nResamp; i++) {
-      t = i / fs;
-      while (nextIdx < n && cumT + rrSeries[nextIdx]/1000 < t) {
-        cumT += rrSeries[idx]/1000;
-        idx++; nextIdx++;
-      }
-      const localT = (t - cumT) * 1000;
-      const frac = Math.min(1, Math.max(0, localT / rrSeries[idx]));
-      interp.push(rrSeries[idx] * (1-frac) + (rrSeries[nextIdx]||rrSeries[idx]) * frac);
-    }
-    // Detrend
-    const mean = interp.reduce((a,b)=>a+b,0)/interp.length;
-    for (let i=0;i<interp.length;i++) interp[i] -= mean;
-    // Hann window
-    for (let i=0;i<interp.length;i++) interp[i] *= 0.5 * (1 - Math.cos(2*Math.PI*i/(interp.length-1)));
-    // FFT (real, simple)
-    const N = interp.length;
-    const freqs = []; const mags = [];
-    for (let k=1; k<N/2; k++) {
-      let re=0, im=0;
-      for (let n=0; n<N; n++) {
-        const phi = 2*Math.PI*k*n/N;
-        re += interp[n] * Math.cos(phi);
-        im -= interp[n] * Math.sin(phi);
-      }
-      const mag = Math.sqrt(re*re + im*im);
-      const f = k * fs / N;
-      if (f <= 0.5) { freqs.push(f); mags.push(mag); }
-    }
-    let lf=0, hf=0;
-    for (let i=0;i<freqs.length;i++) {
-      const p = mags[i]*mags[i];
-      if (freqs[i] >= 0.04 && freqs[i] < 0.15) lf += p;
-      else if (freqs[i] >= 0.15 && freqs[i] <= 0.4) hf += p;
-    }
-    return { lf: lf * 1000, rmssd, hf: hf * 1000 }; // scale for readability
-  }
-}
+// ===== PHYSIOLOGICAL MODEL =====
+const Physio = {
+  // Lorentzian resonance curve: amplitude = peak / (1 + ((f - f0) / (width/2))^2)
+  resonanceAmplitude(f, f0, width, peak = 1.0) {
+    const halfWidth = width / 2;
+    return peak / (1 + Math.pow((f - f0) / halfWidth, 2));
+  },
 
-// ===== Bayesian Adaptive Algorithm =====
-class BayesianSweep {
-  constructor(rateMin, rateMax, trueResonance) {
-    this.rateMin = rateMin;
-    this.rateMax = rateMax;
-    this.trueResonance = trueResonance; // bpm
-    // Prior: uniform over range
-    this.mu = (rateMin + rateMax) / 2;
-    this.sigma = (rateMax - rateMin) / 2;
-    this.history = []; // {rate, lf}
-  }
-  update(rate, lfPower) {
-    this.history.push({rate, lf: lfPower});
-    // Likelihood: LF power ~ Gaussian centered at true resonance
-    // Use observed LF as evidence
-    const likelihoodSigma = 0.8; // breaths/min
-    // Posterior update (conjugate Gaussian)
-    const priorPrec = 1 / (this.sigma * this.sigma);
-    const likePrec = 1 / (likelihoodSigma * likelihoodSigma);
-    // Likelihood mean is the rate that would produce this LF
-    // Invert resonance curve roughly: assume LF peaks at true resonance
-    // Simple: weight rate by LF power
-    const weightedSum = this.history.reduce((s,h)=>s+h.rate*h.lf,0);
-    const weightSum = this.history.reduce((s,h)=>s+h.lf,0);
-    const likeMean = weightSum > 0 ? weightedSum / weightSum : this.mu;
-    const postPrec = priorPrec + this.history.length * likePrec;
-    this.mu = (this.mu * priorPrec + likeMean * likePrec * this.history.length) / postPrec;
-    this.sigma = 1 / Math.sqrt(postPrec);
-    // Clamp
-    this.mu = Math.max(this.rateMin, Math.min(this.rateMax, this.mu));
-    this.sigma = Math.max(0.15, Math.min(this.sigma, (this.rateMax - this.rateMin)/2));
-  }
-  nextRates(n = 3) {
-    // Return n rates spaced around current posterior mean
-    const step = Math.max(0.5, this.sigma * 1.5);
-    const rates = [];
-    for (let i = -Math.floor((n-1)/2); i <= Math.floor(n/2); i++) {
-      const r = this.mu + i * step;
-      if (r >= this.rateMin && r <= this.rateMax) rates.push(Math.round(r * 2) / 2);
-    }
-    // Deduplicate & sort
-    return [...new Set(rates)].sort((a,b)=>a-b);
-  }
-  getPosterior() { return { mu: this.mu, sigma: this.sigma }; }
-}
+  // Heart-rate swing per breath (RSA amplitude) in ms
+  // At resonance: ~80-120 ms swing for healthy adult; off-resonance: ~10-30 ms
+  swingPerBreath(f, f0, width, noise, peakSwing = 100) {
+    const amp = this.resonanceAmplitude(f, f0, width, peakSwing);
+    const noiseVal = (Math.random() - 0.5) * 2 * noise * peakSwing;
+    return Math.max(5, amp + noiseVal);
+  },
 
-// ===== Chart Rendering =====
-class Chart {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.data = { lf: [], rmssd: [], hf: [], time: [], rate: [] };
-    this.rateMarkers = []; // {x, rate, startIdx, endIdx}
-    this.currentRate = null;
-    this.width = 0; this.height = 0;
-    this.dpr = window.devicePixelRatio || 1;
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
+  // LF-HRV power (ms^2) — spectral measure, noisier for short windows
+  lfHrvPower(f, f0, width, noise, holdSeconds, peakPower = 2500) {
+    const amp = this.resonanceAmplitude(f, f0, width, peakPower);
+    // Spectral estimation variance ~ 1/sqrt(T * df); simplify: noise scales with 1/sqrt(holdSeconds)
+    const noiseScale = noise * peakPower * Math.max(0.3, 60 / Math.sqrt(holdSeconds));
+    const noiseVal = (Math.random() - 0.5) * 2 * noiseScale;
+    return Math.max(100, amp + noiseVal);
   }
-  resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    this.width = rect.width;
-    this.height = rect.height;
-    this.canvas.width = this.width * this.dpr;
-    this.canvas.height = this.height * this.dpr;
-    this.ctx.scale(this.dpr, this.dpr);
-    this.render();
-  }
-  addPoint(t, lf, rmssd, hf, rate) {
-    this.data.time.push(t);
-    this.data.lf.push(lf);
-    this.data.rmssd.push(rmssd);
-    this.data.hf.push(hf);
-    this.data.rate.push(rate);
-    if (this.data.time.length > 1) {
-      const lastRate = this.data.rate[this.data.rate.length-2];
-      if (rate !== lastRate) {
-        this.rateMarkers.push({ idx: this.data.time.length-1, rate, time: t });
-      }
-    } else {
-      this.rateMarkers.push({ idx: 0, rate, time: t });
-    }
-    this.currentRate = rate;
-    this.render();
-  }
-  clear() {
-    this.data = { lf: [], rmssd: [], hf: [], time: [], rate: [] };
-    this.rateMarkers = [];
-    this.currentRate = null;
-    this.render();
-  }
-  render() {
-    const ctx = this.ctx;
-    const w = this.width, h = this.height;
-    ctx.clearRect(0,0,w,h);
-    if (this.data.time.length < 2) return;
-    const tMin = this.data.time[0];
-    const tMax = this.data.time[this.data.time.length-1];
-    const tSpan = Math.max(1, tMax - tMin);
-    // Scales
-    const lfMax = Math.max(100, ...this.data.lf, ...this.data.hf);
-    const rmssdMax = Math.max(50, ...this.data.rmssd);
-    // We'll plot all on shared y (normalize)
-    const pad = 40;
-    const plotW = w - pad - 10;
-    const plotH = h - pad - 10;
-    const x = (t) => pad + (t - tMin) / tSpan * plotW;
-    const yLf = (v) => h - pad - (v / lfMax) * plotH;
-    const yRmssd = (v) => h - pad - (v / rmssdMax) * plotH;
-    const yHf = (v) => h - pad - (v / lfMax) * plotH;
-    // Grid
-    ctx.strokeStyle = '#1a1f2e';
-    ctx.lineWidth = 1;
-    for (let i=0;i<=4;i++) {
-      const y = pad + i * plotH/4;
-      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w-10, y); ctx.stroke();
-    }
-    for (let i=0;i<=6;i++) {
-      const xx = pad + i * plotW/6;
-      ctx.beginPath(); ctx.moveTo(xx, pad); ctx.lineTo(xx, h-pad); ctx.stroke();
-    }
-    // Rate background bands
-    ctx.fillStyle = 'rgba(255,255,255,0.02)';
-    for (let i=0;i<this.rateMarkers.length;i++) {
-      const m = this.rateMarkers[i];
-      const nextM = this.rateMarkers[i+1];
-      const x1 = x(m.time);
-      const x2 = nextM ? x(nextM.time) : w-10;
-      if (i % 2 === 0) ctx.fillRect(x1, pad, x2-x1, plotH);
-    }
-    // Rate labels
-    ctx.font = '10px system-ui';
-    ctx.fillStyle = '#577';
-    for (const m of this.rateMarkers) {
-      ctx.fillText(m.rate + ' bpm', x(m.time)+2, pad+12);
-    }
-    // Current rate indicator
-    if (this.currentRate !== null) {
-      const currX = x(this.data.time[this.data.time.length-1]);
-      ctx.strokeStyle = 'rgba(120,255,120,0.5)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4,4]);
-      ctx.beginPath(); ctx.moveTo(currX, pad); ctx.lineTo(currX, h-pad); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    // Plot lines
-    const plotLine = (data, yFn, color) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.5;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let i=0;i<data.length;i++) {
-        const xx = x(this.data.time[i]);
-        const yy = yFn(data[i]);
-        if (i===0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
-      }
-      ctx.stroke();
-    };
-    plotLine(this.data.hf, yHf, '#fa4');
-    plotLine(this.data.lf, yLf, '#4af');
-    plotLine(this.data.rmssd, yRmssd, '#8f8');
-  }
-}
-
-// ===== Main App =====
-const chart = new Chart(document.getElementById('chart'));
-let model = null;
-let bayesian = null;
-let running = false;
-let paused = false;
-let simTime = 0;
-let currentRateIdx = 0;
-let rates = [];
-let holdDuration = 180;
-let rateStartTime = 0;
-let rrBuffer = [];
-let lastBreathTime = 0;
-let breathPhase = 0;
-let animationId = null;
-let results = [];
-let algoMode = 'bayesian';
-
-const els = {
-  age: document.getElementById('age'),
-  fitness: document.getElementById('fitness'),
-  baselineRmssd: document.getElementById('baselineRmssd'),
-  rmssdVal: document.getElementById('rmssdVal'),
-  holdDur: document.getElementById('holdDur'),
-  holdDurVal: document.getElementById('holdDurVal'),
-  algo: document.getElementById('algo'),
-  algoDesc: document.getElementById('algoDesc'),
-  rateMin: document.getElementById('rateMin'),
-  rateMax: document.getElementById('rateMax'),
-  trueRes: document.getElementById('trueRes'),
-  trueResBpm: document.getElementById('trueResBpm'),
-  noiseLevel: document.getElementById('noiseLevel'),
-  currRate: document.getElementById('currRate'),
-  currRateHz: document.getElementById('currRateHz'),
-  status: document.getElementById('status'),
-  progressFill: document.getElementById('progressFill'),
-  breathIndicator: document.getElementById('breathIndicator'),
-  liveLf: document.getElementById('liveLf'),
-  liveRmssd: document.getElementById('liveRmssd'),
-  liveHf: document.getElementById('liveHf'),
-  liveElapsed: document.getElementById('liveElapsed'),
-  btnStart: document.getElementById('btnStart'),
-  btnPause: document.getElementById('btnPause'),
-  btnReset: document.getElementById('btnReset'),
-  btnExport: document.getElementById('btnExport'),
-  btnClear: document.getElementById('btnClear'),
-  resultsBody: document.getElementById('resultsBody'),
-  peakInfo: document.getElementById('peakInfo'),
-  peakRate: document.getElementById('peakRate'),
-  peakLf: document.getElementById('peakLf'),
-  toast: document.getElementById('toast'),
 };
 
-function updateProfile() {
-  model = new PhysiologyModel(
-    parseInt(els.age.value),
-    els.fitness.value,
-    parseInt(els.baselineRmssd.value)
-  );
-  els.trueRes.textContent = model.trueResonanceHz.toFixed(3) + ' Hz';
-  els.trueResBpm.textContent = model.trueResonanceBpm.toFixed(1) + ' bpm';
-  els.noiseLevel.textContent = (model.noiseLevel*100).toFixed(0) + '%';
-  els.rmssdVal.textContent = els.baselineRmssd.value;
-  // Reset rates for fixed/gold modes
-  if (algoMode !== 'bayesian') buildRateList();
+// ===== STATE =====
+const state = {
+  trueF0: 0.1,
+  width: 0.025,
+  noise: 0.15,
+  driftPerMin: 0,
+  sweepMin: 0.06,
+  sweepMax: 0.11,
+  stepBpm: 0.5,
+  holdTime: 90,
+  refineMethod: 'golden',
+  refineSteps: 8,
+  
+  // Runtime
+  phase: 'idle', // idle, sweeping, refining, guided, comparing
+  sweepData: [], // {rateHz, swing, lfPower, holdSec, breathCount}
+  refineData: [],
+  currentRateIdx: 0,
+  currentHoldStart: 0,
+  currentBreaths: [],
+  detectedPeak: null,
+  guidedRate: null,
+  guidedPhase: 'inhale', // inhale, exhale
+  guidedPhaseStart: 0,
+  guidedBreathCount: 0,
+  animationId: null,
+  compareShortHold: 20,
+  compareLongHold: 180,
+  compareShortData: null,
+  compareLongData: null
+};
+
+// ===== DOM ELEMENTS =====
+const els = {
+  trueResonance: document.getElementById('trueResonance'),
+  trueResonanceVal: document.getElementById('trueResonanceVal'),
+  resonanceWidth: document.getElementById('resonanceWidth'),
+  resonanceWidthVal: document.getElementById('resonanceWidthVal'),
+  noiseLevel: document.getElementById('noiseLevel'),
+  noiseLevelVal: document.getElementById('noiseLevelVal'),
+  driftPerMin: document.getElementById('driftPerMin'),
+  driftPerMinVal: document.getElementById('driftPerMinVal'),
+  sweepMin: document.getElementById('sweepMin'),
+  sweepMax: document.getElementById('sweepMax'),
+  stepSize: document.getElementById('stepSize'),
+  holdTime: document.getElementById('holdTime'),
+  refineMethod: document.getElementById('refineMethod'),
+  refineSteps: document.getElementById('refineSteps'),
+  btnSweep: document.getElementById('btnSweep'),
+  btnRefine: document.getElementById('btnRefine'),
+  btnGuided: document.getElementById('btnGuided'),
+  btnReset: document.getElementById('btnReset'),
+  status: document.getElementById('status'),
+  breathRing: document.getElementById('breathRing'),
+  breathPhase: document.getElementById('breathPhase'),
+  breathCount: document.getElementById('breathCount'),
+  breathHaptic: document.getElementById('breathHaptic'),
+  breathHapticBar: document.getElementById('breathHapticBar'),
+  chartWrapper: document.getElementById('chartWrapper'),
+  chartLegend: document.getElementById('chartLegend'),
+  results: document.getElementById('results'),
+  compareToggle: document.getElementById('compareToggle'),
+  compareToggleVisual: document.getElementById('compareToggleVisual'),
+  shortHold: document.getElementById('shortHold'),
+  longHold: document.getElementById('longHold'),
+  btnCompare: document.getElementById('btnCompare'),
+  comparePanels: document.getElementById('comparePanels'),
+  shortHoldLabel: document.getElementById('shortHoldLabel'),
+  longHoldLabel: document.getElementById('longHoldLabel'),
+  shortChartWrapper: document.getElementById('shortChartWrapper'),
+  longChartWrapper: document.getElementById('longChartWrapper'),
+  shortResults: document.getElementById('shortResults'),
+  longResults: document.getElementById('longResults')
+};
+
+// ===== CANVAS CHART RENDERING =====
+function createChartCanvas(wrapper, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width * window.devicePixelRatio;
+  canvas.height = height * window.devicePixelRatio;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  wrapper.innerHTML = '';
+  wrapper.appendChild(canvas);
+  return { canvas, ctx, width, height };
 }
 
-function buildRateList() {
-  const min = parseFloat(els.rateMin.value);
-  const max = parseFloat(els.rateMax.value);
-  rates = [];
-  for (let r = min; r <= max + 0.001; r += 0.5) {
-    rates.push(Math.round(r * 2) / 2);
+function drawChart(ctx, width, height, data, options = {}) {
+  const { xKey = 'rateHz', yKey = 'swing', yLabel = 'Swing (ms)', color = '#00d4aa', showPeak = true, peakRate = null, trueF0 = null, sweepRange = null } = options;
+  ctx.clearRect(0, 0, width, height);
+  
+  const padding = { top: 20, right: 20, bottom: 40, left: 50 };
+  const plotW = width - padding.left - padding.right;
+  const plotH = height - padding.top - padding.bottom;
+  
+  // Data bounds
+  const rates = data.map(d => d[xKey]);
+  const values = data.map(d => d[yKey]);
+  const minRate = sweepRange ? sweepRange[0] : Math.min(...rates);
+  const maxRate = sweepRange ? sweepRange[1] : Math.max(...rates);
+  const minVal = Math.min(...values, 0);
+  const maxVal = Math.max(...values);
+  
+  const xScale = (r) => padding.left + ((r - minRate) / (maxRate - minRate)) * plotW;
+  const yScale = (v) => padding.top + plotH - ((v - minVal) / (maxVal - minVal + 1e-9)) * plotH;
+  
+  // Grid
+  ctx.strokeStyle = '#2a2f3a';
+  ctx.lineWidth = 1;
+  ctx.font = '10px system-ui';
+  ctx.fillStyle = '#6b7280';
+  
+  // Vertical grid (rates)
+  for (let i = 0; i <= 5; i++) {
+    const r = minRate + (maxRate - minRate) * i / 5;
+    const x = xScale(r);
+    ctx.beginPath(); ctx.moveTo(x, padding.top); ctx.lineTo(x, height - padding.bottom); ctx.stroke();
+    ctx.fillText((r * 60).toFixed(1), x - 15, height - padding.bottom + 18);
   }
-}
-
-function initBayesian() {
-  bayesian = new BayesianSweep(
-    parseFloat(els.rateMin.value),
-    parseFloat(els.rateMax.value),
-    model.trueResonanceBpm
-  );
-  // Initial rates: 3 around center
-  const center = (parseFloat(els.rateMin.value) + parseFloat(els.rateMax.value)) / 2;
-  rates = [center - 1, center - 0.5, center, center + 0.5, center + 1]
-    .filter(r => r >= parseFloat(els.rateMin.value) && r <= parseFloat(els.rateMax.value))
-    .map(r => Math.round(r * 2) / 2);
-}
-
-function updateAlgoDesc() {
-  algoMode = els.algo.value;
-  const descs = {
-    fixed: 'Fixed sweep tests every rate in the range sequentially. Simple but time-consuming.',
-    bayesian: 'Bayesian mode starts wide, then focuses on the promising region after each hold using a Gaussian posterior over resonance frequency.',
-    gold: 'Gold standard holds each rate for 10 minutes (overriding hold duration) for high-resolution reference.'
-  };
-  els.algoDesc.textContent = descs[algoMode];
-  if (algoMode !== 'bayesian') buildRateList();
-  else if (model) initBayesian();
-}
-
-els.age.addEventListener('change', updateProfile);
-els.fitness.addEventListener('change', updateProfile);
-els.baselineRmssd.addEventListener('input', updateProfile);
-els.holdDur.addEventListener('input', () => {
-  holdDuration = parseInt(els.holdDur.value);
-  els.holdDurVal.textContent = holdDuration + ' s (' + (holdDuration/60).toFixed(1) + ' min)';
-});
-els.algo.addEventListener('change', updateAlgoDesc);
-els.rateMin.addEventListener('change', () => { if (algoMode !== 'bayesian') buildRateList(); else if (model) initBayesian(); });
-els.rateMax.addEventListener('change', () => { if (algoMode !== 'bayesian') buildRateList(); else if (model) initBayesian(); });
-
-function showToast(msg) {
-  els.toast.textContent = msg;
-  els.toast.classList.add('show');
-  setTimeout(() => els.toast.classList.remove('show'), 2500);
-}
-
-function fmtTime(s) {
-  const m = Math.floor(s/60);
-  const sec = Math.floor(s%60);
-  return m + ':' + sec.toString().padStart(2,'0');
-}
-
-function startSweep() {
-  if (!model) { updateProfile(); }
-  if (running) return;
-  running = true;
-  paused = false;
-  simTime = 0;
-  currentRateIdx = 0;
-  rrBuffer = [];
-  lastBreathTime = 0;
-  breathPhase = 0;
-  results = [];
-  chart.clear();
-  els.resultsBody.innerHTML = '';
-  els.peakInfo.classList.add('hidden');
-  
-  if (algoMode === 'bayesian') initBayesian();
-  else buildRateList();
-  
-  if (algoMode === 'gold') holdDuration = 600;
-  
-  els.btnStart.disabled = true;
-  els.btnPause.disabled = false;
-  els.btnReset.disabled = false;
-  els.btnExport.disabled = true;
-  els.btnClear.disabled = true;
-  els.breathIndicator.classList.add('active');
-  
-  rateStartTime = 0;
-  nextRate();
-  animationId = requestAnimationFrame(simLoop);
-}
-
-function nextRate() {
-  if (currentRateIdx >= rates.length) {
-    finishSweep();
-    return;
-  }
-  rateStartTime = simTime;
-  updateStatus();
-}
-
-function finishSweep() {
-  running = false;
-  cancelAnimationFrame(animationId);
-  els.btnStart.disabled = false;
-  els.btnPause.disabled = true;
-  els.btnReset.disabled = false;
-  els.btnExport.disabled = false;
-  els.btnClear.disabled = false;
-  els.breathIndicator.classList.remove('active');
-  els.status.textContent = 'Sweep complete';
-  els.progressFill.style.width = '100%';
-  detectPeak();
-  showToast('Sweep complete — ' + results.length + ' rates tested');
-}
-
-function detectPeak() {
-  if (results.length === 0) return;
-  let best = results[0];
-  for (const r of results) if (r.lf > best.lf) best = r;
-  els.peakRate.textContent = best.rate.toFixed(1);
-  els.peakLf.textContent = best.lf.toFixed(0);
-  els.peakInfo.classList.remove('hidden');
-}
-
-function pauseSweep() {
-  paused = !paused;
-  els.btnPause.textContent = paused ? 'Resume' : 'Pause';
-  els.status.textContent = paused ? 'Paused at ' + rates[currentRateIdx] + ' bpm' : 'Running…';
-  if (!paused) animationId = requestAnimationFrame(simLoop);
-  else cancelAnimationFrame(animationId);
-}
-
-function resetSweep() {
-  running = false;
-  paused = false;
-  cancelAnimationFrame(animationId);
-  simTime = 0;
-  currentRateIdx = 0;
-  rrBuffer = [];
-  chart.clear();
-  els.resultsBody.innerHTML = '';
-  els.peakInfo.classList.add('hidden');
-  els.btnStart.disabled = false;
-  els.btnPause.disabled = true;
-  els.btnReset.disabled = true;
-  els.btnExport.disabled = true;
-  els.btnClear.disabled = true;
-  els.breathIndicator.classList.remove('active');
-  els.status.textContent = 'Configure profile and press Start';
-  els.progressFill.style.width = '0%';
-  els.currRate.textContent = '—';
-  els.currRateHz.textContent = '(— Hz)';
-  els.liveLf.textContent = '—';
-  els.liveRmssd.textContent = '—';
-  els.liveHf.textContent = '—';
-  els.liveElapsed.textContent = '0:00';
-}
-
-function clearResults() {
-  results = [];
-  els.resultsBody.innerHTML = '';
-  els.peakInfo.classList.add('hidden');
-  chart.clear();
-  showToast('Results cleared');
-}
-
-function exportCSV() {
-  if (results.length === 0) return;
-  let csv = 'rate_bpm,duration_s,lf_power_ms2,rmssd_ms,hf_power_ms2,algorithm\n';
-  for (const r of results) {
-    csv += `${r.rate},${r.duration},${r.lf.toFixed(2)},${r.rmssd.toFixed(2)},${r.hf.toFixed(2)},${algoMode}\n`;
-  }
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `resonance_sweep_${Date.now()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast('CSV exported');
-}
-
-els.btnStart.addEventListener('click', startSweep);
-els.btnPause.addEventListener('click', pauseSweep);
-els.btnReset.addEventListener('click', resetSweep);
-els.btnExport.addEventListener('click', exportCSV);
-els.btnClear.addEventListener('click', clearResults);
-
-function simLoop(timestamp) {
-  if (!running || paused) return;
-  // Simulate 100ms steps
-  const dt = 100; // ms
-  simTime += dt;
-  
-  const rate = rates[currentRateIdx];
-  const hz = rate / 60;
-  const breathDur = 60000 / rate;
-  
-  // Generate RR for this 100ms window
-  // How many beats in 100ms at ~60bpm? ~0.1 beats. We'll accumulate time and emit beats.
-  // Simpler: generate one RR per call using model's breath cycle
-  const rr = model.generateBreathCycle(rate, simTime);
-  rrBuffer.push(rr);
-  
-  // Update breath indicator phase
-  breathPhase = (simTime % breathDur) / breathDur;
-  const scale = 1 + 0.15 * Math.sin(2 * Math.PI * breathPhase);
-  els.breathIndicator.style.transform = `scale(${scale})`;
-  
-  // Compute metrics every 2 seconds (20 sim steps)
-  if (simTime % 2000 < dt) {
-    const metrics = model.computeMetrics(rrBuffer);
-    chart.addPoint(simTime/1000, metrics.lf, metrics.rmssd, metrics.hf, rate);
-    els.liveLf.textContent = metrics.lf.toFixed(0);
-    els.liveRmssd.textContent = metrics.rmssd.toFixed(1);
-    els.liveHf.textContent = metrics.hf.toFixed(0);
-    els.liveElapsed.textContent = fmtTime(simTime/1000);
+  // Horizontal grid
+  for (let i = 0; i <= 4; i++) {
+    const v = minVal + (maxVal - minVal) * i / 4;
+    const y = yScale(v);
+    ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(width - padding.right, y); ctx.stroke();
+    ctx.fillText(Math.round(v), padding.left - 42, y + 3);
   }
   
-  // Progress
-  const elapsed = simTime - rateStartTime;
-  const progress = Math.min(1, elapsed / (holdDuration * 1000));
-  els.progressFill.style.width = (progress * 100) + '%';
+  // Axes labels
+  ctx.fillStyle = '#e8eaf0';
+  ctx.font = '12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('Breathing Rate (breaths/min)', width / 2, height - 8);
+  ctx.save();
+  ctx.translate(12, height / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText(yLabel, 0, 0);
+  ctx.restore();
   
-  // Check if hold complete
-  if (elapsed >= holdDuration * 1000) {
-    // Final metrics for this rate
-    const metrics = model.computeMetrics(rrBuffer);
-    results.push({
-      rate,
-      duration: holdDuration,
-      lf: metrics.lf,
-      rmssd: metrics.rmssd,
-      hf: metrics.hf
+  // True resonance line
+  if (trueF0) {
+    ctx.strokeStyle = '#ef444480';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(xScale(trueF0), padding.top);
+    ctx.lineTo(xScale(trueF0), height - padding.bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ef4444';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('True f₀', xScale(trueF0), padding.top - 4);
+  }
+  
+  // Sweep range markers
+  if (sweepRange) {
+    ctx.strokeStyle = '#00d4aa80';
+    ctx.lineWidth = 1;
+    [sweepRange[0], sweepRange[1]].forEach(r => {
+      ctx.beginPath();
+      ctx.moveTo(xScale(r), padding.top);
+      ctx.lineTo(xScale(r), height - padding.bottom);
+      ctx.stroke();
     });
-    addResultRow(results.length-1, rate, holdDuration, metrics.lf, metrics.rmssd, metrics.hf);
-    
-    // Bayesian update
-    if (algoMode === 'bayesian') {
-      bayesian.update(rate, metrics.lf);
-      const next = bayesian.nextRates(3);
-      // Replace remaining rates with Bayesian suggestions
-      rates = rates.slice(0, currentRateIdx+1).concat(next.filter(r => !rates.slice(0, currentRateIdx+1).includes(r)));
-    }
-    
-    currentRateIdx++;
-    rrBuffer = [];
-    nextRate();
   }
   
-  updateStatus();
-  animationId = requestAnimationFrame(simLoop);
+  // Data line
+  if (data.length > 1) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    data.forEach((d, i) => {
+      const x = xScale(d[xKey]);
+      const y = yScale(d[yKey]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  
+  // Data points
+  ctx.fillStyle = color;
+  data.forEach(d => {
+    ctx.beginPath();
+    ctx.arc(xScale(d[xKey]), yScale(d[yKey]), 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  // Peak marker
+  if (showPeak && peakRate) {
+    const peakData = data.find(d => Math.abs(d[xKey] - peakRate) < 1e-4);
+    if (peakData) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(xScale(peakRate), yScale(peakData[yKey]), 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '10px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Peak', xScale(peakRate), yScale(peakData[yKey]) - 14);
+    }
+  }
 }
 
-function updateStatus() {
-  if (!running) return;
-  const rate = rates[currentRateIdx]; els.currRate.textContent = rate.toFixed(1); els.currRateHz.textContent = '(' + (rate/60).toFixed(3) + ' Hz)';
-  const elapsed = simTime - rateStartTime;
-  const remain = Math.max(0, holdDuration - elapsed/1000);
-  els.status.textContent = `Rate ${currentRateIdx+1}/${rates.length}: ${rate} bpm — ${fmtTime(remain)} remaining`;
+// ===== SIMULATION LOGIC =====
+function hzToBpm(hz) { return hz * 60; }
+function bpmToHz(bpm) { return bpm / 60; }
+
+function generateSweepRates(minHz, maxHz, stepBpm) {
+  const stepHz = stepBpm / 60;
+  const rates = [];
+  for (let f = minHz; f <= maxHz + 1e-9; f += stepHz) {
+    rates.push(parseFloat(f.toFixed(4)));
+  }
+  return rates;
 }
 
-function addResultRow(idx, rate, dur, lf, rmssd, hf) {
-  const tr = document.createElement('tr');
-  tr.innerHTML = `
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;">${rate.toFixed(1)}</td>
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;">${dur}</td>
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;">${lf.toFixed(0)}</td>
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;">${rmssd.toFixed(1)}</td>
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;">${hf.toFixed(0)}</td>
-    <td style="padding:6px 10px;border-bottom:1px solid #1e2330;color:#789;">${algoMode}</td>
+function simulateHold(rateHz, holdSeconds, trueF0, width, noise, driftPerMin = 0) {
+  const breathsPerMin = rateHz * 60;
+  const breathPeriod = 60 / breathsPerMin; // seconds per breath
+  const numBreaths = Math.max(1, Math.floor(holdSeconds / breathPeriod));
+  
+  let swings = [];
+  let lfPowers = [];
+  
+  for (let b = 0; b < numBreaths; b++) {
+    // Drift: resonance shifts slightly during hold
+    const t = (b * breathPeriod) / 60; // minutes elapsed
+    const driftedF0 = trueF0 + driftPerMin * t;
+    
+    const swing = Physio.swingPerBreath(rateHz, driftedF0, width, noise);
+    swings.push(swing);
+  }
+  
+  // LF-HRV power estimate for this hold
+  const lfPower = Physio.lfHrvPower(rateHz, trueF0, width, noise, holdSeconds);
+  
+  return {
+    rateHz,
+    swing: swings.length ? median(swings) : 0,
+    lfPower,
+    holdSec: holdSeconds,
+    breathCount: numBreaths,
+    rawSwings: swings
+  };
+}
+
+function median(arr) {
+  const sorted = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function findPeakRate(data, key = 'swing') {
+  if (!data.length) return null;
+  let best = data[0];
+  for (const d of data) if (d[key] > best[key]) best = d;
+  return best.rateHz;
+}
+
+// Golden-section search
+function goldenSectionSearch(f, a, b, steps, trueF0, width, noise, holdSeconds) {
+  const phi = (Math.sqrt(5) - 1) / 2; // ~0.618
+  let c = b - phi * (b - a);
+  let d = a + phi * (b - a);
+  let fc = f(c);
+  let fd = f(d);
+  const history = [{rateHz: c, swing: fc}, {rateHz: d, swing: fd}];
+  
+  for (let i = 0; i < steps - 2; i++) {
+    if (fc < fd) {
+      a = c;
+      c = d;
+      fc = fd;
+      d = a + phi * (b - a);
+      fd = f(d);
+    } else {
+      b = d;
+      d = c;
+      fd = fc;
+      c = b - phi * (b - a);
+      fc = f(c);
+    }
+    history.push({rateHz: d, swing: fd});
+  }
+  return { peakRate: (a + b) / 2, history };
+}
+
+// Simple Bayesian optimization (GP-UCB with RBF kernel)
+function bayesianOptimization(f, a, b, steps, trueF0, width, noise, holdSeconds) {
+  const X = [];
+  const y = [];
+  const history = [];
+  
+  // Initial random points
+  for (let i = 0; i < 2; i++) {
+    const x = a + Math.random() * (b - a);
+    const val = f(x);
+    X.push(x); y.push(val);
+    history.push({rateHz: x, swing: val});
+  }
+  
+  const kernel = (x1, x2, l = 0.01) => Math.exp(-0.5 * Math.pow((x1 - x2) / l, 2));
+  
+  for (let i = 2; i < steps; i++) {
+    // UCB acquisition
+    let bestX = a, bestAcq = -Infinity;
+    for (let cand = a; cand <= b; cand += (b - a) / 100) {
+      // GP prediction
+      const K = X.map(x => kernel(cand, x));
+      const Kxx = X.map((xi, j) => X.map(xj => kernel(xi, xj)));
+      // Simplified: just use mean prediction with exploration bonus
+      let mean = 0;
+      if (X.length) {
+        // Simple inverse-distance weighting as proxy
+        let wSum = 0, wySum = 0;
+        X.forEach((xi, j) => {
+          const w = kernel(cand, xi);
+          wSum += w; wySum += w * y[j];
+        });
+        mean = wSum ? wySum / wSum : 0;
+      }
+      const uncertainty = 1 / (1 + X.filter(xi => Math.abs(xi - cand) < 0.005).length);
+      const acq = mean + 0.5 * uncertainty;
+      if (acq > bestAcq) { bestAcq = acq; bestX = cand; }
+    }
+    const val = f(bestX);
+    X.push(bestX); y.push(val);
+    history.push({rateHz: bestX, swing: val});
+  }
+  
+  // Return best observed
+  let bestIdx = 0;
+  y.forEach((v, i) => { if (v > y[bestIdx]) bestIdx = i; });
+  return { peakRate: X[bestIdx], history };
+}
+
+// ===== UI UPDATE FUNCTIONS =====
+function updateParamDisplays() {
+  els.trueResonanceVal.textContent = `${state.trueF0.toFixed(3)} Hz (${hzToBpm(state.trueF0).toFixed(1)} br/min)`;
+  els.resonanceWidthVal.textContent = `${state.width.toFixed(3)} Hz`;
+  els.noiseLevelVal.textContent = state.noise.toFixed(2);
+  els.driftPerMinVal.textContent = `${state.driftPerMin.toFixed(4)} Hz/min`;
+}
+
+function setStatus(text, type = '') {
+  els.status.textContent = text;
+  els.status.className = 'status active ' + type;
+}
+
+function clearStatus() {
+  els.status.className = 'status';
+  els.status.textContent = '';
+}
+
+function renderMainChart() {
+  const wrapper = els.chartWrapper;
+  const rect = wrapper.getBoundingClientRect();
+  const width = rect.width || 400;
+  const height = 300;
+  const { ctx } = createChartCanvas(wrapper, width, height);
+  
+  const allData = [...state.sweepData, ...state.refineData];
+  const peakRate = state.detectedPeak;
+  
+  drawChart(ctx, width, height, allData, {
+    xKey: 'rateHz',
+    yKey: 'swing',
+    yLabel: 'Median Swing per Breath (ms)',
+    color: '#00d4aa',
+    showPeak: !!peakRate,
+    peakRate,
+    trueF0: state.trueF0,
+    sweepRange: [state.sweepMin, state.sweepMax]
+  });
+  
+  // Legend
+  els.chartLegend.innerHTML = `
+    <span class="legend-item"><span class="legend-color" style="background:#00d4aa"></span>Coarse sweep</span>
+    <span class="legend-item"><span class="legend-color" style="background:#f59e0b"></span>Refinement</span>
+    <span class="legend-item"><span class="legend-color" style="background:#ef444480; border:1px dashed #ef4444"></span>True resonance</span>
   `;
-  els.resultsBody.appendChild(tr);
 }
+
+function renderResults() {
+  const peakRate = state.detectedPeak;
+  const peakBpm = peakRate ? hzToBpm(peakRate).toFixed(1) : '—';
+  const trueBpm = hzToBpm(state.trueF0).toFixed(1);
+  const error = peakRate ? Math.abs(peakRate - state.trueF0) * 60 : '—';
+  
+  els.results.innerHTML = `
+    <div class="result-item">
+      <div class="result-label">Detected Peak</div>
+      <div class="result-value bpm">${peakBpm} br/min</div>
+    </div>
+    <div class="result-item">
+      <div class="result-label">True Resonance</div>
+      <div class="result-value">${trueBpm} br/min</div>
+    </div>
+    <div class="result-item">
+      <div class="result-label">Error</div>
+      <div class="result-value ${error !== '—' && error > 0.5 ? 'bpm' : ''}">${error !== '—' ? error.toFixed(2) : '—'} br/min</div>
+    </div>
+  `;
+}
+
+function renderComparisonCharts() {
+  if (!state.compareShortData || !state.compareLongData) return;
+  
+  // Short hold
+  {
+    const wrapper = els.shortChartWrapper;
+    const rect = wrapper.getBoundingClientRect();
+    const width = rect.width || 300;
+    const height = 200;
+    const { ctx } = createChartCanvas(wrapper, width, height);
+    const peak = findPeakRate(state.compareShortData);
+    drawChart(ctx, width, height, state.compareShortData, {
+      yKey: 'swing', yLabel: 'Swing (ms)', color: '#ef4444',
+      showPeak: !!peak, peakRate: peak, trueF0: state.trueF0
+    });
+    const peakBpm = peak ? hzToBpm(peak).toFixed(1) : '—';
+    els.shortResults.innerHTML = `<div class="result-item"><div class="result-label">Peak</div><div class="result-value bpm">${peakBpm} br/min</div></div><div class="result-item"><div class="result-label">Error</div><div class="result-value ${peak && Math.abs(peak - state.trueF0)*60 > 0.5 ? 'bpm' : ''}">${peak ? (Math.abs(peak - state.trueF0)*60).toFixed(2) : '—'} br/min</div></div>`;
+  }
+  
+  // Long hold
+  {
+    const wrapper = els.longChartWrapper;
+    const rect = wrapper.getBoundingClientRect();
+    const width = rect.width || 300;
+    const height = 200;
+    const { ctx } = createChartCanvas(wrapper, width, height);
+    const peak = findPeakRate(state.compareLongData);
+    drawChart(ctx, width, height, state.compareLongData, {
+      yKey: 'swing', yLabel: 'Swing (ms)', color: '#00d4aa',
+      showPeak: !!peak, peakRate: peak, trueF0: state.trueF0
+    });
+    const peakBpm = peak ? hzToBpm(peak).toFixed(1) : '—';
+    els.longResults.innerHTML = `<div class="result-item"><div class="result-label">Peak</div><div class="result-value">${peakBpm} br/min</div></div><div class="result-item"><div class="result-label">Error</div><div class="result-value ${peak && Math.abs(peak - state.trueF0)*60 > 0.5 ? 'bpm' : ''}">${peak ? (Math.abs(peak - state.trueF0)*60).toFixed(2) : '—'} br/min</div></div>`;
+  }
+}
+
+// ===== SWEEP EXECUTION =====
+async function runCoarseSweep() {
+  const rates = generateSweepRates(state.sweepMin, state.sweepMax, state.stepBpm);
+  state.sweepData = [];
+  state.refineData = [];
+  state.detectedPeak = null;
+  state.phase = 'sweeping';
+  
+  els.btnSweep.disabled = true;
+  els.btnRefine.disabled = true;
+  els.btnGuided.disabled = true;
+  
+  for (let i = 0; i < rates.length; i++) {
+    state.currentRateIdx = i;
+    const rate = rates[i];
+    setStatus(`Sweeping: ${hzToBpm(rate).toFixed(1)} br/min (${i+1}/${rates.length})`, 'running');
+    
+    // Simulate hold with visual feedback
+    await simulateHoldVisual(rate, state.holdTime);
+    
+    const result = simulateHold(rate, state.holdTime, state.trueF0, state.width, state.noise, state.driftPerMin);
+    state.sweepData.push(result);
+    renderMainChart();
+    renderResults();
+    
+    // Small delay between steps
+    await sleep(300);
+  }
+  
+  state.detectedPeak = findPeakRate(state.sweepData);
+  state.phase = 'idle';
+  els.btnRefine.disabled = false;
+  els.btnGuided.disabled = false;
+  els.btnSweep.disabled = false;
+  setStatus(`Coarse sweep complete. Peak at ${hzToBpm(state.detectedPeak).toFixed(1)} br/min`, 'complete');
+  renderMainChart();
+  renderResults();
+}
+
+async function runRefinement() {
+  if (!state.detectedPeak) return;
+  state.phase = 'refining';
+  els.btnRefine.disabled = true;
+  els.btnGuided.disabled = true;
+  els.btnSweep.disabled = true;
+  
+  // Define search bounds around coarse peak ± 1.5 * step
+  const stepHz = state.stepBpm / 60;
+  const a = Math.max(state.sweepMin, state.detectedPeak - 1.5 * stepHz);
+  const b = Math.min(state.sweepMax, state.detectedPeak + 1.5 * stepHz);
+  
+  const f = (rateHz) => {
+    const result = simulateHold(rateHz, state.holdTime, state.trueF0, state.width, state.noise, state.driftPerMin);
+    state.refineData.push(result);
+    renderMainChart();
+    return result.swing;
+  };
+  
+  setStatus(`Refining with ${state.refineMethod}...`, 'running');
+  
+  let result;
+  if (state.refineMethod === 'golden') {
+    result = goldenSectionSearch(f, a, b, state.refineSteps, state.trueF0, state.width, state.noise, state.holdTime);
+  } else {
+    result = bayesianOptimization(f, a, b, state.refineSteps, state.trueF0, state.width, state.noise, state.holdTime);
+  }
+  
+  state.detectedPeak = result.peakRate;
+  state.phase = 'idle';
+  els.btnRefine.disabled = false;
+  els.btnGuided.disabled = false;
+  els.btnSweep.disabled = false;
+  setStatus(`Refinement complete. Peak at ${hzToBpm(state.detectedPeak).toFixed(1)} br/min`, 'complete');
+  renderMainChart();
+  renderResults();
+}
+
+// ===== VISUAL BREATHING SIMULATION =====
+async function simulateHoldVisual(rateHz, holdSeconds) {
+  const breathPeriod = 1 / rateHz; // seconds per breath
+  const totalBreaths = Math.max(1, Math.floor(holdSeconds / breathPeriod));
+  
+  els.breathRing.classList.add('active');
+  els.breathHaptic.classList.add('active');
+  
+  for (let b = 0; b < totalBreaths; b++) {
+    state.currentBreaths = [];
+    // Inhale phase
+    els.breathPhase.textContent = 'INHALE';
+    els.breathPhase.className = 'breath-phase inhale';
+    els.breathCount.textContent = `${b + 1}/${totalBreaths}`;
+    
+    const inhaleRatio = 1 / 2.5; // 1.5:1 exhale:inhale -> inhale = 1/2.5 of cycle
+    const inhaleTime = breathPeriod * inhaleRatio * 1000;
+    await animateBreath(inhaleTime, 0.3, 1.0); // ring grows
+    
+    // Exhale phase
+    els.breathPhase.textContent = 'EXHALE';
+    els.breathPhase.className = 'breath-phase exhale';
+    els.breathHapticBar.style.width = '100%';
+    
+    const exhaleTime = breathPeriod * (1 - inhaleRatio) * 1000;
+    await animateBreath(exhaleTime, 1.0, 0.3); // ring shrinks
+    els.breathHapticBar.style.width = '0%';
+    
+    // Brief pause
+    await sleep(50);
+  }
+  
+  els.breathRing.classList.remove('active');
+  els.breathHaptic.classList.remove('active');
+  els.breathPhase.textContent = 'HOLD';
+  els.breathPhase.className = 'breath-phase';
+  els.breathCount.textContent = '—';
+}
+
+function animateBreath(duration, startScale, endScale) {
+  return new Promise(resolve => {
+    const start = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic
+      const scale = startScale + (endScale - startScale) * eased;
+      els.breathRing.style.transform = `scale(${scale})`;
+      if (t < 1) requestAnimationFrame(frame);
+      else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+// ===== GUIDED BREATHING =====
+let guidedAnimationId = null;
+
+function startGuidedBreathing() {
+  if (!state.detectedPeak) return;
+  state.guidedRate = state.detectedPeak;
+  state.guidedPhase = 'inhale';
+  state.guidedPhaseStart = performance.now();
+  state.guidedBreathCount = 0;
+  state.phase = 'guided';
+  
+  els.btnSweep.disabled = true;
+  els.btnRefine.disabled = true;
+  els.btnGuided.textContent = 'Stop Guided Breathing';
+  els.btnGuided.classList.remove('secondary');
+  setStatus(`Guided breathing at ${hzToBpm(state.guidedRate).toFixed(1)} br/min. Tap button to stop.`, 'running');
+  
+  guidedLoop();
+}
+
+function stopGuidedBreathing() {
+  if (guidedAnimationId) cancelAnimationFrame(guidedAnimationId);
+  guidedAnimationId = null;
+  state.phase = 'idle';
+  els.btnSweep.disabled = false;
+  els.btnRefine.disabled = false;
+  els.btnGuided.textContent = 'Start Guided Breathing';
+  els.btnGuided.classList.add('secondary');
+  els.breathRing.classList.remove('active');
+  els.breathHaptic.classList.remove('active');
+  els.breathPhase.textContent = 'IDLE';
+  els.breathPhase.className = 'breath-phase';
+  els.breathCount.textContent = '—';
+  els.breathHapticBar.style.width = '0%';
+  clearStatus();
+}
+
+function guidedLoop() {
+  const breathPeriod = 1 / state.guidedRate; // seconds
+  const inhaleRatio = 1 / 2.5; // 1.5:1 exhale:inhale
+  const inhaleMs = breathPeriod * inhaleRatio * 1000;
+  const exhaleMs = breathPeriod * (1 - inhaleRatio) * 1000;
+  const now = performance.now();
+  const elapsed = (now - state.guidedPhaseStart) / 1000;
+  
+  if (state.guidedPhase === 'inhale') {
+    els.breathRing.classList.add('active');
+    els.breathPhase.textContent = 'INHALE';
+    els.breathPhase.className = 'breath-phase inhale';
+    els.breathHaptic.classList.remove('active');
+    
+    const t = Math.min(1, elapsed / (inhaleMs / 1000));
+    const eased = 1 - Math.pow(1 - t, 3);
+    const scale = 0.3 + 0.7 * eased;
+    els.breathRing.style.transform = `scale(${scale})`;
+    
+    if (elapsed >= inhaleMs / 1000) {
+      state.guidedPhase = 'exhale';
+      state.guidedPhaseStart = now;
+    }
+  } else {
+    els.breathPhase.textContent = 'EXHALE';
+    els.breathPhase.className = 'breath-phase exhale';
+    els.breathHaptic.classList.add('active');
+    
+    const t = Math.min(1, elapsed / (exhaleMs / 1000));
+    // Raised-cosine envelope for haptic
+    const envelope = 0.5 * (1 - Math.cos(Math.PI * t));
+    els.breathHapticBar.style.width = `${envelope * 100}%`;
+    
+    const eased = Math.pow(1 - t, 3); // ease-in for shrink
+    const scale = 1.0 - 0.7 * (1 - eased);
+    els.breathRing.style.transform = `scale(${scale})`;
+    
+    if (elapsed >= exhaleMs / 1000) {
+      state.guidedPhase = 'inhale';
+      state.guidedPhaseStart = now;
+      state.guidedBreathCount++;
+      els.breathCount.textContent = state.guidedBreathCount;
+      els.breathHapticBar.style.width = '0%';
+      els.breathHaptic.classList.remove('active');
+    }
+  }
+  
+  guidedAnimationId = requestAnimationFrame(guidedLoop);
+}
+
+// ===== COMPARISON MODE =====
+async function runComparison() {
+  const shortHold = state.compareShortHold;
+  const longHold = state.compareLongHold;
+  const rates = generateSweepRates(state.sweepMin, state.sweepMax, state.stepBpm);
+  
+  els.btnCompare.disabled = true;
+  setStatus('Running short-hold sweep...', 'running');
+  
+  // Short hold sweep
+  state.compareShortData = [];
+  for (const rate of rates) {
+    const result = simulateHold(rate, shortHold, state.trueF0, state.width, state.noise, state.driftPerMin);
+    state.compareShortData.push(result);
+  }
+  
+  setStatus('Running long-hold sweep...', 'running');
+  
+  // Long hold sweep
+  state.compareLongData = [];
+  for (const rate of rates) {
+    const result = simulateHold(rate, longHold, state.trueF0, state.width, state.noise, state.driftPerMin);
+    state.compareLongData.push(result);
+  }
+  
+  state.phase = 'idle';
+  els.btnCompare.disabled = false;
+  setStatus('Comparison complete. Long holds resolve the peak reliably.', 'complete');
+  
+  els.comparePanels.classList.add('active');
+  renderComparisonCharts();
+}
+
+// ===== RESET =====
+function resetAll() {
+  if (guidedAnimationId) { cancelAnimationFrame(guidedAnimationId); guidedAnimationId = null; }
+  if (state.animationId) { cancelAnimationFrame(state.animationId); state.animationId = null; }
+  
+  state.sweepData = [];
+  state.refineData = [];
+  state.detectedPeak = null;
+  state.phase = 'idle';
+  state.compareShortData = null;
+  state.compareLongData = null;
+  
+  els.btnSweep.disabled = false;
+  els.btnRefine.disabled = true;
+  els.btnGuided.disabled = true;
+  els.btnGuided.textContent = 'Start Guided Breathing';
+  els.btnGuided.classList.add('secondary');
+  els.btnCompare.disabled = false;
+  
+  els.breathRing.classList.remove('active');
+  els.breathRing.style.transform = 'scale(1)';
+  els.breathHaptic.classList.remove('active');
+  els.breathHapticBar.style.width = '0%';
+  els.breathPhase.textContent = 'IDLE';
+  els.breathPhase.className = 'breath-phase';
+  els.breathCount.textContent = '—';
+  
+  els.chartWrapper.innerHTML = '';
+  els.chartLegend.innerHTML = '';
+  els.results.innerHTML = '';
+  els.shortChartWrapper.innerHTML = '';
+  els.longChartWrapper.innerHTML = '';
+  els.shortResults.innerHTML = '';
+  els.longResults.innerHTML = '';
+  els.comparePanels.classList.remove('active');
+  
+  clearStatus();
+}
+
+// ===== EVENT LISTENERS =====
+els.trueResonance.addEventListener('input', e => { state.trueF0 = parseFloat(e.target.value); updateParamDisplays(); });
+els.resonanceWidth.addEventListener('input', e => { state.width = parseFloat(e.target.value); updateParamDisplays(); });
+els.noiseLevel.addEventListener('input', e => { state.noise = parseFloat(e.target.value); updateParamDisplays(); });
+els.driftPerMin.addEventListener('input', e => { state.driftPerMin = parseFloat(e.target.value); updateParamDisplays(); });
+els.sweepMin.addEventListener('change', e => { state.sweepMin = parseFloat(e.target.value); });
+els.sweepMax.addEventListener('change', e => { state.sweepMax = parseFloat(e.target.value); });
+els.stepSize.addEventListener('change', e => { state.stepBpm = parseFloat(e.target.value); });
+els.holdTime.addEventListener('change', e => { state.holdTime = parseInt(e.target.value); });
+els.refineMethod.addEventListener('change', e => { state.refineMethod = e.target.value; });
+els.refineSteps.addEventListener('change', e => { state.refineSteps = parseInt(e.target.value); });
+
+els.btnSweep.addEventListener('click', runCoarseSweep);
+els.btnRefine.addEventListener('click', runRefinement);
+els.btnGuided.addEventListener('click', () => {
+  if (state.phase === 'guided') stopGuidedBreathing();
+  else startGuidedBreathing();
+});
+els.btnReset.addEventListener('click', resetAll);
+
+els.compareToggle.addEventListener('change', e => {
+  const active = e.target.checked;
+  els.compareToggleVisual.classList.toggle('active', active);
+  els.compareToggleVisual.setAttribute('aria-checked', active);
+  els.btnCompare.disabled = !active;
+  if (!active) {
+    els.comparePanels.classList.remove('active');
+  }
+});
+
+els.shortHold.addEventListener('change', e => {
+  state.compareShortHold = parseInt(e.target.value);
+  els.shortHoldLabel.textContent = `${state.compareShortHold} s`;
+});
+els.longHold.addEventListener('change', e => {
+  state.compareLongHold = parseInt(e.target.value);
+  els.longHoldLabel.textContent = `${state.compareLongHold} s`;
+});
+els.btnCompare.addEventListener('click', runComparison);
+
+// Handle window resize for charts
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    if (state.sweepData.length) renderMainChart();
+    if (state.compareShortData) renderComparisonCharts();
+  }, 100);
+});
+
+// Utility
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // Init
-updateProfile();
-updateAlgoDesc();
+updateParamDisplays();
 </script>
 </body>
 </html>
