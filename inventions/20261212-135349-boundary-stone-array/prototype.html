@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Prototype of Boundary Stone Array</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0a0f1a; color: #e8eef4; min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { padding: 12px 20px; background: linear-gradient(135deg, #111827 0%, #0f172a 100%); border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  h1 { font-size: 1.3rem; font-weight: 600; letter-spacing: 0.5px; }
+  .subtitle { font-size: 0.75rem; color: #64748b; margin-top: 2px; }
+  main { flex: 1; display: flex; overflow: hidden; }
+  .panel { width: 320px; max-width: 100%; background: #0f172a; border-left: 1px solid #1e293b; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .canvas-wrap { flex: 1; position: relative; background: #050810; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .section { display: flex; flex-direction: column; gap: 8px; }
+  .section-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: #64748b; font-weight: 600; }
+  .control-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  label { font-size: 0.8rem; color: #94a3b8; min-width: 80px; }
+  input[type="range"] { flex: 1; min-width: 120px; accent-color: #22d3ee; }
+  .value-display { font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #22d3ee; min-width: 50px; text-align: right; }
+  button { background: #1e293b; color: #e8eef4; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; font-size: 0.8rem; cursor: pointer; transition: all 0.15s; font-weight: 500; }
+  button:hover { background: #334155; border-color: #475569; }
+  button:active { background: #0f172a; }
+  button.primary { background: #0891b2; border-color: #06b6d4; color: #050810; }
+  button.primary:hover { background: #06b6d4; }
+  button.danger { background: #7f1d1d; border-color: #991b1b; }
+  button.danger:hover { background: #991b1b; }
+  .btn-group { display: flex; gap: 8px; }
+  .btn-group button { flex: 1; }
+  .mode-toggle { display: flex; background: #1e293b; border-radius: 6px; border: 1px solid #334155; overflow: hidden; }
+  .mode-toggle button { border: none; border-radius: 0; flex: 1; padding: 10px; background: transparent; }
+  .mode-toggle button.active { background: #0891b2; color: #050810; }
+  .stone-list { max-height: 180px; overflow-y: auto; }
+  .stone-item { display: flex; align-items: center; gap: 8px; padding: 8px; background: #1e293b; border-radius: 6px; margin-bottom: 6px; border: 1px solid #334155; }
+  .stone-item.dragging { opacity: 0.5; }
+  .stone-color { width: 14px; height: 14px; border-radius: 3px; border: 2px solid #334155; flex-shrink: 0; }
+  .stone-info { flex: 1; min-width: 0; }
+  .stone-pos { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #94a3b8; }
+  .stone-phase { font-size: 0.75rem; }
+  .stone-phase input { width: 60px; padding: 4px 6px; background: #0f172a; border: 1px solid #334155; border-radius: 4px; color: #22d3ee; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; text-align: center; }
+  .readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .readout { background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 10px; }
+  .readout-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; }
+  .readout-value { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; color: #22d3ee; margin-top: 4px; }
+  .readout-value.warn { color: #fbbf24; }
+  .readout-value.bad { color: #f87171; }
+  .instructions { font-size: 0.7rem; line-height: 1.6; color: #64748b; background: #111827; border: 1px solid #1e293b; border-radius: 6px; padding: 12px; }
+  .instructions strong { color: #94a3b8; }
+  .legend { display: flex; align-items: center; gap: 12px; font-size: 0.65rem; color: #64748b; flex-wrap: wrap; }
+  .legend-bar { width: 100px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #050810, #1e3a5f, #0891b2, #22d3ee, #fbbf24, #f87171, #fff); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px); background: #1e293b; border: 1px solid #334155; padding: 12px 20px; border-radius: 8px; font-size: 0.8rem; opacity: 0; transition: all 0.3s; z-index: 100; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (max-width: 900px) { main { flex-direction: column; } .panel { width: 100%; border-left: none; border-top: 1px solid #1e293b; max-height: 50vh; } }
+  @media (max-width: 500px) { .readouts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Boundary Stone Array Prototype</h1>
+    <div class="subtitle">Phased-array interference simulator — verify steerable beam, no grating lobes</div>
+  </div>
+  <div class="btn-group" style="gap:6px;">
+    <button id="btnPresetLinear" title="Linear array">Linear</button>
+    <button id="btnPresetRect" title="Rectangular grid">Grid</button>
+    <button id="btnPresetCircular" title="Circular array">Circle</button>
+    <button id="btnClear" class="danger" title="Clear all stones">Clear</button>
+  </div>
+</header>
+<main>
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="canvas"></canvas>
+    <div class="legend" id="legend" style="position:absolute; bottom:12px; left:12px; right:12px; background:rgba(15,23,42,0.9); padding:8px 12px; border-radius:6px; border:1px solid #1e293b; display:none;">
+      <span>Amplitude:</span><div class="legend-bar"></div><span id="legendMin" style="font-family:monospace;">0</span><span id="legendMax" style="font-family:monospace; margin-left:auto;">1</span>
+    </div>
+  </div>
+  <aside class="panel">
+    <div class="section">
+      <div class="section-title">Array Controls</div>
+      <div class="mode-toggle" id="modeToggle">
+        <button data-mode="heatmap" class="active">Heatmap (Near/Far Field)</button>
+        <button data-mode="polar">Polar Plot (Directivity)</button>
+      </div>
+      <div class="control-row"><label>Frequency</label><input type="range" id="freqSlider" min="0.5" max="5" step="0.01" value="1.5"><span class="value-display" id="freqVal">1.50</span><span style="color:#64748b;font-size:0.7rem;">λ units</span></div>
+      <div class="control-row"><label>Wavelength</label><span class="value-display" id="wavelengthVal" style="color:#94a3b8;text-align:left;">1.00</span></div>
+      <div class="control-row"><label>Grid Snap</label><input type="range" id="snapSlider" min="0" max="1" step="0.5" value="1"><span class="value-display" id="snapVal">On</span></div>
+      <div class="control-row"><label>Elements</label><span class="value-display" id="elementCount" style="color:#22d3ee;text-align:left;">0</span></div>
+    </div>
+    <div class="section">
+      <div class="section-title">Stones (click to select, drag to move)</div>
+      <div class="stone-list" id="stoneList"></div>
+      <div class="control-row" id="selectedStoneControls" style="display:none;">
+        <label>Phase</label>
+        <input type="range" id="phaseSlider" min="-180" max="180" step="1" value="0">
+        <span class="value-display" id="phaseVal">0°</span>
+      </div>
+      <button id="btnRemoveSelected" class="danger" style="display:none; width:100%;" onclick="removeSelectedStone()">Remove Selected Stone</button>
+    </div>
+    <div class="section">
+      <div class="section-title">Readouts</div>
+      <div class="readouts">
+        <div class="readout"><div class="readout-label">Peak Sidelobe Level</div><div class="readout-value" id="psllVal">-- dB</div></div>
+        <div class="readout"><div class="readout-label">Main-Lobe Width</div><div class="readout-value" id="beamwidthVal">--°</div></div>
+        <div class="readout"><div class="readout-label">Grating Lobes</div><div class="readout-value" id="gratingVal">None</div></div>
+        <div class="readout"><div class="readout-label">Steering Angle</div><div class="readout-value" id="steerVal">0°</div></div>
+      </div>
+    </div>
+    <div class="instructions">
+      <strong>How to use:</strong> Click canvas to add a stone. Drag stones to reposition. Select a stone (click in list or on canvas) to adjust its phase. Frequency is shared across all stones — it sets the wavelength. Toggle <strong>Heatmap</strong> for near/far-field pressure amplitude; <strong>Polar</strong> for far-field directivity pattern. Grating lobes appear when element spacing &gt; λ/2. The readouts update in real time — verify the array produces a single steerable main lobe without grating lobes across the design bandwidth.
+    </div>
+  </aside>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+// ===== Physics & Array Calculations =====
+const c = 1; // normalized wave speed
+let stones = []; // {x, y, phase, id}
+let selectedId = null;
+let nextId = 1;
+let mode = 'heatmap'; // 'heatmap' | 'polar'
+let freq = 1.5; // in λ units (so wavelength = 1/freq? No: frequency f, wavelength λ = c/f. Let's use spatial frequency: k = 2π/λ)
+// Actually: user sets frequency in "λ units" meaning spatial frequency? Let's define:
+// freq = 1/λ (cycles per unit distance). So λ = 1/freq.
+// Wave number k = 2π * freq.
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('canvasWrap');
+let width = 0, height = 0, dpr = 1;
+let dragState = null; // {stoneId, startX, startY, startStoneX, startStoneY}
+let hoverId = null;
+
+// UI elements
+const freqSlider = document.getElementById('freqSlider');
+const freqVal = document.getElementById('freqVal');
+const wavelengthVal = document.getElementById('wavelengthVal');
+const snapSlider = document.getElementById('snapSlider');
+const snapVal = document.getElementById('snapVal');
+const elementCount = document.getElementById('elementCount');
+const phaseSlider = document.getElementById('phaseSlider');
+const phaseVal = document.getElementById('phaseVal');
+const selectedStoneControls = document.getElementById('selectedStoneControls');
+const btnRemoveSelected = document.getElementById('btnRemoveSelected');
+const stoneList = document.getElementById('stoneList');
+const psllVal = document.getElementById('psllVal');
+const beamwidthVal = document.getElementById('beamwidthVal');
+const gratingVal = document.getElementById('gratingVal');
+const steerVal = document.getElementById('steerVal');
+const legend = document.getElementById('legend');
+const legendMin = document.getElementById('legendMin');
+const legendMax = document.getElementById('legendMax');
+const toast = document.getElementById('toast');
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  width = wrap.clientWidth;
+  height = wrap.clientHeight;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.scale(dpr, dpr);
+  render();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ===== Coordinate System =====
+// World coordinates: center of canvas is (0,0), 1 unit = 1 wavelength at freq=1
+// But we want grid snap at 0.5λ etc. Let's define world scale: 1 world unit = 100 pixels at freq=1
+// Actually, let's make it adaptive: show ~4λ x 4λ in heatmap mode
+let worldScale = 100; // pixels per world unit (where 1 world unit = 1 λ at freq=1)
+let worldOriginX = 0, worldOriginY = 0; // world coords of canvas center
+
+function screenToWorld(sx, sy) {
+  return {
+    x: (sx - width/2) / worldScale + worldOriginX,
+    y: (sy - height/2) / worldScale + worldOriginY
+  };
+}
+function worldToScreen(wx, wy) {
+  return {
+    x: (wx - worldOriginX) * worldScale + width/2,
+    y: (wy - worldOriginY) * worldScale + height/2
+  };
+}
+
+function snap(val) {
+  if (snapSlider.value == 1) return Math.round(val * 2) / 2; // snap to 0.5λ
+  return val;
+}
+
+// ===== Stone Management =====
+function addStone(wx, wy) {
+  const id = nextId++;
+  const stone = { id, x: wx, y: wy, phase: 0 };
+  stones.push(stone);
+  selectedId = id;
+  updateUI();
+  render();
+  showToast(`Stone ${id} added`);
+}
+
+function removeStone(id) {
+  stones = stones.filter(s => s.id !== id);
+  if (selectedId === id) selectedId = null;
+  updateUI();
+  render();
+}
+
+function removeSelectedStone() {
+  if (selectedId !== null) removeStone(selectedId);
+}
+
+function getStone(id) { return stones.find(s => s.id === id); }
+
+function updateUI() {
+  elementCount.textContent = stones.length;
+  freqVal.textContent = freq.toFixed(2);
+  wavelengthVal.textContent = (1/freq).toFixed(2);
+  snapVal.textContent = snapSlider.value == 1 ? 'On (0.5λ)' : 'Off';
+  
+  // Stone list
+  stoneList.innerHTML = '';
+  stones.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'stone-item' + (s.id === selectedId ? ' selected' : '');
+    div.style.borderColor = s.id === selectedId ? '#22d3ee' : '#334155';
+    div.onclick = () => selectStone(s.id);
+    const hue = (s.id * 137.5) % 360;
+    div.innerHTML = `
+      <div class="stone-color" style="background:hsl(${hue},70%,50%)"></div>
+      <div class="stone-info">
+        <div class="stone-pos">(${s.x.toFixed(2)}, ${s.y.toFixed(2)}) λ</div>
+        <div class="stone-phase">Phase: <input type="number" value="${s.phase.toFixed(0)}" min="-180" max="180" step="1" data-id="${s.id}" style="width:50px;"></div>
+      </div>
+    `;
+    div.querySelector('input').onchange = e => {
+      const id = parseInt(e.target.dataset.id);
+      const stone = getStone(id);
+      if (stone) { stone.phase = parseFloat(e.target.value); updatePhaseUI(stone); render(); };
+    };
+    stoneList.appendChild(div);
+  });
+  
+  // Selected stone controls
+  if (selectedId !== null) {
+    const s = getStone(selectedId);
+    if (s) {
+      selectedStoneControls.style.display = 'flex';
+      btnRemoveSelected.style.display = 'block';
+      phaseSlider.value = s.phase;
+      phaseVal.textContent = s.phase + '°';
+    }
+  } else {
+    selectedStoneControls.style.display = 'none';
+    btnRemoveSelected.style.display = 'none';
+  }
+}
+
+function selectStone(id) {
+  selectedId = id;
+  updateUI();
+  render();
+}
+
+function updatePhaseUI(stone) {
+  phaseSlider.value = stone.phase;
+  phaseVal.textContent = stone.phase + '°';
+  const input = stoneList.querySelector(`input[data-id="${stone.id}"]`);
+  if (input) input.value = stone.phase;
+}
+
+// ===== Array Factor Calculations =====
+// For a set of elements at positions (x_n, y_n) with phases φ_n
+// Far-field pattern (directivity): AF(θ, φ) = Σ exp(j * (k * (x_n sinθ cosφ + y_n sinθ sinφ) + φ_n))
+// Near-field pressure at (x, y): p(x,y) = Σ (1/r_n) * exp(j * (k * r_n + φ_n)) where r_n = sqrt((x-x_n)^2 + (y-y_n)^2)
+// We'll compute magnitude |p| or |AF|.
+
+function computeArrayFactor(theta, phi, k) {
+  // theta: elevation from z-axis (0 = broadside), phi: azimuth in xy-plane
+  // For 2D array in xy-plane, far field in direction (theta, phi)
+  // Phase contribution: k * (x sinθ cosφ + y sinθ sinφ)
+  let real = 0, imag = 0;
+  for (const s of stones) {
+    const phase = k * (s.x * Math.sin(theta) * Math.cos(phi) + s.y * Math.sin(theta) * Math.sin(phi)) + s.phase * Math.PI/180;
+    real += Math.cos(phase);
+    imag += Math.sin(phase);
+  }
+  return Math.sqrt(real*real + imag*imag);
+}
+
+function computeNearField(wx, wy, k) {
+  let real = 0, imag = 0;
+  for (const s of stones) {
+    const dx = wx - s.x;
+    const dy = wy - s.y;
+    const r = Math.sqrt(dx*dx + dy*dy);
+    if (r < 1e-6) { // at source location
+      real += 1;
+      continue;
+    }
+    const phase = k * r + s.phase * Math.PI/180;
+    const amp = 1 / r; // spherical spreading
+    real += amp * Math.cos(phase);
+    imag += amp * Math.sin(phase);
+  }
+  return Math.sqrt(real*real + imag*imag);
+}
+
+function computeReadouts() {
+  if (stones.length === 0) {
+    return { psll: null, beamwidth: null, gratingLobes: [], steerAngle: 0 };
+  }
+  const k = 2 * Math.PI * freq;
+  
+  // Sample far-field pattern over sphere (theta 0..π, phi 0..2π)
+  // For 2D array, we care about theta=π/2 (horizontal plane) for directivity
+  // But let's scan full upper hemisphere
+  const thetaSteps = 90; // 0 to π/2
+  const phiSteps = 360;
+  let maxVal = 0;
+  let maxTheta = 0, maxPhi = 0;
+  const pattern = [];
+  
+  for (let ti = 0; ti <= thetaSteps; ti++) {
+    const theta = (ti / thetaSteps) * Math.PI/2;
+    for (let pi = 0; pi < phiSteps; pi++) {
+      const phi = (pi / phiSteps) * 2 * Math.PI;
+      const val = computeArrayFactor(theta, phi, k);
+      pattern.push({ theta, phi, val });
+      if (val > maxVal) {
+        maxVal = val;
+        maxTheta = theta;
+        maxPhi = phi;
+      }
+    }
+  }
+  
+  // Normalize
+  for (const p of pattern) p.val /= maxVal;
+  
+  // Find sidelobes (local maxima in phi at theta=π/2 for broadside, or at maxTheta)
+  // Simpler: scan phi at theta = maxTheta
+  const cut = pattern.filter(p => Math.abs(p.theta - maxTheta) < Math.PI/thetaSteps/2);
+  cut.sort((a,b) => a.phi - b.phi);
+  
+  const lobes = [];
+  for (let i = 1; i < cut.length - 1; i++) {
+    if (cut[i].val > cut[i-1].val && cut[i].val > cut[i+1].val) {
+      lobes.push({ phi: cut[i].phi, val: cut[i].val, theta: cut[i].theta });
+    }
+  }
+  
+  // Main lobe is the highest
+  lobes.sort((a,b) => b.val - a.val);
+  const mainLobe = lobes[0];
+  const sidelobes = lobes.slice(1);
+  
+  // Peak sidelobe level
+  const psll = sidelobes.length > 0 ? 20 * Math.log10(sidelobes[0].val) : -Infinity;
+  
+  // Main lobe width (3dB beamwidth in phi at main lobe theta)
+  let beamwidth = null;
+  if (mainLobe) {
+    const mainCut = cut;
+    const halfPower = mainLobe.val / Math.sqrt(2);
+    let leftPhi = mainLobe.phi, rightPhi = mainLobe.phi;
+    // search left
+    for (let i = 0; i < mainCut.length; i++) {
+      if (mainCut[i].phi <= mainLobe.phi && mainCut[i].val <= halfPower) { leftPhi = mainCut[i].phi; break; }
+    }
+    for (let i = mainCut.length-1; i >= 0; i--) {
+      if (mainCut[i].phi >= mainLobe.phi && mainCut[i].val <= halfPower) { rightPhi = mainCut[i].phi; break; }
+    }
+    beamwidth = (rightPhi - leftPhi) * 180/Math.PI;
+  }
+  
+  // Grating lobes: sidelobes with level > -13dB (typical threshold) and separated from main lobe
+  const gratingLobes = sidelobes.filter(l => l.val > 10**(-13/20) && Math.abs(l.phi - mainLobe.phi) > 0.2);
+  
+  // Steering angle (from phase gradient)
+  // For linear array along x, steer angle θ ≈ -λ/(2π) * dφ/dx
+  // General: compute phase gradient via least squares
+  let steerAngle = 0;
+  if (stones.length >= 2) {
+    // Fit phase = k*(x sinθ cosφ + y sinθ sinφ) + const
+    // We have φ_n = stone.phase (degrees). Convert to radians.
+    // Solve for k*sinθ*cosφ and k*sinθ*sinφ
+    let Sxx=0, Sxy=0, Syy=0, Sxp=0, Syd=0;
+    for (const s of stones) {
+      const p = s.phase * Math.PI/180;
+      Sxx += s.x*s.x;
+      Sxy += s.x*s.y;
+      Syy += s.y*s.y;
+      Sxp += s.x*p;
+      Syd += s.y*p;
+    }
+    const det = Sxx*Syy - Sxy*Sxy;
+    if (Math.abs(det) > 1e-6) {
+      const a = (Syy*Sxp - Sxy*Syd) / det; // k sinθ cosφ
+      const b = (Sxx*Syd - Sxy*Sxp) / det; // k sinθ sinφ
+      const ksin = Math.sqrt(a*a + b*b);
+      if (ksin > 1e-3) {
+        const sinTheta = ksin / k;
+        if (sinTheta <= 1) steerAngle = Math.asin(Math.min(1, sinTheta)) * 180/Math.PI;
+      }
+    }
+  }
+  
+  return { psll, beamwidth, gratingLobes, steerAngle, pattern, maxTheta: maxTheta*180/Math.PI, maxPhi: maxPhi*180/Math.PI };
+}
+
+// ===== Rendering =====
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  
+  if (mode === 'heatmap') {
+    renderHeatmap();
+  } else {
+    renderPolar();
+  }
+  
+  // Draw stones on top
+  drawStones();
+  
+  // Update readouts
+  updateReadouts();
+}
+
+function renderHeatmap() {
+  const k = 2 * Math.PI * freq;
+  const cellSize = 4; // pixels per sample
+  const cols = Math.ceil(width / cellSize);
+  const rows = Math.ceil(height / cellSize);
+  
+  // Precompute world bounds
+  const wx0 = screenToWorld(0, 0).x;
+  const wy0 = screenToWorld(0, 0).y;
+  const wx1 = screenToWorld(width, 0).x;
+  const wy1 = screenToWorld(0, height).y;
+  
+  let minVal = Infinity, maxVal = -Infinity;
+  const data = new Float32Array(cols * rows);
+  
+  for (let iy = 0; iy < rows; iy++) {
+    const wy = wy0 + (iy / rows) * (wy1 - wy0);
+    for (let ix = 0; ix < cols; ix++) {
+      const wx = wx0 + (ix / cols) * (wx1 - wx0);
+      const val = computeNearField(wx, wy, k);
+      data[iy * cols + ix] = val;
+      if (val < minVal) minVal = val;
+      if (val > maxVal) maxVal = val;
+    }
+  }
+  
+  // Log scale for better dynamic range
+  const logMin = Math.log10(Math.max(minVal, 1e-6));
+  const logMax = Math.log10(maxVal);
+  
+  // Create image data
+  const imgData = ctx.createImageData(cols, rows);
+  for (let i = 0; i < data.length; i++) {
+    const logVal = Math.log10(Math.max(data[i], 1e-6));
+    const norm = (logVal - logMin) / (logMax - logMin);
+    const color = viridis(Math.max(0, Math.min(1, norm)));
+    imgData.data[i*4] = color[0];
+    imgData.data[i*4+1] = color[1];
+    imgData.data[i*4+2] = color[2];
+    imgData.data[i*4+3] = 255;
+  }
+  
+  // Draw scaled up
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(createCanvasFromImageData(imgData), 0, 0, cols, rows, 0, 0, width, height);
+  
+  // Legend
+  legend.style.display = 'flex';
+  legendMin.textContent = minVal.toFixed(2);
+  legendMax.textContent = maxVal.toFixed(2);
+}
+
+function createCanvasFromImageData(imgData) {
+  const c = document.createElement('canvas');
+  c.width = imgData.width;
+  c.height = imgData.height;
+  c.getContext('2d').putImageData(imgData, 0, 0);
+  return c;
+}
+
+function viridis(t) {
+  // Approximate viridis colormap
+  const a = [0.267, 0.004, 0.329]; // 0
+  const b = [0.282, 0.239, 0.545]; // 0.25
+  const c = [0.164, 0.471, 0.678]; // 0.5
+  const d = [0.031, 0.718, 0.722]; // 0.75
+  const e = [0.976, 0.906, 0.144]; // 1
+  
+  let r, g, b_;
+  if (t < 0.25) {
+    const u = t / 0.25;
+    r = lerp(a[0], b[0], u);
+    g = lerp(a[1], b[1], u);
+    b_ = lerp(a[2], b[2], u);
+  } else if (t < 0.5) {
+    const u = (t - 0.25) / 0.25;
+    r = lerp(b[0], c[0], u);
+    g = lerp(b[1], c[1], u);
+    b_ = lerp(b[2], c[2], u);
+  } else if (t < 0.75) {
+    const u = (t - 0.5) / 0.25;
+    r = lerp(c[0], d[0], u);
+    g = lerp(c[1], d[1], u);
+    b_ = lerp(c[2], d[2], u);
+  } else {
+    const u = (t - 0.75) / 0.25;
+    r = lerp(d[0], e[0], u);
+    g = lerp(d[1], e[1], u);
+    b_ = lerp(d[2], e[2], u);
+  }
+  return [r*255, g*255, b_*255];
+}
+
+function lerp(a, b, t) { return a + (b-a)*t; }
+
+function renderPolar() {
+  const k = 2 * Math.PI * freq;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const maxRadius = Math.min(centerX, centerY) - 40;
+  
+  // Sample pattern at theta = π/2 (horizontal plane) for all phi
+  const phiSteps = 720;
+  const pattern = [];
+  let maxVal = 0;
+  for (let i = 0; i < phiSteps; i++) {
+    const phi = (i / phiSteps) * 2 * Math.PI;
+    const val = computeArrayFactor(Math.PI/2, phi, k);
+    pattern.push(val);
+    if (val > maxVal) maxVal = val;
+  }
+  
+  // Normalize
+  for (let i = 0; i < phiSteps; i++) pattern[i] /= maxVal;
+  
+  // Draw circles for dB levels
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  const dbLevels = [-30, -20, -10, -6, -3, 0];
+  dbLevels.forEach(db => {
+    const r = maxRadius * (1 + db/30); // 0dB at edge, -30dB at center
+    if (r > 0 && r < maxRadius) {
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, r, 0, 2*Math.PI);
+      ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px monospace';
+      ctx.fillText(`${db} dB`, centerX + r + 4, centerY - r + 4);
+    }
+  });
+  
+  // Draw pattern
+  ctx.beginPath();
+  for (let i = 0; i <= phiSteps; i++) {
+    const phi = (i / phiSteps) * 2 * Math.PI;
+    const val = pattern[i % phiSteps];
+    const db = 20 * Math.log10(Math.max(val, 1e-6));
+    const r = maxRadius * Math.max(0, (db + 30) / 30);
+    const x = centerX + r * Math.cos(phi - Math.PI/2); // 0° at top
+    const y = centerY + r * Math.sin(phi - Math.PI/2);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  
+  // Fill
+  const grad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, maxRadius);
+  grad.addColorStop(0, 'rgba(34,211,238,0.3)');
+  grad.addColorStop(1, 'rgba(34,211,238,0)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  
+  // Stroke
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  
+  // Draw main lobe direction indicator
+  const readouts = computeReadouts();
+  if (readouts.steerAngle !== 0 || stones.length > 0) {
+    const steerPhi = (readouts.maxPhi || 0) * Math.PI/180;
+    const x = centerX + maxRadius * 1.05 * Math.cos(steerPhi - Math.PI/2);
+    const y = centerY + maxRadius * 1.05 * Math.sin(steerPhi - Math.PI/2);
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5,5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  
+  // Axes labels
+  ctx.fillStyle = '#64748b';
+  ctx.font = '11px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('0°', centerX, centerY - maxRadius - 15);
+  ctx.fillText('90°', centerX + maxRadius + 15, centerY + 4);
+  ctx.fillText('180°', centerX, centerY + maxRadius + 20);
+  ctx.fillText('270°', centerX - maxRadius - 15, centerY + 4);
+  ctx.textAlign = 'start';
+  
+  legend.style.display = 'none';
+}
+
+function drawStones() {
+  for (const s of stones) {
+    const pos = worldToScreen(s.x, s.y);
+    const hue = (s.id * 137.5) % 360;
+    const isSelected = s.id === selectedId;
+    const isHover = s.id === hoverId;
+    
+    // Stone base
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, isSelected ? 14 : 10, 0, 2*Math.PI);
+    ctx.fillStyle = `hsl(${hue}, 70%, ${isSelected ? 45 : 40}%)`;
+    ctx.fill();
+    ctx.strokeStyle = isSelected ? '#22d3ee' : (isHover ? '#fff' : '#334155');
+    ctx.lineWidth = isSelected ? 3 : (isHover ? 2 : 1);
+    ctx.stroke();
+    
+    // Phase indicator: small line from center
+    const phaseRad = s.phase * Math.PI/180;
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    ctx.lineTo(pos.x + 8 * Math.cos(phaseRad), pos.y + 8 * Math.sin(phaseRad));
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    
+    // ID label
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.id, pos.x, pos.y);
+  }
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
+function updateReadouts() {
+  const r = computeReadouts();
+  if (r.psll === null) {
+    psllVal.textContent = '-- dB';
+    psllVal.className = 'readout-value';
+    beamwidthVal.textContent = '--°';
+    gratingVal.textContent = 'None';
+    steerVal.textContent = '0°';
+    return;
+  }
+  psllVal.textContent = r.psll.toFixed(1) + ' dB';
+  psllVal.className = 'readout-value' + (r.psll > -13 ? ' bad' : (r.psll > -20 ? ' warn' : ''));
+  beamwidthVal.textContent = r.beamwidth ? r.beamwidth.toFixed(1) + '°' : '--°';
+  if (r.gratingLobes.length > 0) {
+    gratingVal.textContent = r.gratingLobes.length + ' lobe(s)';
+    gratingVal.className = 'readout-value bad';
+  } else {
+    gratingVal.textContent = 'None';
+    gratingVal.className = 'readout-value';
+  }
+  steerVal.textContent = r.steerAngle.toFixed(1) + '°';
+}
+
+// ===== Interaction =====
+function getStoneAtWorld(wx, wy, threshold = 0.15) {
+  // threshold in world units (λ)
+  for (const s of stones) {
+    const dx = s.x - wx;
+    const dy = s.y - wy;
+    if (dx*dx + dy*dy < threshold*threshold) return s;
+  }
+  return null;
+}
+
+function handlePointerDown(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  const sy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+  const world = screenToWorld(sx, sy);
+  
+  const stone = getStoneAtWorld(world.x, world.y, 0.2);
+  if (stone) {
+    dragState = {
+      stoneId: stone.id,
+      startX: sx, startY: sy,
+      startStoneX: stone.x, startStoneY: stone.y
+    };
+    selectStone(stone.id);
+  } else {
+    // Add new stone
+    const wx = snap(world.x);
+    const wy = snap(world.y);
+    addStone(wx, wy);
+  }
+}
+
+function handlePointerMove(e) {
+  if (!dragState) {
+    // Hover detection
+    const rect = canvas.getBoundingClientRect();
+    const sx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    const sy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+    const world = screenToWorld(sx, sy);
+    const stone = getStoneAtWorld(world.x, world.y, 0.2);
+    hoverId = stone ? stone.id : null;
+    render();
+    return;
+  }
+  
+  const rect = canvas.getBoundingClientRect();
+  const sx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  const sy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+  
+  const world = screenToWorld(sx, sy);
+  const stone = getStone(dragState.stoneId);
+  if (stone) {
+    stone.x = snap(dragState.startStoneX + (world.x - screenToWorld(dragState.startX, dragState.startY).x));
+    stone.y = snap(dragState.startStoneY + (world.y - screenToWorld(dragState.startX, dragState.startY).y));
+    updateUI();
+    render();
+  }
+}
+
+function handlePointerUp() {
+  dragState = null;
+}
+
+canvas.addEventListener('mousedown', handlePointerDown);
+canvas.addEventListener('mousemove', handlePointerMove);
+window.addEventListener('mouseup', handlePointerUp);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); handlePointerDown(e); }, {passive:false});
+canvas.addEventListener('touchmove', e => { e.preventDefault(); handlePointerMove(e); }, {passive:false});
+canvas.addEventListener('touchend', handlePointerUp);
+canvas.addEventListener('mouseleave', () => { hoverId = null; render(); });
+
+// ===== UI Event Listeners =====
+freqSlider.addEventListener('input', () => {
+  freq = parseFloat(freqSlider.value);
+  updateUI();
+  render();
+});
+
+snapSlider.addEventListener('input', () => {
+  updateUI();
+  // Re-snap all stones
+  stones.forEach(s => { s.x = snap(s.x); s.y = snap(s.y); });
+  render();
+});
+
+phaseSlider.addEventListener('input', () => {
+  if (selectedId !== null) {
+    const stone = getStone(selectedId);
+    if (stone) {
+      stone.phase = parseInt(phaseSlider.value);
+      updatePhaseUI(stone);
+      render();
+    }
+  }
+});
+
+// Mode toggle
+document.querySelectorAll('#modeToggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('#modeToggle button').forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
+
+// Presets
+document.getElementById('btnPresetLinear').onclick = () => {
+  stones = []; nextId = 1;
+  for (let i = -3; i <= 3; i++) addStone(i * 0.5, 0);
+  showToast('Linear array (7 elements, 0.5λ spacing)');
+};
+document.getElementById('btnPresetRect').onclick = () => {
+  stones = []; nextId = 1;
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) addStone(x * 0.5, y * 0.5);
+  showToast('Rectangular grid (3×3, 0.5λ spacing)');
+};
+document.getElementById('btnPresetCircular').onclick = () => {
+  stones = []; nextId = 1;
+  for (let i = 0; i < 8; i++) {
+    const ang = (i/8) * 2*Math.PI;
+    addStone(1.5 * Math.cos(ang), 1.5 * Math.sin(ang));
+  }
+  showToast('Circular array (8 elements, radius 1.5λ)');
+};
+document.getElementById('btnClear').onclick = () => {
+  stones = []; nextId = 1; selectedId = null;
+  updateUI(); render();
+  showToast('All stones cleared');
+};
+
+// Initial preset
+stones = []; nextId = 1;
+for (let i = -2; i <= 2; i++) addStone(i * 0.5, 0);
+selectedId = null;
+updateUI();
+render();
+
+// Animation loop for any dynamic updates
+function animate() {
+  requestAnimationFrame(animate);
+  // No continuous animation needed, render is event-driven
+}
+animate();
+</script>
+</body>
+</html>
