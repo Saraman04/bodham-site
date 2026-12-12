@@ -2,20 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Adaptive Resonance Breathing Pacer — Prototype</title>
 <style>
 :root {
   --bg: #0a0f1a;
-  --fg: #e8eef6;
-  --muted: #6b7a94;
+  --fg: #e8eef8;
+  --muted: #6b7b94;
   --accent: #00d4aa;
-  --accent-dim: #00d4aa40;
+  --accent-dim: #00d4aa33;
   --warn: #ffb84d;
   --danger: #ff6b6b;
   --card: #111827;
   --border: #1e2a3e;
-  --glow: 0 0 32px #00d4aa40;
+  --grid: #1a2538;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
@@ -23,774 +23,1004 @@ body {
   background: var(--bg);
   color: var(--fg);
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
   overflow-x: hidden;
+  line-height: 1.5;
 }
-.background {
-  position: fixed; inset: 0; z-index: -1;
-  background: radial-gradient(ellipse 80% 60% at 50% 0%, #0d1a2e 0%, var(--bg) 60%);
-}
-.background::before {
-  content: ''; position: absolute; inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
-  pointer-events: none;
-}
-header {
-  padding: 1.5rem 1rem 0.5rem;
-  text-align: center;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 1rem;
-}
-h1 { font-size: clamp(1.2rem, 4vw, 1.8rem); font-weight: 600; letter-spacing: -0.02em; }
-.subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; }
-main { flex: 1; padding: 0 1rem 2rem; display: grid; gap: 1rem; }
-@media (min-width: 900px) { main { grid-template-columns: 1fr 380px; max-width: 1300px; margin: 0 auto; } }
-.panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem; }
-.panel h2 { font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
-.panel h2::before { content: ''; width: 8px; height: 8px; background: var(--accent); border-radius: 2px; }
-.breathing-area { display: flex; flex-direction: column; align-items: center; gap: 1.5rem; min-height: 420px; }
-.breath-ring {
-  position: relative;
-  width: clamp(200px, 55vw, 360px);
-  height: clamp(200px, 55vw, 360px);
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  display: flex; align-items: center; justify-content: center;
-  transition: box-shadow 0.3s ease;
-}
-.breath-ring.active { box-shadow: var(--glow); }
-.breath-ring::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 2px solid var(--accent);
-  opacity: 0;
-  transform: scale(0.85);
-  animation: ringPulse 6s ease-in-out infinite;
-}
-.breath-ring.inhale::before { animation-name: ringInhale; }
-.breath-ring.exhale::before { animation-name: ringExhale; }
-@keyframes ringPulse { 0%,100% { opacity: 0.3; transform: scale(0.9); } 50% { opacity: 0.6; transform: scale(1.05); } }
-@keyframes ringInhale { 0% { opacity: 0.2; transform: scale(0.8); } 100% { opacity: 0.6; transform: scale(1.05); } }
-@keyframes ringExhale { 0% { opacity: 0.6; transform: scale(1.05); } 100% { opacity: 0.2; transform: scale(0.8); } }
-.inner-circle {
-  width: 60%; height: 60%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, #00d4aa20, transparent 70%),
-              radial-gradient(circle at 70% 70%, #0088ff20, transparent 70%);
-  border: 1px solid var(--accent-dim);
-  transition: transform 0.1s linear, border-color 0.3s, box-shadow 0.3s;
-  transform-origin: center;
-  display: flex; align-items: center; justify-content: center;
-  position: relative;
-}
-.inner-circle::after {
-  content: '';
-  position: absolute; inset: -2px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 40px #00d4aa30;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.inner-circle.vibrating::after { opacity: 1; animation: vibrateGlow 0.1s infinite; }
-@keyframes vibrateGlow { 0% { box-shadow: inset 0 0 40px #00d4aa30; } 50% { box-shadow: inset 0 0 60px #00d4aa60; } }
-.phase-text { font-size: clamp(1.2rem, 3vw, 2rem); font-weight: 500; letter-spacing: 0.1em; text-transform: lowercase; color: var(--muted); transition: color 0.3s; }
-.phase-text.inhale { color: #00d4aa; }
-.phase-text.exhale { color: #0088ff; }
-.phase-text.hold { color: var(--warn); }
-.timer { font-variant-numeric: tabular-nums; font-size: clamp(2.5rem, 6vw, 4rem); font-weight: 300; letter-spacing: -0.03em; }
-.timer .unit { font-size: 0.4em; color: var(--muted); font-weight: 400; }
-.metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-top: 1rem; }
-.metric { background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem; text-align: center; }
-.metric-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.25rem; }
-.metric-value { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.metric-value.coherence { color: var(--accent); }
-.metric-value.hr-swing { color: #0088ff; }
-.metric-value.rate { color: var(--warn); }
-.metric-value.phase { color: var(--fg); }
-.controls { display: flex; flex-direction: column; gap: 1rem; }
-.control-group { display: flex; flex-direction: column; gap: 0.5rem; }
-.control-row { display: flex; align-items: center; gap: 0.75rem; }
-.control-label { min-width: 110px; font-size: 0.8rem; color: var(--muted); }
-.slider { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; background: var(--border); border-radius: 3px; outline: none; }
-.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 0 2px var(--bg), 0 0 8px var(--accent); transition: transform 0.1s; }
-.slider::-webkit-slider-thumb:hover { transform: scale(1.15); }
-.slider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: none; cursor: pointer; }
-.value-display { min-width: 55px; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.85rem; font-weight: 500; color: var(--accent); }
-.btn { padding: 0.85rem 1.5rem; border: none; border-radius: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: inherit; }
-.btn-primary { background: var(--accent); color: #051018; }
-.btn-primary:hover:not(:disabled) { box-shadow: 0 0 24px var(--accent-dim); transform: translateY(-1px); }
+@font-face { font-family: 'IBM Plex Sans'; src: local('IBM Plex Sans'); }
+
+/* Layout */
+.app { display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; }
+.header { padding: 16px 20px; border-bottom: 1px solid var(--border); background: linear-gradient(180deg, var(--card), transparent); position: sticky; top: 0; z-index: 10; }
+.header-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.title-block h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.02em; }
+.title-block p { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+.session-badge { padding: 4px 10px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent); }
+.session-badge.sweep { background: var(--warn); color: #1a1a1a; border-color: var(--warn); }
+.session-badge.guided { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+.main { padding: 16px; display: grid; gap: 16px; }
+@media (min-width: 900px) { .main { grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; } }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.card-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-header h2 { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.card-body { padding: 16px; }
+
+/* Pacer Canvas */
+.pacer-card { grid-column: 1 / -1; }
+@media (min-width: 900px) { .pacer-card { grid-column: 1; grid-row: 1 / 3; } }
+#pacerCanvas { display: block; width: 100%; height: 100%; min-height: 320px; background: #080c14; }
+
+/* Controls */
+.controls-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.control-group { display: flex; flex-direction: column; gap: 6px; }
+.control-group label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+select, input[type=range], button { appearance: none; background: var(--bg); border: 1px solid var(--border); color: var(--fg); border-radius: 8px; font-family: inherit; }
+select { padding: 8px 12px; font-size: 0.85rem; cursor: pointer; }
+select:focus, input:focus { outline: none; border-color: var(--accent); }
+input[type=range] { width: 100%; height: 6px; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); margin-top: -6px; cursor: pointer; box-shadow: 0 0 0 3px var(--accent-dim); }
+.btn { padding: 10px 16px; font-size: 0.8rem; font-weight: 600; border-radius: 8px; cursor: pointer; transition: all 0.15s; border: 1px solid transparent; }
+.btn-primary { background: var(--accent); color: #080c14; }
+.btn-primary:hover { filter: brightness(1.1); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
-.btn-secondary { background: var(--border); color: var(--fg); border: 1px solid var(--border); }
-.btn-secondary:hover:not(:disabled) { background: #25344a; }
-.session-indicator { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; background: #0b1220; border-radius: 8px; font-size: 0.8rem; }
-.session-indicator .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: all 0.3s; }
-.session-indicator .dot.active { background: var(--accent); box-shadow: 0 0 12px var(--accent); animation: blink 1.5s infinite; }
-@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
-.charts { display: grid; gap: 0.75rem; }
-.chart { height: 140px; background: #0b1220; border: 1px solid var(--border); border-radius: 10px; position: relative; }
-.chart canvas { width: 100%; height: 100%; display: block; }
-.chart-title { position: absolute; top: 8px; left: 10px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.chart-legend { position: absolute; bottom: 8px; right: 10px; display: flex; gap: 12px; font-size: 0.65rem; }
-.chart-legend span { display: flex; align-items: center; gap: 4px; }
-.chart-legend .swatch { width: 12px; height: 2px; border-radius: 1px; }
-.instructions { font-size: 0.8rem; line-height: 1.6; color: var(--muted); background: #0b1220; border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
-.instructions strong { color: var(--fg); }
-.instructions ol { margin-left: 1.2rem; margin-top: 0.5rem; }
-.instructions li { margin-bottom: 0.4rem; }
-.status-log { max-height: 180px; overflow-y: auto; font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: var(--muted); background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
-.status-log entry { display: block; margin-bottom: 0.25rem; opacity: 0.8; }
-.status-log entry.new { color: var(--accent); animation: fadeIn 0.3s; }
-@keyframes fadeIn { from { opacity: 0; transform: translateX(-10px); } }
-.hidden { display: none !important; }
-.footer-note { text-align: center; padding: 1.5rem; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--border); }
-.footer-note a { color: var(--accent); text-decoration: none; }
-.footer-note a:hover { text-decoration: underline; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
+.btn-secondary { background: transparent; border-color: var(--border); color: var(--fg); }
+.btn-secondary:hover { border-color: var(--muted); }
+.btn-danger { background: var(--danger); color: white; border-color: var(--danger); }
+
+/* Metrics */
+.metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.metric { text-align: center; padding: 12px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+.metric-value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; font-family: 'IBM Plex Mono', monospace; }
+.metric-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 4px; }
+.metric-value.good { color: var(--accent); }
+.metric-value.warn { color: var(--warn); }
+.metric-value.bad { color: var(--danger); }
+
+/* Phase Lock & Spectrum */
+.chart-card { grid-column: 1 / -1; }
+@media (min-width: 900px) { .chart-card { grid-column: 2; grid-row: 1; } }
+.chart-tabs { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 8px; border: 1px solid var(--border); }
+.chart-tab { flex: 1; padding: 8px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: transparent; border: none; cursor: pointer; border-radius: 6px; transition: 0.15s; }
+.chart-tab.active { background: var(--accent); color: #080c14; }
+.chart-canvas { width: 100%; height: 220px; display: block; }
+
+/* Log */
+.log-card { grid-column: 1 / -1; }
+@media (min-width: 900px) { .log-card { grid-column: 2; grid-row: 2; } }
+.log-list { max-height: 200px; overflow-y: auto; font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; line-height: 1.6; }
+.log-entry { padding: 4px 8px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; }
+.log-time { color: var(--muted); white-space: nowrap; }
+.log-type { color: var(--accent); white-space: nowrap; }
+.log-msg { color: var(--fg); flex: 1; }
+
+/* Instructions */
+.instructions { padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin: 16px; font-size: 0.8rem; line-height: 1.7; }
+.instructions h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 12px; }
+.instructions ol { margin-left: 20px; }
+.instructions li { margin: 8px 0; }
+.instructions code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-family: 'IBM Plex Mono', monospace; font-size: 0.85em; }
+
+.footer { padding: 16px; text-align: center; font-size: 0.7rem; color: var(--muted); border-top: 1px solid var(--border); }
+
+/* Haptic indicator */
+.haptic-indicator { width: 12px; height: 12px; border-radius: 50%; background: var(--border); transition: all 0.05s; box-shadow: 0 0 0 0 transparent; }
+.haptic-indicator.active { background: var(--accent); box-shadow: 0 0 12px 4px var(--accent-dim); }
+
+/* Breathing guide overlay */
+.breath-guide { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
+.breath-text { font-size: 1.5rem; font-weight: 600; text-shadow: 0 0 20px var(--accent); opacity: 0; transition: opacity 0.3s; }
+.breath-text.visible { opacity: 1; }
+.breath-phase { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+
+/* Resonance check progress */
+.check-progress { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.check-bar { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; border: 1px solid var(--border); }
+.check-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #00ffcc); border-radius: 3px; transition: width 0.1s; }
+.check-label { font-size: 0.7rem; color: var(--muted); min-width: 140px; }
+
+/* Sweep results */
+.sweep-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.sweep-rate { text-align: center; padding: 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+.sweep-rate.winner { border-color: var(--accent); background: var(--accent-dim); }
+.sweep-rate-value { font-size: 1.1rem; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+.sweep-rate-swing { font-size: 0.7rem; color: var(--muted); }
+.sweep-rate-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+/* Adaptive maintenance */
+.adaptive-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.adaptive-item { padding: 10px; background: var(--bg); border-radius: 8px; border: 1px solid var(--border); }
+.adaptive-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.adaptive-value { font-size: 1rem; font-weight: 600; font-family: 'IBM Plex Mono', monospace; margin-top: 4px; }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
-<div class="background"></div>
-<header>
-  <h1>Adaptive Resonance Breathing Pacer</h1>
-  <p class="subtitle">Prototype Simulation — Interactive Feedback Loop Demo</p>
-</header>
-<main>
-  <section class="panel breathing-area" aria-label="Breathing visualization">
-    <div class="breath-ring" id="breathRing" role="img" aria-live="polite">
-      <div class="inner-circle" id="innerCircle">
-        <div class="phase-text" id="phaseText">inhale</div>
+<div class="app">
+  <header class="header">
+    <div class="header-top">
+      <div class="title-block">
+        <h1>Adaptive Resonance Breathing Pacer</h1>
+        <p>Prototype — Closed-loop HRV coherence optimization</p>
       </div>
+      <span class="session-badge" id="sessionBadge">IDLE</span>
     </div>
-    <div class="timer" id="timer">0.0<span class="unit">s</span></div>
-    <div class="metrics-grid">
-      <div class="metric"><div class="metric-label">Coherence Index</div><div class="metric-value coherence" id="miCoherence">0.00</div></div>
-      <div class="metric"><div class="metric-label">HR Swing (ms)</div><div class="metric-value hr-swing" id="miHrSwing">0</div></div>
-      <div class="metric"><div class="metric-label">Pacing Rate</div><div class="metric-value rate" id="miRate">6.0</div></div>
-      <div class="metric"><div class="metric-label">Session Phase</div><div class="metric-value phase" id="miPhase">idle</div></div>
-    </div>
-    <div class="session-indicator">
-      <span class="dot" id="sessionDot"></span>
-      <span id="sessionStatus">Ready — Press Start</span>
-    </div>
-    <div style="display:flex; gap:0.75rem; margin-top:0.5rem; width:100%; max-width:360px;">
-      <button class="btn btn-primary" id="btnStart" style="flex:1;">Start Session</button>
-      <button class="btn btn-secondary" id="btnReset" style="flex:1;" disabled>Reset</button>
-    </div>
-  </section>
+  </header>
 
-  <aside>
-    <section class="panel controls" aria-label="Controls">
-      <h2>Parameters</h2>
-      <div class="control-group">
-        <div class="control-row"><span class="control-label">Resonance Freq</span><input type="range" class="slider" id="slFreq" min="4" max="7.5" step="0.1" value="6.0"><span class="value-display" id="vFreq">6.0</span><span class="control-label" style="min-width:30px;">br/min</span></div>
-        <div class="control-row"><span class="control-label">Breath Depth</span><input type="range" class="slider" id="slDepth" min="0.3" max="1.5" step="0.05" value="1.0"><span class="value-display" id="vDepth">1.00</span><span class="control-label" style="min-width:30px;">×</span></div>
-        <div class="control-row"><span class="control-label">Feedback Gain</span><input type="range" class="slider" id="slGain" min="0.1" max="2.0" step="0.05" value="0.8"><span class="value-display" id="vGain">0.80</span><span class="control-label" style="min-width:30px;">×</span></div>
-        <div class="control-row"><span class="control-label">Exhale:Inhale</span>
-          <select id="slRatio" style="flex:1; background:var(--border); border:1px solid var(--border); color:var(--fg); border-radius:6px; padding:0.4rem; font-family:inherit; font-size:0.85rem;">
-            <option value="1.0">1:1</option>
-            <option value="1.5" selected>1.5:1</option>
-            <option value="2.0">2:1</option>
-          </select>
+  <main class="main">
+    <section class="card pacer-card" aria-label="Breathing pacer visualization">
+      <div class="card-header">
+        <h2>Pacer & Physiology</h2>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div class="haptic-indicator" id="hapticIndicator" aria-hidden="true"></div>
+          <div style="display:flex;align-items:center;gap:8px;font-size:0.7rem;color:var(--muted);">
+            <span>Haptic</span>
+          </div>
         </div>
       </div>
-      <div class="control-group" style="margin-top:0.5rem;">
-        <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; cursor:pointer;"><input type="checkbox" id="cbAudio" checked> Audio cue (160 Hz tone)</label>
-        <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; cursor:pointer;"><input type="checkbox" id="cbHaptic" checked> Visual haptic simulation</label>
-        <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; cursor:pointer;"><input type="checkbox" id="cbNoise" checked> Sensor noise</label>
+      <div class="card-body" style="position:relative;padding:0;">
+        <canvas id="pacerCanvas" aria-hidden="true"></canvas>
+        <div class="breath-guide" id="breathGuide" aria-live="polite">
+          <div class="breath-text" id="breathText"></div>
+          <div class="breath-phase" id="breathPhase"></div>
+        </div>
+        <div class="check-progress" id="checkProgress" style="display:none;position:absolute;bottom:16px;left:16px;right:16px;background:rgba(17,24,39,0.95);padding:12px 16px;border-radius:8px;border:1px solid var(--border);">
+          <div class="check-bar"><div class="check-fill" id="checkFill" style="width:0%"></div></div>
+          <div class="check-label" id="checkLabel">Anchor check</div>
+        </div>
       </div>
     </section>
 
-    <section class="panel charts" aria-label="Signal charts">
-      <h2>Live Signals</h2>
-      <div class="chart" style="height:160px;">
-        <span class="chart-title">PPG / Heart Rate</span>
-        <canvas id="cvHR"></canvas>
-        <div class="chart-legend"><span><span class="swatch" style="background:#ff6b6b"></span> Raw HR</span><span><span class="swatch" style="background:#00d4aa"></span> RSA Env</span></div>
-      </div>
-      <div class="chart">
-        <span class="chart-title">Respiration & Pacing</span>
-        <canvas id="cvResp"></canvas>
-        <div class="chart-legend"><span><span class="swatch" style="background:#0088ff"></span> Target</span><span><span class="swatch" style="background:#ffb84d"></span> Simulated</span></div>
-      </div>
-      <div class="chart">
-        <span class="chart-title">Coherence Index (rolling 60s)</span>
-        <canvas id="cvCoh"></canvas>
-        <div class="chart-legend"><span><span class="swatch" style="background:#00d4aa"></span> Coherence</span><span><span class="swatch" style="background:#ff6b6b"></span> Threshold</span></div>
+    <section class="card controls-card">
+      <div class="card-header"><h2>Session Controls</h2></div>
+      <div class="card-body">
+        <div class="controls-grid" id="controlsGrid">
+          <div class="control-group">
+            <label>Mode</label>
+            <select id="modeSelect">
+              <option value="follow">Follow pacer (breathe with guide)</option>
+              <option value="simulate">Simulate respiration</option>
+              <option value="simulate-ibi">Simulate IBI directly</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label>Exhale:Inhale Ratio</label>
+            <select id="ratioSelect">
+              <option value="1">1:1</option>
+              <option value="1.5" selected>1.5:1 (default)</option>
+              <option value="2">2:1</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label>Haptic Intensity</label>
+            <input type="range" id="intensityRange" min="0" max="100" value="30" step="5">
+          </div>
+          <div class="control-group">
+            <label>Simulated RSA Gain</label>
+            <input type="range" id="rsaGainRange" min="0" max="200" value="100" step="5">
+          </div>
+          <div class="control-group">
+            <label>Respiratory Noise</label>
+            <input type="range" id="respNoiseRange" min="0" max="100" value="15" step="5">
+          </div>
+          <div class="control-group">
+            <label>Heart Rate Noise</label>
+            <input type="range" id="hrNoiseRange" min="0" max="100" value="10" step="5">
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;">
+          <button class="btn btn-primary" id="startBtn">Start Session</button>
+          <button class="btn btn-secondary" id="stopBtn" disabled>Stop</button>
+          <button class="btn btn-danger" id="sweepBtn">Run Sweep</button>
+        </div>
       </div>
     </section>
 
-    <section class="panel" style="margin-top:0;">
-      <h2>Session Log</h2>
-      <div class="status-log" id="statusLog" aria-live="polite"></div>
+    <section class="card metrics-card">
+      <div class="card-header"><h2>Live Metrics</h2></div>
+      <div class="card-body">
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-value" id="hrvValue">--</div><div class="metric-label">HRV (rmssd)</div></div>
+          <div class="metric"><div class="metric-value" id="coherenceValue">--</div><div class="metric-label">Coherence</div></div>
+          <div class="metric"><div class="metric-value" id="phaseLockValue">--</div><div class="metric-label">Phase Lock</div></div>
+          <div class="metric"><div class="metric-value" id="respRateValue">--</div><div class="metric-label">Resp Rate</div></div>
+          <div class="metric"><div class="metric-value" id="heartRateValue">--</div><div class="metric-label">Heart Rate</div></div>
+          <div class="metric"><div class="metric-value" id="resonanceScoreValue">--</div><div class="metric-label">Resonance Score</div></div>
+        </div>
+      </div>
     </section>
-  </aside>
-</main>
-<footer class="footer-note">
-  Prototype for demonstration only. Not a medical device. Based on Lehrer &amp; Gevirtz resonance assessment, Capdevila 2021, Depoorter 2026, Bae 2021, Meehan &amp; Shaffer 2024.
-  <br><a href="https://github.com" target="_blank" rel="noopener">View specification</a>
-</footer>
+
+    <section class="card chart-card">
+      <div class="card-header">
+        <h2>Analysis</h2>
+        <div class="chart-tabs">
+          <button class="chart-tab active" data-tab="phase">Phase Lock</button>
+          <button class="chart-tab" data-tab="spectrum">Spectrum</button>
+        </div>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <canvas class="chart-canvas" id="phaseCanvas" aria-hidden="true"></canvas>
+        <canvas class="chart-canvas" id="spectrumCanvas" aria-hidden="true" style="display:none;"></canvas>
+      </div>
+    </section>
+
+    <section class="card log-card">
+      <div class="card-header"><h2>Session Log</h2></div>
+      <div class="card-body" style="padding:0;">
+        <div class="log-list" id="logList"></div>
+      </div>
+    </section>
+
+    <section class="card adaptive-card">
+      <div class="card-header"><h2>Adaptive Maintenance</h2></div>
+      <div class="card-body">
+        <div class="adaptive-status" id="adaptiveStatus">
+          <div class="adaptive-item"><div class="adaptive-label">Anchor Rate</div><div class="adaptive-value" id="anchorRate">--</div></div>
+          <div class="adaptive-item"><div class="adaptive-label">Anchor Coherence</div><div class="adaptive-value" id="anchorCoherence">--</div></div>
+          <div class="adaptive-item"><div class="adaptive-label">Current Drift</div><div class="adaptive-value" id="currentDrift">--</div></div>
+          <div class="adaptive-item"><div class="adaptive-label">Checks Passed</div><div class="adaptive-value" id="checksPassed">0/3</div></div>
+        </div>
+        <div class="sweep-results" id="sweepResults" style="display:none;"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="instructions">
+    <h3>How to use</h3>
+    <ol>
+      <li>Choose <code>Follow pacer</code> mode and press <strong>Start Session</strong>.</li>
+      <li>Breathe with the expanding/contracting ring: inhale on expansion, exhale on contraction.</li>
+      <li>The system measures HRV coherence via simulated PPG (or connect a real sensor later).</li>
+      <li>After 60s at the default 0.1 Hz (6 breaths/min), an <strong>anchor check</strong> runs automatically.</li>
+      <li>If coherence ≥ 0.5 and phase lock ≥ 0.6, that rate becomes your anchor.</li>
+      <li>Press <strong>Run Sweep</strong> to test 0.075–0.125 Hz in 0.005 Hz steps; the best rate becomes the new anchor.</li>
+      <li>During guided breathing, the pacer subtly adjusts toward the anchor rate if drift is detected.</li>
+    </ol>
+  </div>
+
+  <footer class="footer">
+    Prototype — Not a medical device. Consult a clinician for health decisions.
+  </footer>
+</div>
 
 <script>
-// ===== Adaptive Resonance Breathing Pacer Simulation =====
+// Adaptive Resonance Breathing Pacer — Prototype
+// Self-contained: no external deps. Simulates PPG/IBI for demo.
 
-// --- Configuration & State ---
-const CFG = {
-  sampleRate: 25, // Hz for simulation
-  chartWindow: 30, // seconds visible
-  coherenceWindow: 60, // seconds for rolling coherence
-  anchorDuration: 90, // seconds
-  sweepDuration: 90, // seconds per rate
-  sweepRates: [-0.5, 0, 0.5], // offset from anchor in br/min
-  minSwingThreshold: 0.8, // 80% of personal best
-  carrierFreq: 160, // Hz
-  defaultRatio: 1.5,
-};
+const $ = (sel, ctx = document) => ctx.querySelector(sel);
+const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
 
-let state = {
+// ---------- State ----------
+const state = {
   running: false,
-  phase: 'idle', // idle, anchor, sweep, guided, maintenance
-  sessionTime: 0,
-  phaseTime: 0,
-  breathCycle: 0,
-  targetRate: 6.0, // br/min
-  currentRate: 6.0,
-  breathRatio: 1.5,
-  breathDepth: 1.0,
-  feedbackGain: 0.8,
-  personalBestSwing: 45, // ms, initialized
-  currentSwing: 0,
-  swingHistory: [],
+  mode: 'follow',
+  ratio: 1.5,
+  intensity: 0.3,
+  rsaGain: 1.0,
+  respNoise: 0.15,
+  hrNoise: 0.10,
+  
+  // Breathing
+  breathPeriod: 10000, // ms at 0.1 Hz
+  breathPhase: 0, // 0-1
+  inhaleFraction: 1 / 2.5, // 1:(1+ratio)
+  
+  // Physiology simulation
+  heartRate: 60, // bpm
+  ibiHistory: [], // ms
+  respHistory: [], // arbitrary units
+  timeHistory: [], // ms
+  
+  // Coherence analysis
   coherence: 0,
-  coherenceHistory: [],
-  hrSamples: [],
-  respSamples: [],
-  targetRespSamples: [],
-  coherenceSamples: [],
+  phaseLock: 0,
+  resonanceScore: 0,
+  
+  // Adaptive
+  anchorRate: null, // Hz
+  anchorCoherence: null,
+  checksPassed: 0,
+  checkProgress: 0,
+  checking: false,
+  checkStartTime: 0,
+  checkDuration: 60000,
+  
+  // Sweep
+  sweeping: false,
+  sweepRates: [],
   sweepResults: [],
   sweepIndex: 0,
-  anchorPassed: false,
-  lastBreathPhase: 'inhale',
-  audioCtx: null,
-  oscillator: null,
-  gainNode: null,
+  sweepStartTime: 0,
+  sweepDuration: 30000,
+  
+  // Canvas
+  canvas: null,
+  ctx: null,
+  width: 0,
+  height: 0,
   animationId: null,
-  lastFrame: 0,
+  lastFrameTime: 0,
+  
+  // Logging
+  logs: [],
 };
 
-// --- DOM Elements ---
+// ---------- DOM Elements ----------
 const els = {
-  breathRing: document.getElementById('breathRing'),
-  innerCircle: document.getElementById('innerCircle'),
-  phaseText: document.getElementById('phaseText'),
-  timer: document.getElementById('timer'),
-  miCoherence: document.getElementById('miCoherence'),
-  miHrSwing: document.getElementById('miHrSwing'),
-  miRate: document.getElementById('miRate'),
-  miPhase: document.getElementById('miPhase'),
-  sessionDot: document.getElementById('sessionDot'),
-  sessionStatus: document.getElementById('sessionStatus'),
-  btnStart: document.getElementById('btnStart'),
-  btnReset: document.getElementById('btnReset'),
-  slFreq: document.getElementById('slFreq'),
-  slDepth: document.getElementById('slDepth'),
-  slGain: document.getElementById('slGain'),
-  slRatio: document.getElementById('slRatio'),
-  vFreq: document.getElementById('vFreq'),
-  vDepth: document.getElementById('vDepth'),
-  vGain: document.getElementById('vGain'),
-  cbAudio: document.getElementById('cbAudio'),
-  cbHaptic: document.getElementById('cbHaptic'),
-  cbNoise: document.getElementById('cbNoise'),
-  cvHR: document.getElementById('cvHR'),
-  cvResp: document.getElementById('cvResp'),
-  cvCoh: document.getElementById('cvCoh'),
-  statusLog: document.getElementById('statusLog'),
+  sessionBadge: $('#sessionBadge'),
+  modeSelect: $('#modeSelect'),
+  ratioSelect: $('#ratioSelect'),
+  intensityRange: $('#intensityRange'),
+  rsaGainRange: $('#rsaGainRange'),
+  respNoiseRange: $('#respNoiseRange'),
+  hrNoiseRange: $('#hrNoiseRange'),
+  startBtn: $('#startBtn'),
+  stopBtn: $('#stopBtn'),
+  sweepBtn: $('#sweepBtn'),
+  hrvValue: $('#hrvValue'),
+  coherenceValue: $('#coherenceValue'),
+  phaseLockValue: $('#phaseLockValue'),
+  respRateValue: $('#respRateValue'),
+  heartRateValue: $('#heartRateValue'),
+  resonanceScoreValue: $('#resonanceScoreValue'),
+  anchorRate: $('#anchorRate'),
+  anchorCoherence: $('#anchorCoherence'),
+  currentDrift: $('#currentDrift'),
+  checksPassed: $('#checksPassed'),
+  sweepResults: $('#sweepResults'),
+  adaptiveStatus: $('#adaptiveStatus'),
+  breathText: $('#breathText'),
+  breathPhase: $('#breathPhase'),
+  breathGuide: $('#breathGuide'),
+  checkProgress: $('#checkProgress'),
+  checkFill: $('#checkFill'),
+  checkLabel: $('#checkLabel'),
+  hapticIndicator: $('#hapticIndicator'),
+  phaseCanvas: $('#phaseCanvas'),
+  spectrumCanvas: $('#spectrumCanvas'),
+  logList: $('#logList'),
+  chartTabs: $$('.chart-tab'),
 };
 
-// --- Canvas Setup ---
-const canvases = {};
-['cvHR', 'cvResp', 'cvCoh'].forEach(id => {
-  const c = els[id];
-  const ctx = c.getContext('2d');
+// ---------- Helpers ----------
+function log(type, msg) {
+  const now = new Date();
+  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  state.logs.unshift({ time, type, msg });
+  if (state.logs.length > 100) state.logs.pop();
+  renderLogs();
+}
+
+function renderLogs() {
+  els.logList.innerHTML = state.logs.map(l => `
+    <div class="log-entry">
+      <span class="log-time">${l.time}</span>
+      <span class="log-type">[${l.type}]</span>
+      <span class="log-msg">${l.msg}</span>
+    </div>
+  `).join('');
+}
+
+function setBadge(text, cls = '') {
+  els.sessionBadge.textContent = text;
+  els.sessionBadge.className = 'session-badge ' + cls;
+}
+
+function fmt(n, dp = 1) {
+  return n === null || n === undefined || isNaN(n) ? '--' : n.toFixed(dp);
+}
+
+function updateMetrics() {
+  els.hrvValue.textContent = fmt(state.coherence * 100, 1);
+  els.hrvValue.className = 'metric-value ' + (state.coherence > 0.5 ? 'good' : state.coherence > 0.3 ? 'warn' : 'bad');
+  els.coherenceValue.textContent = fmt(state.coherence, 2);
+  els.coherenceValue.className = 'metric-value ' + (state.coherence > 0.5 ? 'good' : state.coherence > 0.3 ? 'warn' : 'bad');
+  els.phaseLockValue.textContent = fmt(state.phaseLock, 2);
+  els.phaseLockValue.className = 'metric-value ' + (state.phaseLock > 0.6 ? 'good' : state.phaseLock > 0.4 ? 'warn' : 'bad');
+  els.respRateValue.textContent = fmt(60000 / state.breathPeriod, 1);
+  els.heartRateValue.textContent = fmt(state.heartRate, 0);
+  els.resonanceScoreValue.textContent = fmt(state.resonanceScore, 2);
+  els.resonanceScoreValue.className = 'metric-value ' + (state.resonanceScore > 0.7 ? 'good' : state.resonanceScore > 0.4 ? 'warn' : 'bad');
+  
+  if (state.anchorRate) {
+    els.anchorRate.textContent = fmt(state.anchorRate * 60, 2);
+    els.anchorCoherence.textContent = fmt(state.anchorCoherence, 2);
+    const drift = state.anchorRate ? Math.abs(1000/state.breathPeriod - state.anchorRate) / state.anchorRate * 100 : 0;
+    els.currentDrift.textContent = fmt(drift, 1) + '%';
+    els.currentDrift.className = 'adaptive-value ' + (drift < 5 ? 'good' : drift < 10 ? 'warn' : 'bad');
+  }
+  els.checksPassed.textContent = `${state.checksPassed}/3`;
+}
+
+// ---------- Canvas Setup ----------
+function resizeCanvas() {
+  const canvas = $('#pacerCanvas');
+  const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  function resize() {
-    const rect = c.getBoundingClientRect();
-    c.width = rect.width * dpr;
-    c.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-    c.style.width = rect.width + 'px';
-    c.style.height = rect.height + 'px';
-  }
-  resize();
-  window.addEventListener('resize', resize);
-  canvases[id] = { ctx, width: c.width/dpr, height: c.height/dpr };
-});
-
-// --- Logging ---
-function log(msg, important = false) {
-  const entry = document.createElement('entry');
-  const t = new Date().toLocaleTimeString();
-  entry.textContent = `[${t}] ${msg}`;
-  if (important) entry.classList.add('new');
-  els.statusLog.prepend(entry);
-  while (els.statusLog.children.length > 50) els.statusLog.lastChild.remove();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  state.width = canvas.width;
+  state.height = canvas.height;
+  state.ctx = canvas.getContext('2d');
+  state.ctx.scale(dpr, dpr);
+  state.canvasWidth = rect.width;
+  state.canvasHeight = rect.height;
 }
 
-// --- Audio ---
-function initAudio() {
-  if (state.audioCtx) return;
-  state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  state.gainNode = state.audioCtx.createGain();
-  state.gainNode.gain.value = 0;
-  state.gainNode.connect(state.audioCtx.destination);
-  state.oscillator = state.audioCtx.createOscillator();
-  state.oscillator.type = 'sine';
-  state.oscillator.frequency.value = CFG.carrierFreq;
-  state.oscillator.connect(state.gainNode);
-  state.oscillator.start();
-}
-
-function setAudioGain(gain) {
-  if (!state.gainNode) return;
-  state.gainNode.gain.setTargetAtTime(gain, state.audioCtx.currentTime, 0.01);
-}
-
-// --- Breathing Math ---
-function getBreathTiming(rate, ratio) {
-  const period = 60 / rate; // seconds per breath
-  const inhale = period / (1 + ratio);
-  const exhale = period - inhale;
-  return { period, inhale, exhale };
-}
-
-function getBreathPhase(t, rate, ratio) {
-  const { period, inhale, exhale } = getBreathTiming(rate, ratio);
-  const cyclePos = (t % period) / period; // 0-1
-  const inhaleFrac = inhale / period;
-  if (cyclePos < inhaleFrac) {
-    return { phase: 'inhale', progress: cyclePos / inhaleFrac, period, inhale, exhale };
-  } else {
-    return { phase: 'exhale', progress: (cyclePos - inhaleFrac) / (1 - inhaleFrac), period, inhale, exhale };
-  }
-}
-
-// --- Synthetic Signal Generation ---
-function generateSignals(dt) {
-  const t = state.sessionTime;
-  const rate = state.currentRate;
-  const ratio = state.breathRatio;
-  const depth = state.breathDepth;
-  const noise = els.cbNoise.checked ? 1 : 0;
-
-  // Target respiration (ideal pacing)
-  const targetPhase = getBreathPhase(t, rate, ratio);
-  const targetResp = Math.sin(targetPhase.progress * Math.PI * 2 - Math.PI/2) * depth;
-
-  // Simulated user respiration (with lag, noise, variability)
-  // User tries to follow target with some delay and imperfection
-  const followLag = 0.3; // seconds
-  const userPhase = getBreathPhase(t - followLag, rate, ratio);
-  let userResp = Math.sin(userPhase.progress * Math.PI * 2 - Math.PI/2) * depth;
-  userResp += (Math.random() - 0.5) * 0.15 * depth * noise;
-  // Add some natural variability
-  userResp += Math.sin(t * 0.07) * 0.08 * depth;
-
-  // Heart rate: baseline + RSA (respiratory sinus arrhythmia)
-  // RSA amplitude depends on resonance match
-  const resonanceMatch = 1 - Math.min(1, Math.abs(rate - state.targetRate) / 1.5);
-  const rsaAmp = 15 + 35 * resonanceMatch * depth; // 15-50 ms swing
-  const hrvNoise = (Math.random() - 0.5) * 8 * noise;
-  const hrvLF = Math.sin(t * 0.06) * 5; // slow drift
-  const rsaSignal = Math.sin(targetPhase.progress * Math.PI * 2 - Math.PI/2) * rsaAmp;
-  const hr = 60 + rsaSignal + hrvNoise + hrvLF; // bpm
-
-  // Heart-rate swing per breath (median of max-min per cycle)
-  // Track per-breath extrema
-  if (!state.lastBreathCycle) state.lastBreathCycle = 0;
-  const currentCycle = Math.floor(t / (60/rate));
-  if (currentCycle !== state.lastBreathCycle) {
-    // breath boundary crossed
-    if (state.breathHrMax !== undefined && state.breathHrMin !== undefined) {
-      const swing = state.breathHrMax - state.breathHrMin;
-      state.swingHistory.push(swing);
-      if (state.swingHistory.length > 20) state.swingHistory.shift();
-      state.currentSwing = median(state.swingHistory);
-    }
-    state.breathHrMax = hr;
-    state.breathHrMin = hr;
-    state.lastBreathCycle = currentCycle;
-  } else {
-    state.breathHrMax = Math.max(state.breathHrMax || hr, hr);
-    state.breathHrMin = Math.min(state.breathHrMin || hr, hr);
-  }
-
-  // Coherence index: rolling correlation between respiration and HRV (simplified)
-  // Using phase-locking value approximation
-  const respPhase = targetPhase.progress * 2 * Math.PI;
-  const hrPhase = Math.atan2(Math.sin(t * 0.1), Math.cos(t * 0.1)); // proxy
-  const plv = Math.cos(respPhase - hrPhase); // -1 to 1
-  state.coherenceHistory.push((plv + 1) / 2); // 0-1
-  if (state.coherenceHistory.length > CFG.coherenceWindow * CFG.sampleRate) state.coherenceHistory.shift();
-  state.coherence = mean(state.coherenceHistory);
-
-  // Store for charts
-  state.hrSamples.push({ t, hr, rsa: rsaSignal + 60 });
-  state.respSamples.push({ t, target: targetResp, user: userResp });
-  state.targetRespSamples.push({ t, val: targetResp });
-  state.coherenceSamples.push({ t, val: state.coherence });
-
-  // Trim old samples
-  const maxT = t - CFG.chartWindow;
-  state.hrSamples = state.hrSamples.filter(s => s.t > maxT);
-  state.respSamples = state.respSamples.filter(s => s.t > maxT);
-  state.targetRespSamples = state.targetRespSamples.filter(s => s.t > maxT);
-  state.coherenceSamples = state.coherenceSamples.filter(s => s.t > maxT);
-}
-
-function mean(arr) { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0; }
-function median(arr) { if (!arr.length) return 0; const s = [...arr].sort((a,b)=>a-b); return s[Math.floor(s.length/2)]; }
-
-// --- Session Logic ---
-function updateSession(dt) {
-  state.sessionTime += dt;
-  state.phaseTime += dt;
-
-  switch (state.phase) {
-    case 'anchor':
-      if (state.phaseTime >= CFG.anchorDuration) {
-        // Evaluate anchor
-        const avgSwing = mean(state.swingHistory.slice(-9)); // last ~9 breaths
-        if (avgSwing >= state.personalBestSwing * CFG.minSwingThreshold) {
-          state.anchorPassed = true;
-          log(`Anchor PASSED: swing ${avgSwing.toFixed(1)}ms ≥ ${(state.personalBestSwing*CFG.minSwingThreshold).toFixed(1)}ms`, true);
-          enterGuided();
-        } else {
-          state.anchorPassed = false;
-          log(`Anchor FAILED: swing ${avgSwing.toFixed(1)}ms < ${(state.personalBestSwing*CFG.minSwingThreshold).toFixed(1)}ms`);
-          if (state.anchorFails >= 1) {
-            enterSweep();
-          } else {
-            state.anchorFails = (state.anchorFails || 0) + 1;
-            log(`Re-trying anchor (attempt ${state.anchorFails + 1}/2)`);
-            state.phaseTime = 0;
-          }
-        }
-      }
-      break;
-
-    case 'sweep':
-      if (state.phaseTime >= CFG.sweepDuration) {
-        const avgSwing = mean(state.swingHistory.slice(-9));
-        state.sweepResults.push({ rate: state.currentRate, swing: avgSwing });
-        log(`Sweep rate ${state.currentRate.toFixed(1)} br/min: swing ${avgSwing.toFixed(1)}ms`);
-        state.swingHistory = [];
-        state.sweepIndex++;
-        if (state.sweepIndex >= CFG.sweepRates.length) {
-          // Pick best
-          const best = state.sweepResults.reduce((a,b) => b.swing > a.swing ? b : a);
-          state.targetRate = best.rate;
-          state.currentRate = best.rate;
-          els.slFreq.value = state.targetRate;
-          els.vFreq.textContent = state.targetRate.toFixed(1);
-          state.personalBestSwing = Math.max(state.personalBestSwing, best.swing);
-          log(`Sweep complete. Best rate: ${best.rate.toFixed(1)} br/min (swing ${best.swing.toFixed(1)}ms)`, true);
-          enterGuided();
-        } else {
-          state.currentRate = state.targetRate + CFG.sweepRates[state.sweepIndex];
-          state.phaseTime = 0;
-          log(`Testing rate ${state.currentRate.toFixed(1)} br/min`);
-        }
-      }
-      break;
-
-    case 'guided':
-    case 'maintenance':
-      // Adaptive maintenance: adjust rate based on coherence
-      if (state.phase === 'maintenance' && state.sessionTime > 30) {
-        // Every 30s, nudge rate toward better coherence
-        if (Math.random() < 0.02) { // stochastic exploration
-          const nudge = (Math.random() - 0.5) * 0.2 * state.feedbackGain;
-          state.currentRate = Math.max(4, Math.min(7.5, state.currentRate + nudge));
-        }
-      }
-      break;
-  }
-}
-
-function enterAnchor() {
-  state.phase = 'anchor';
-  state.phaseTime = 0;
-  state.anchorFails = 0;
-  state.currentRate = state.targetRate;
-  state.swingHistory = [];
-  state.breathHrMax = undefined;
-  state.breathHrMin = undefined;
-  state.lastBreathCycle = 0;
-  log(`Anchor check at ${state.targetRate.toFixed(1)} br/min for ${CFG.anchorDuration}s`);
-  updateUI();
-}
-
-function enterSweep() {
-  state.phase = 'sweep';
-  state.sweepIndex = 0;
-  state.sweepResults = [];
-  state.currentRate = state.targetRate + CFG.sweepRates[0];
-  state.phaseTime = 0;
-  state.swingHistory = [];
-  state.breathHrMax = undefined;
-  state.breathHrMin = undefined;
-  state.lastBreathCycle = 0;
-  log(`Micro-sweep started: ${CFG.sweepRates.map(o => (state.targetRate+o).toFixed(1)).join(', ')} br/min`);
-  updateUI();
-}
-
-function enterGuided() {
-  state.phase = 'guided';
-  state.phaseTime = 0;
-  state.coherenceHistory = [];
-  log(`Guided breathing at ${state.currentRate.toFixed(1)} br/min, ratio 1:${state.breathRatio.toFixed(1)}`, true);
-  updateUI();
-}
-
-// --- Rendering ---
-function renderBreathing(dt) {
-  const phaseInfo = getBreathPhase(state.sessionTime, state.currentRate, state.breathRatio);
-  const { phase, progress, period, inhale, exhale } = phaseInfo;
-
-  // Scale inner circle
-  const scale = 0.6 + 0.35 * Math.sin(progress * Math.PI) * state.breathDepth;
-  els.innerCircle.style.transform = `scale(${scale})`;
-
-  // Phase text & ring class
-  els.phaseText.textContent = phase;
-  els.phaseText.className = 'phase-text ' + phase;
-  els.breathRing.className = 'breath-ring active ' + phase;
-
-  // Timer
-  const timeInPhase = phase === 'inhale' ? progress * inhale : progress * exhale;
-  const timeLeft = (phase === 'inhale' ? inhale : exhale) - timeInPhase;
-  els.timer.innerHTML = timeLeft.toFixed(1) + '<span class="unit">s</span>';
-
-  // Haptic visual
-  const isExhale = phase === 'exhale';
-  els.innerCircle.classList.toggle('vibrating', isExhale && els.cbHaptic.checked);
-
-  // Audio: 160 Hz carrier during exhale only, raised-cosine envelope
-  if (els.cbAudio.checked && state.gainNode) {
-    if (isExhale) {
-      const env = (1 - Math.cos(progress * Math.PI)) / 2; // raised cosine
-      setAudioGain(env * 0.15);
-    } else {
-      setAudioGain(0);
-    }
-  }
-
-  // Metrics
-  els.miCoherence.textContent = state.coherence.toFixed(2);
-  els.miHrSwing.textContent = Math.round(state.currentSwing);
-  els.miRate.textContent = state.currentRate.toFixed(1);
-  els.miPhase.textContent = state.phase;
-}
-
-function renderCharts() {
-  const now = state.sessionTime;
-  const windowStart = now - CFG.chartWindow;
-
-  // HR Chart
-  drawChart('cvHR', state.hrSamples, windowStart, now, [
-    { data: 'hr', color: '#ff6b6b', scale: [40, 100] },
-    { data: 'rsa', color: '#00d4aa', scale: [40, 100] },
-  ], 60);
-
-  // Respiration Chart
-  drawChart('cvResp', state.respSamples, windowStart, now, [
-    { data: 'target', color: '#0088ff', scale: [-1.5, 1.5] },
-    { data: 'user', color: '#ffb84d', scale: [-1.5, 1.5] },
-  ], 0);
-
-  // Coherence Chart
-  drawChart('cvCoh', state.coherenceSamples, windowStart, now, [
-    { data: 'val', color: '#00d4aa', scale: [0, 1] },
-  ], 0.5, true);
-}
-
-function drawChart(canvasId, samples, t0, t1, series, baseline, showThreshold) {
-  const { ctx, width, height } = canvases[canvasId];
-  ctx.clearRect(0, 0, width, height);
-  if (!samples.length) return;
-
-  const timeSpan = t1 - t0;
-  const xScale = width / timeSpan;
-
-  // Grid
-  ctx.strokeStyle = '#1e2a3e';
+// ---------- Breathing Guide Visuals ----------
+function drawBreathGuide(timestamp) {
+  const ctx = state.ctx;
+  const w = state.canvasWidth;
+  const h = state.canvasHeight;
+  const cx = w / 2;
+  const cy = h / 2;
+  
+  ctx.clearRect(0, 0, w, h);
+  
+  // Background grid
+  ctx.strokeStyle = '#1a2538';
   ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
-    const y = (height / 4) * i;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-  }
-  for (let i = 0; i <= 6; i++) {
-    const x = (width / 6) * i;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
-  }
+  for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  
+  // Breathing ring
+  const maxRadius = Math.min(w, h) * 0.35;
+  const minRadius = maxRadius * 0.4;
+  const radius = minRadius + (maxRadius - minRadius) * state.breathPhase;
+  
+  // Ring glow
+  const gradient = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 1.5);
+  gradient.addColorStop(0, 'rgba(0, 212, 170, 0.15)');
+  gradient.addColorStop(1, 'rgba(0, 212, 170, 0)');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Main ring
+  ctx.strokeStyle = '#00d4aa';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Inner ring
+  ctx.strokeStyle = 'rgba(0, 212, 170, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.6, 0, Math.PI * 2);
+  ctx.stroke();
+  
+  // Phase indicator arc
+  const arcLength = Math.PI * 2 * (state.breathPhase < state.inhaleFraction ? 
+    state.breathPhase / state.inhaleFraction : 
+    (1 - state.breathPhase) / (1 - state.inhaleFraction));
+  ctx.strokeStyle = '#00ffcc';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 10, -Math.PI/2, -Math.PI/2 + arcLength);
+  ctx.stroke();
+  
+  // Center dot
+  ctx.fillStyle = '#00d4aa';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Breath text overlay
+  const isInhale = state.breathPhase < state.inhaleFraction;
+  els.breathText.textContent = isInhale ? 'INHALE' : 'EXHALE';
+  els.breathPhase.textContent = isInhale ? 'INHALE PHASE' : 'EXHALE PHASE';
+  els.breathText.className = 'breath-text visible';
+  els.breathPhase.className = 'breath-phase';
+}
 
-  series.forEach(s => {
-    const [vmin, vmax] = s.scale;
-    const vspan = vmax - vmin;
-    const yScale = height / vspan;
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    let first = true;
-    samples.forEach(pt => {
-      const x = (pt.t - t0) * xScale;
-      if (x < 0 || x > width) return;
-      const v = pt[s.data];
-      const y = height - (v - vmin) * yScale;
-      if (first) { ctx.moveTo(x, y); first = false; }
-      else { ctx.lineTo(x, y); }
-    });
-    ctx.stroke();
-  });
-
-  // Baseline
-  if (baseline !== undefined) {
-    const [vmin, vmax] = series[0].scale;
-    const vspan = vmax - vmin;
-    const y = height - (baseline - vmin) * (height / vspan);
-    ctx.strokeStyle = '#ff6b6b80';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
-    ctx.setLineDash([]);
+// ---------- Physiology Simulation ----------
+function simulatePhysiology(dt) {
+  const breathHz = 1000 / state.breathPeriod;
+  const breathAngular = breathHz * 2 * Math.PI;
+  
+  // Respiratory signal (sinusoidal)
+  const respSignal = Math.sin(2 * Math.PI * state.breathPhase);
+  state.respHistory.push(respSignal);
+  
+  // Heart rate with RSA (respiratory sinus arrhythmia)
+  // RSA: heart rate increases during inspiration, decreases during expiration
+  const rsaModulation = state.rsaGain * 0.05 * respSignal; // up to ±5% per unit gain
+  const noise = (Math.random() - 0.5) * 2 * state.hrNoise * 0.02;
+  const targetHR = 60 * (1 + rsaModulation + noise);
+  state.heartRate += (targetHR - state.heartRate) * 0.1; // smooth
+  
+  // IBI with respiratory modulation
+  const baseIBI = 60000 / state.heartRate;
+  const ibiNoise = (Math.random() - 0.5) * 2 * state.hrNoise * 20;
+  const ibi = baseIBI + ibiNoise;
+  state.ibiHistory.push(ibi);
+  state.timeHistory.push(state.timeHistory.length > 0 ? state.timeHistory[state.timeHistory.length - 1] + ibi : 0);
+  
+  // Keep history manageable
+  const maxLen = 300;
+  if (state.ibiHistory.length > maxLen) {
+    state.ibiHistory.shift();
+    state.respHistory.shift();
+    state.timeHistory.shift();
+  }
+  
+  // Haptic trigger at phase transitions
+  const prevPhase = (state.breathPhase - breathHz * dt / 1000) % 1;
+  const crossedInhale = prevPhase > state.inhaleFraction && state.breathPhase <= state.inhaleFraction;
+  const crossedExhale = prevPhase < state.inhaleFraction && state.breathPhase >= state.inhaleFraction;
+  if ((crossedInhale || crossedExhale) && state.intensity > 0) {
+    triggerHaptic();
   }
 }
 
-function updateUI() {
-  const phaseLabels = {
-    idle: 'Ready',
-    anchor: 'Anchor Check',
-    sweep: 'Micro-Sweep',
-    guided: 'Guided Breathing',
-    maintenance: 'Adaptive Maintenance'
-  };
-  els.sessionStatus.textContent = phaseLabels[state.phase] || state.phase;
-  els.sessionDot.classList.toggle('active', state.running);
-  els.btnStart.textContent = state.running ? 'Pause' : (state.phase === 'idle' ? 'Start Session' : 'Resume');
-  els.btnReset.disabled = state.phase === 'idle';
+function triggerHaptic() {
+  els.hapticIndicator.classList.add('active');
+  setTimeout(() => els.hapticIndicator.classList.remove('active'), 100);
+  if (navigator.vibrate && state.intensity > 0) {
+    navigator.vibrate(Math.max(10, Math.round(state.intensity * 0.5)));
+  }
 }
 
-// --- Main Loop ---
+// ---------- Coherence Analysis ----------
+function analyzeCoherence() {
+  if (state.ibiHistory.length < 30) return;
+  
+  // Interpolate IBI to uniform time base (4 Hz)
+  const fs = 4; // Hz
+  const times = state.timeHistory;
+  const ibis = state.ibiHistory;
+  const duration = times[times.length - 1] - times[0];
+  if (duration < 10000) return;
+  
+  const n = Math.floor(duration / 1000 * fs);
+  const uniformTime = new Array(n);
+  const uniformIBI = new Array(n);
+  
+  let idx = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i * 1000 / fs;
+    while (idx < times.length - 1 && times[idx + 1] < t) idx++;
+    if (idx < times.length - 1) {
+      const alpha = (t - times[idx]) / (times[idx + 1] - times[idx]);
+      uniformIBI[i] = ibis[idx] + alpha * (ibis[idx + 1] - ibis[idx]);
+    } else {
+      uniformIBI[i] = ibis[idx];
+    }
+  }
+  
+  // Detrend
+  const mean = uniformIBI.reduce((a, b) => a + b, 0) / n;
+  for (let i = 0; i < n; i++) uniformIBI[i] -= mean;
+  
+  // Window
+  for (let i = 0; i < n; i++) {
+    uniformIBI[i] *= 0.5 * (1 - Math.cos(2 * Math.PI * i / (n - 1)));
+  }
+  
+  // FFT (simple DFT at target frequencies)
+  const breathHz = 1000 / state.breathPeriod;
+  const targetBin = Math.round(breathHz * n / fs);
+  
+  let real = 0, imag = 0;
+  for (let i = 0; i < n; i++) {
+    const angle = 2 * Math.PI * targetBin * i / n;
+    real += uniformIBI[i] * Math.cos(angle);
+    imag -= uniformIBI[i] * Math.sin(angle);
+  }
+  const power = (real * real + imag * imag) / n;
+  
+  // Total power in LF/HF bands
+  let totalPower = 0;
+  for (let k = 1; k < n / 2; k++) {
+    let r = 0, im = 0;
+    for (let i = 0; i < n; i++) {
+      const angle = 2 * Math.PI * k * i / n;
+      r += uniformIBI[i] * Math.cos(angle);
+      im -= uniformIBI[i] * Math.sin(angle);
+    }
+    totalPower += (r * r + im * im) / n;
+  }
+  
+  state.coherence = totalPower > 0 ? Math.min(1, power / (totalPower * 0.1)) : 0;
+  
+  // Phase lock: cross-correlation between respiration and IBI
+  if (state.respHistory.length >= n) {
+    const resp = state.respHistory.slice(-n);
+    let maxCorr = 0;
+    for (let lag = -20; lag <= 20; lag++) {
+      let corr = 0, varX = 0, varY = 0;
+      for (let i = 0; i < n; i++) {
+        const j = i + lag;
+        if (j >= 0 && j < n) {
+          corr += uniformIBI[i] * resp[j];
+          varX += uniformIBI[i] * uniformIBI[i];
+          varY += resp[j] * resp[j];
+        }
+      }
+      if (varX > 0 && varY > 0) {
+        corr = corr / Math.sqrt(varX * varY);
+        maxCorr = Math.max(maxCorr, Math.abs(corr));
+      }
+    }
+    state.phaseLock = maxCorr;
+  }
+  
+  // Resonance score: combination
+  state.resonanceScore = (state.coherence * 0.6 + state.phaseLock * 0.4);
+}
+
+// ---------- Anchor Check ----------
+function startAnchorCheck() {
+  state.checking = true;
+  state.checkProgress = 0;
+  state.checkStartTime = Date.now();
+  els.checkProgress.style.display = 'flex';
+  els.checkLabel.textContent = 'Anchor check: measuring coherence...';
+  log('CHECK', 'Anchor check started (60s)');
+}
+
+function updateAnchorCheck() {
+  if (!state.checking) return;
+  const elapsed = Date.now() - state.checkStartTime;
+  state.checkProgress = Math.min(1, elapsed / state.checkDuration);
+  els.checkFill.style.width = (state.checkProgress * 100) + '%';
+  
+  if (state.checkProgress >= 1) {
+    state.checking = false;
+    els.checkProgress.style.display = 'none';
+    
+    if (state.coherence >= 0.5 && state.phaseLock >= 0.6) {
+      state.anchorRate = 1000 / state.breathPeriod;
+      state.anchorCoherence = state.coherence;
+      state.checksPassed = Math.min(3, state.checksPassed + 1);
+      els.checkLabel.textContent = `Anchor set: ${fmt(state.anchorRate * 60, 2)} bpm`;
+      log('CHECK', `Anchor established at ${fmt(state.anchorRate * 60, 2)} bpm (coh=${fmt(state.coherence,2)}, pl=${fmt(state.phaseLock,2)})`);
+    } else {
+      els.checkLabel.textContent = `Check failed: coh=${fmt(state.coherence,2)}, pl=${fmt(state.phaseLock,2)}`;
+      log('CHECK', `Anchor check failed (coh=${fmt(state.coherence,2)}, pl=${fmt(state.phaseLock,2)})`);
+    }
+    setTimeout(() => els.checkLabel.textContent = 'Anchor check', 5000);
+  }
+}
+
+// ---------- Sweep ----------
+function startSweep() {
+  if (state.sweeping) return;
+  state.sweeping = true;
+  state.sweepRates = [];
+  for (let r = 0.075; r <= 0.125; r += 0.005) state.sweepRates.push(r);
+  state.sweepResults = [];
+  state.sweepIndex = 0;
+  state.sweepStartTime = Date.now();
+  setBadge('SWEEP', 'sweep');
+  log('SWEEP', `Starting sweep: ${state.sweepRates.length} rates`);
+  runNextSweepStep();
+}
+
+function runNextSweepStep() {
+  if (state.sweepIndex >= state.sweepRates.length) {
+    finishSweep();
+    return;
+  }
+  const rate = state.sweepRates[state.sweepIndex];
+  state.breathPeriod = 1000 / rate;
+  state.inhaleFraction = 1 / (1 + state.ratio);
+  state.sweepStartTime = Date.now();
+  log('SWEEP', `Testing ${fmt(rate * 60, 2)} bpm`);
+  
+  const checkInterval = setInterval(() => {
+    const elapsed = Date.now() - state.sweepStartTime;
+    if (elapsed >= state.sweepDuration) {
+      clearInterval(checkInterval);
+      state.sweepResults.push({ rate, coherence: state.coherence, phaseLock: state.phaseLock });
+      state.sweepIndex++;
+      runNextSweepStep();
+    }
+  }, 100);
+}
+
+function finishSweep() {
+  state.sweeping = false;
+  setBadge(state.running ? 'GUIDED' : 'IDLE', state.running ? 'guided' : '');
+  
+  // Find best rate
+  let best = state.sweepResults.reduce((a, b) => 
+    (a.coherence * 0.6 + a.phaseLock * 0.4) > (b.coherence * 0.6 + b.phaseLock * 0.4) ? a : b
+  );
+  
+  state.anchorRate = best.rate;
+  state.anchorCoherence = best.coherence;
+  state.breathPeriod = 1000 / best.rate;
+  state.inhaleFraction = 1 / (1 + state.ratio);
+  
+  // Render results
+  els.sweepResults.style.display = 'grid';
+  els.sweepResults.innerHTML = state.sweepResults.map(r => `
+    <div class="sweep-rate ${Math.abs(r.rate - best.rate) < 0.001 ? 'winner' : ''}">
+      <div class="sweep-rate-value">${fmt(r.rate * 60, 2)}</div>
+      <div class="sweep-rate-label">bpm</div>
+      <div class="sweep-rate-swing">coh:${fmt(r.coherence,2)} pl:${fmt(r.phaseLock,2)}</div>
+    </div>
+  `).join('');
+  
+  log('SWEEP', `Complete. Best: ${fmt(best.rate * 60, 2)} bpm (coh=${fmt(best.coherence,2)}, pl=${fmt(best.phaseLock,2)})`);
+}
+
+// ---------- Adaptive Maintenance ----------
+function adaptiveMaintenance() {
+  if (!state.anchorRate || !state.running) return;
+  
+  const currentRate = 1000 / state.breathPeriod;
+  const drift = Math.abs(currentRate - state.anchorRate) / state.anchorRate;
+  
+  if (drift > 0.05 && state.coherence < 0.4) { // 5% drift and low coherence
+    // Nudge back toward anchor
+    const targetPeriod = 1000 / state.anchorRate;
+    state.breathPeriod += (targetPeriod - state.breathPeriod) * 0.02;
+    log('ADAPT', `Drift correction: ${fmt(currentRate * 60, 2)} → ${fmt(1000/state.breathPeriod * 60, 2)} bpm`);
+  }
+}
+
+// ---------- Main Loop ----------
 function loop(timestamp) {
-  if (!state.lastFrame) state.lastFrame = timestamp;
-  const dt = Math.min(0.1, (timestamp - state.lastFrame) / 1000);
-  state.lastFrame = timestamp;
-
+  if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+  const dt = timestamp - state.lastFrameTime;
+  state.lastFrameTime = timestamp;
+  
   if (state.running) {
-    updateSession(dt);
-    generateSignals(dt);
-    renderBreathing(dt);
-    renderCharts();
+    // Update breathing phase
+    const breathHz = 1000 / state.breathPeriod;
+    state.breathPhase = (state.breathPhase + breathHz * dt / 1000) % 1;
+    
+    // Simulate physiology
+    if (state.mode !== 'follow') {
+      simulatePhysiology(dt);
+    }
+    
+    // Analyze coherence every ~2s
+    if (Math.floor(timestamp / 2000) !== Math.floor((timestamp - dt) / 2000)) {
+      analyzeCoherence();
+      updateMetrics();
+    }
+    
+    // Anchor check
+    if (state.checking) updateAnchorCheck();
+    
+    // Adaptive maintenance
+    adaptiveMaintenance();
   }
-
+  
+  // Draw
+  drawBreathGuide(timestamp);
+  drawCharts();
+  
   state.animationId = requestAnimationFrame(loop);
 }
 
-// --- Controls ---
-els.btnStart.addEventListener('click', () => {
-  if (!state.running) {
-    if (state.phase === 'idle') {
-      // Fresh start
-      state.targetRate = parseFloat(els.slFreq.value);
-      state.breathRatio = parseFloat(els.slRatio.value);
-      state.breathDepth = parseFloat(els.slDepth.value);
-      state.feedbackGain = parseFloat(els.slGain.value);
-      state.sessionTime = 0;
-      state.hrSamples = [];
-      state.respSamples = [];
-      state.targetRespSamples = [];
-      state.coherenceSamples = [];
-      state.swingHistory = [];
-      state.coherenceHistory = [];
-      state.personalBestSwing = 45;
-      enterAnchor();
-    }
-    state.running = true;
-    initAudio();
-    log('Session started');
+// ---------- Charts ----------
+function drawCharts() {
+  const activeTab = $('.chart-tab.active');
+  if (!activeTab) return;
+  
+  if (activeTab.dataset.tab === 'phase') {
+    drawPhaseChart();
   } else {
-    state.running = false;
-    setAudioGain(0);
-    log('Session paused');
+    drawSpectrumChart();
   }
-  updateUI();
+}
+
+function drawPhaseChart() {
+  const canvas = els.phaseCanvas;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+  
+  // Grid
+  ctx.strokeStyle = '#1a2538';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  
+  // Phase plot: respiration vs IBI phase
+  if (state.ibiHistory.length < 10) return;
+  
+  const n = Math.min(200, state.ibiHistory.length);
+  const ibis = state.ibiHistory.slice(-n);
+  const resps = state.respHistory.slice(-n);
+  
+  // Normalize
+  const ibiMean = ibis.reduce((a,b)=>a+b,0)/n;
+  const respMean = resps.reduce((a,b)=>a+b,0)/n;
+  const ibiStd = Math.sqrt(ibis.reduce((a,b)=>a+(b-ibiMean)**2,0)/n);
+  const respStd = Math.sqrt(resps.reduce((a,b)=>a+(b-respMean)**2,0)/n);
+  
+  ctx.strokeStyle = '#00d4aa';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n-1)) * w;
+    const y = h/2 - ((ibis[i] - ibiMean) / (ibiStd || 1)) * (h/3);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  
+  ctx.strokeStyle = '#ffb84d';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n-1)) * w;
+    const y = h/2 - ((resps[i] - respMean) / (respStd || 1)) * (h/3);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  
+  // Legend
+  ctx.font = '10px IBM Plex Mono';
+  ctx.fillStyle = '#00d4aa'; ctx.fillText('IBI', 10, 20);
+  ctx.fillStyle = '#ffb84d'; ctx.fillText('Resp', 50, 20);
+  ctx.fillStyle = '#6b7b94'; ctx.fillText(`PL: ${fmt(state.phaseLock,2)}`, w-80, 20);
+}
+
+function drawSpectrumChart() {
+  const canvas = els.spectrumCanvas;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+  
+  // Grid
+  ctx.strokeStyle = '#1a2538';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  
+  if (state.ibiHistory.length < 30) return;
+  
+  // Simple periodogram
+  const n = state.ibiHistory.length;
+  const ibis = state.ibiHistory.slice(-n);
+  const mean = ibis.reduce((a,b)=>a+b,0)/n;
+  const data = ibis.map(x => x - mean);
+  
+  const maxFreq = 0.5; // Hz
+  const bins = 100;
+  const powers = [];
+  
+  for (let k = 0; k < bins; k++) {
+    const f = (k / bins) * maxFreq;
+    let real = 0, imag = 0;
+    for (let i = 0; i < n; i++) {
+      const angle = 2 * Math.PI * f * i / 4; // 4 Hz sample rate
+      real += data[i] * Math.cos(angle);
+      imag -= data[i] * Math.sin(angle);
+    }
+    powers.push((real*real + imag*imag) / n);
+  }
+  
+  const maxPower = Math.max(...powers);
+  if (maxPower === 0) return;
+  
+  ctx.strokeStyle = '#00d4aa';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let k = 0; k < bins; k++) {
+    const x = (k / (bins-1)) * w;
+    const y = h - (powers[k] / maxPower) * (h - 20) - 10;
+    if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  
+  // Mark breathing frequency
+  const breathHz = 1000 / state.breathPeriod;
+  const bx = (breathHz / maxFreq) * w;
+  ctx.strokeStyle = '#ffb84d';
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, h); ctx.stroke();
+  ctx.setLineDash([]);
+  
+  ctx.font = '10px IBM Plex Mono';
+  ctx.fillStyle = '#ffb84d'; ctx.fillText(`${fmt(breathHz,3)} Hz`, bx + 5, 20);
+  ctx.fillStyle = '#6b7b94'; ctx.fillText(`Coh: ${fmt(state.coherence,2)}`, w-80, 20);
+}
+
+// ---------- Event Handlers ----------
+els.modeSelect.addEventListener('change', e => {
+  state.mode = e.target.value;
+  log('CFG', `Mode: ${state.mode}`);
 });
 
-els.btnReset.addEventListener('click', () => {
+els.ratioSelect.addEventListener('change', e => {
+  state.ratio = parseFloat(e.target.value);
+  state.inhaleFraction = 1 / (1 + state.ratio);
+  log('CFG', `Ratio: 1:${state.ratio}`);
+});
+
+els.intensityRange.addEventListener('input', e => {
+  state.intensity = parseInt(e.target.value) / 100;
+});
+
+els.rsaGainRange.addEventListener('input', e => {
+  state.rsaGain = parseInt(e.target.value) / 100;
+});
+
+els.respNoiseRange.addEventListener('input', e => {
+  state.respNoise = parseInt(e.target.value) / 100;
+});
+
+els.hrNoiseRange.addEventListener('input', e => {
+  state.hrNoise = parseInt(e.target.value) / 100;
+});
+
+els.startBtn.addEventListener('click', () => {
+  if (state.running) return;
+  state.running = true;
+  state.ibiHistory = [];
+  state.respHistory = [];
+  state.timeHistory = [];
+  state.checksPassed = 0;
+  state.lastFrameTime = 0;
+  
+  els.startBtn.disabled = true;
+  els.stopBtn.disabled = false;
+  els.sweepBtn.disabled = true;
+  setBadge('GUIDED', 'guided');
+  
+  // Start anchor check after 10s warmup
+  setTimeout(startAnchorCheck, 10000);
+  log('SESSION', 'Started');
+});
+
+els.stopBtn.addEventListener('click', () => {
+  if (!state.running) return;
   state.running = false;
-  state.phase = 'idle';
-  state.sessionTime = 0;
-  state.phaseTime = 0;
-  state.hrSamples = [];
-  state.respSamples = [];
-  state.targetRespSamples = [];
-  state.coherenceSamples = [];
-  state.swingHistory = [];
-  state.coherenceHistory = [];
-  state.currentSwing = 0;
-  state.coherence = 0;
-  state.personalBestSwing = 45;
-  setAudioGain(0);
-  els.innerCircle.style.transform = 'scale(0.6)';
-  els.phaseText.textContent = 'inhale';
-  els.phaseText.className = 'phase-text inhale';
-  els.breathRing.className = 'breath-ring inhale';
-  els.timer.innerHTML = '0.0<span class="unit">s</span>';
-  els.miCoherence.textContent = '0.00';
-  els.miHrSwing.textContent = '0';
-  els.miRate.textContent = '6.0';
-  els.miPhase.textContent = 'idle';
-  els.statusLog.innerHTML = '';
-  updateUI();
-  log('Reset');
+  state.checking = false;
+  state.sweeping = false;
+  els.checkProgress.style.display = 'none';
+  
+  els.startBtn.disabled = false;
+  els.stopBtn.disabled = true;
+  els.sweepBtn.disabled = false;
+  setBadge('IDLE');
+  log('SESSION', 'Stopped');
 });
 
-// Sliders
-els.slFreq.addEventListener('input', e => { els.vFreq.textContent = parseFloat(e.target.value).toFixed(1); });
-els.slDepth.addEventListener('input', e => { els.vDepth.textContent = parseFloat(e.target.value).toFixed(2); });
-els.slGain.addEventListener('input', e => { els.vGain.textContent = parseFloat(e.target.value).toFixed(2); });
-els.slRatio.addEventListener('change', e => { if (!state.running) state.breathRatio = parseFloat(e.target.value); });
+els.sweepBtn.addEventListener('click', startSweep);
 
-// Start loop
-requestAnimationFrame(loop);
-
-// Initial log
-log('Prototype ready. Adjust parameters, then press Start Session.');
-log('Phases: Anchor (90s) → Sweep (if needed) → Guided → Maintenance');
-log('Coherence index: rolling 60s phase-locking (0-1). HR swing: median RSA amplitude.');
-
-// Handle visibility change
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state.running) {
-    // Keep running but audio may be suspended
-  }
+els.chartTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    els.chartTabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    els.phaseCanvas.style.display = tab.dataset.tab === 'phase' ? 'block' : 'none';
+    els.spectrumCanvas.style.display = tab.dataset.tab === 'spectrum' ? 'block' : 'none';
+  });
 });
 
-// Resume audio on interaction
-document.addEventListener('click', () => {
-  if (state.audioCtx && state.audioCtx.state === 'suspended') {
-    state.audioCtx.resume();
-  }
-}, { once: true });
+// ---------- Init ----------
+function init() {
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  state.inhaleFraction = 1 / (1 + state.ratio);
+  state.animationId = requestAnimationFrame(loop);
+  log('INIT', 'Adaptive Resonance Breathing Pacer ready');
+}
 
+init();
 </script>
 </body>
 </html>
