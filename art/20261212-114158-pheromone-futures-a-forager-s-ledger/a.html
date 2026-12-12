@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pheromone Futures: A Forager's Ledger</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #0a0806; 
+  overflow: hidden; 
+  font-family: 'Georgia', serif; 
+  color: #c9b896; 
+  touch-action: none;
+}
+canvas { display: block; }
+#ui {
+  position: fixed; 
+  bottom: 16px; 
+  left: 50%; 
+  transform: translateX(-50%); 
+  display: flex; 
+  gap: 24px; 
+  flex-wrap: wrap; 
+  justify-content: center; 
+  pointer-events: none; 
+  z-index: 10;
+}
+.ledger-item {
+  background: rgba(18,16,12,0.85);
+  border: 1px solid #3a3224;
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  min-width: 90px;
+  pointer-events: auto;
+}
+.ledger-label { display: block; color: #7a6d52; font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; }
+.ledger-value { font-family: 'Courier New', monospace; font-size: 13px; color: #e8d4a8; }
+#energy-bar { 
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); 
+  width: 220px; height: 6px; 
+  background: rgba(18,16,12,0.8); border: 1px solid #3a3224; border-radius: 3px; 
+  overflow: hidden; pointer-events: auto; z-index: 10;
+}
+#energy-fill { height: 100%; background: linear-gradient(90deg, #c46b2e, #e8b84a); width: 100%; transition: width 0.1s, background 0.3s; }
+#energy-fill.low { background: linear-gradient(90deg, #8b3a2e, #c46b2e); }
+#energy-fill.critical { background: linear-gradient(90deg, #6b1a1a, #8b3a2e); animation: pulse 0.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+#phase-indicator {
+  position: fixed; top: 16px; right: 16px; 
+  padding: 6px 12px; 
+  background: rgba(18,16,12,0.9); border: 1px solid #3a3224; border-radius: 3px; 
+  font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; 
+  color: #9a8d6a; z-index: 10; pointer-events: auto;
+}
+#phase-indicator.sleep { color: #6a7a8a; border-color: #2a3a4a; background: rgba(12,16,18,0.9); }
+#hint {
+  position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%);
+  color: #6a6252; font-size: 11px; text-align: center; max-width: 280px; line-height: 1.5;
+  pointer-events: none; opacity: 1; transition: opacity 1s;
+}
+#hint.fade { opacity: 0; }
+@media (max-width: 480px) { 
+  .ledger-item { min-width: 70px; padding: 6px 10px; font-size: 10px; }
+  .ledger-value { font-size: 11px; }
+  #energy-bar { width: 180px; }
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="energy-bar"><div id="energy-fill"></div></div>
+<div id="phase-indicator">Market Open</div>
+<div id="hint">Tap: deposit pheromone · Hold: follow trail · Swipe: scout off-trail</div>
+<div id="ui">
+  <div class="ledger-item"><span class="ledger-label">Distance</span><span class="ledger-value" id="ld-dist">0.0m</span></div>
+  <div class="ledger-item"><span class="ledger-label">Energy</span><span class="ledger-value" id="ld-energy">100%</span></div>
+  <div class="ledger-item"><span class="ledger-label">Forage</span><span class="ledger-value" id="ld-forage">0</span></div>
+  <div class="ledger-item"><span class="ledger-label">Trails Born</span><span class="ledger-value" id="ld-born">0</span></div>
+  <div class="ledger-item"><span class="ledger-label">Trails Lost</span><span class="ledger-value" id="ld-lost">0</span></div>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H, dpr;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.width = innerWidth * dpr;
+  H = canvas.height = innerHeight * dpr;
+  canvas.style.width = innerWidth + 'px';
+  canvas.style.height = innerHeight + 'px';
+  ctx.scale(dpr, dpr);
+  cssW = innerWidth; cssH = innerHeight;
+  initNoise();
+}
+let cssW, cssH;
+window.addEventListener('resize', resize);
+resize();
+
+// --- Simulation State ---
+const TRAIL_LEN = 2000; // world units
+const TRAIL_W = 40; // trail width
+let pheromone = new Float32Array(TRAIL_LEN); // concentration per segment
+let trailY = new Float32Array(TRAIL_LEN); // vertical offset (topology)
+let trailCurve = new Float32Array(TRAIL_LEN); // curvature
+let forageNodes = []; // {x, value, collected}
+let returningForagers = []; // {x, progress, crop, speed}
+
+let antX = 100; // position along trail
+let antY = 0; // lateral offset from trail center
+let antAngle = 0; // body angle
+let energy = 100;
+const MAX_ENERGY = 100;
+let isFollowing = false;
+let isScouting = false;
+let scoutDirection = 0;
+let lastDeposit = 0;
+
+// Ledger
+let totalDist = 0;
+let totalForage = 0;
+let trailsBorn = 0;
+let trailsLost = 0;
+let prevPheromoneSum = 0;
+
+// Cycle
+const CYCLE_DUR = 45000; // ms per day/night cycle
+let cycleTime = 0;
+let isSleep = false;
+let sleepIntensity = 0;
+
+// Vibration/hum
+let humAudio = null;
+let humGain = null;
+let humOsc = [];
+let humActive = false;
+
+// Input
+let pointer = { x: 0, y: 0, down: false, startX: 0, startY: 0, startTime: 0, moved: false };
+let lastTap = 0;
+
+// Visual
+let substrateNoise = [];
+let frame = 0;
+let time = 0;
+let dt = 0;
+let lastTime = performance.now();
+
+function initNoise() {
+  substrateNoise = [];
+  const cols = Math.ceil(cssW / 4) + 2;
+  const rows = Math.ceil(cssH / 4) + 2;
+  for (let y = 0; y < rows; y++) {
+    const row = [];
+    for (let x = 0; x < cols; x++) {
+      row.push(Math.random() * Math.PI * 2);
+    }
+    substrateNoise.push(row);
+  }
+}
+
+function initAudio() {
+  if (humAudio) return;
+  humAudio = new (window.AudioContext || window.webkitAudioContext)();
+  humGain = humAudio.createGain();
+  humGain.gain.value = 0;
+  humGain.connect(humAudio.destination);
+  // Broadband hum: multiple detuned oscillators + filtered noise
+  for (let i = 0; i < 6; i++) {
+    const osc = humAudio.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 35 + i * 12 + Math.random() * 4;
+    osc.connect(humGain);
+    osc.start();
+    humOsc.push(osc);
+  }
+  // Noise source for grain
+  const bufferSize = 4096;
+  const noiseBuffer = humAudio.createBuffer(1, bufferSize, humAudio.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+  const noise = humAudio.createBufferSource();
+  noise.buffer = noiseBuffer;
+  noise.loop = true;
+  const noiseFilter = humAudio.createBiquadFilter();
+  noiseFilter.type = 'bandpass';
+  noiseFilter.frequency.value = 80;
+  noiseFilter.Q.value = 2;
+  const noiseGain = humAudio.createGain();
+  noiseGain.gain.value = 0;
+  noise.connect(noiseFilter).connect(noiseGain).connect(humGain);
+  noise.start();
+  humNoise = { source: noise, filter: noiseFilter, gain: noiseGain };
+}
+let humNoise = null;
+
+function setHumIntensity(v) {
+  if (!humGain) return;
+  const target = Math.max(0, Math.min(1, v));
+  humGain.gain.linearRampToValueAtTime(target * 0.15, humAudio.currentTime + 0.5);
+  if (humNoise) humNoise.gain.gain.linearRampToValueAtTime(target * 0.08, humAudio.currentTime + 0.5);
+  humOsc.forEach((osc, i) => {
+    osc.frequency.linearRampToValueAtTime(35 + i * 12 + Math.sin(time * 0.001 + i) * 3 * target, humAudio.currentTime + 0.5);
+  });
+  if (humNoise) humNoise.filter.frequency.linearRampToValueAtTime(60 + 40 * target, humAudio.currentTime + 0.5);
+}
+
+// --- Trail Generation ---
+function generateTrail() {
+  let y = 0;
+  let curve = 0;
+  for (let i = 0; i < TRAIL_LEN; i++) {
+    curve += (Math.random() - 0.5) * 0.02;
+    curve *= 0.98;
+    y += curve;
+    trailY[i] = y * 1.5;
+    trailCurve[i] = curve;
+    // Initial pheromone: stronger near start
+    pheromone[i] = Math.max(0, 1 - i / TRAIL_LEN * 0.7) * (0.5 + Math.random() * 0.3);
+  }
+  // Place forage nodes
+  forageNodes = [];
+  for (let i = 0; i < 12; i++) {
+    const x = 200 + Math.random() * (TRAIL_LEN - 400);
+    const lateral = (Math.random() - 0.5) * 60;
+    forageNodes.push({ x, lateral, value: 5 + Math.random() * 15, collected: false, regenTime: 0 });
+  }
+  prevPheromoneSum = pheromone.reduce((a,b)=>a+b,0);
+}
+generateTrail();
+
+// --- Input Handling ---
+canvas.addEventListener('pointerdown', e => {
+  if (humAudio?.state === 'suspended') humAudio.resume();
+  pointer.down = true;
+  pointer.startX = pointer.x = e.clientX;
+  pointer.startY = pointer.y = e.clientY;
+  pointer.startTime = performance.now();
+  pointer.moved = false;
+  document.getElementById('hint').classList.add('fade');
+});
+window.addEventListener('pointermove', e => {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  if (pointer.down) {
+    const dx = e.clientX - pointer.startX;
+    const dy = e.clientY - pointer.startY;
+    if (Math.hypot(dx, dy) > 8) pointer.moved = true;
+  }
+});
+window.addEventListener('pointerup', e => {
+  const now = performance.now();
+  const held = now - pointer.startTime;
+  if (!pointer.moved && held < 300) {
+    // Tap: deposit pheromone
+    depositPheromone();
+  }
+  pointer.down = false;
+  isFollowing = false;
+  isScouting = false;
+});
+window.addEventListener('pointerleave', () => { pointer.down = false; isFollowing = false; isScouting = false; });
+
+function depositPheromone() {
+  if (energy < 2) return;
+  const seg = Math.floor(antX);
+  if (seg >= 0 && seg < TRAIL_LEN) {
+    pheromone[seg] = Math.min(1.5, pheromone[seg] + 0.15);
+    energy -= 1.5;
+    lastDeposit = frame;
+  }
+}
+
+// --- Simulation Step ---
+function step(delta) {
+  frame++;
+  time += delta;
+  cycleTime = (cycleTime + delta) % CYCLE_DUR;
+  const cyclePhase = cycleTime / CYCLE_DUR;
+  
+  // Day/night transition
+  const wasSleep = isSleep;
+  isSleep = cyclePhase > 0.65; // sleep phase last 35%
+  const sleepTransition = isSleep ? Math.min(1, (cyclePhase - 0.65) / 0.1) : Math.max(0, 1 - (0.65 - cyclePhase) / 0.1);
+  sleepIntensity = sleepTransition;
+  
+  if (isSleep && !wasSleep) {
+    trailsLost++;
+    initAudio();
+    humActive = true;
+  } else if (!isSleep && wasSleep) {
+    trailsBorn++;
+    humActive = false;
+  }
+  
+  setHumIntensity(humActive ? sleepIntensity : 0);
+  
+  // Phase indicator
+  const phaseEl = document.getElementById('phase-indicator');
+  phaseEl.textContent = isSleep ? 'Sleep Phase' : 'Market Open';
+  phaseEl.classList.toggle('sleep', isSleep);
+  
+  // Pheromone evaporation & diffusion
+  const evapRate = isSleep ? 0.00002 : 0.00008;
+  const diffuseRate = isSleep ? 0.0005 : 0.001;
+  
+  const newPhero = new Float32Array(TRAIL_LEN);
+  for (let i = 0; i < TRAIL_LEN; i++) {
+    let v = pheromone[i] * (1 - evapRate);
+    if (i > 0) v += (pheromone[i-1] - pheromone[i]) * diffuseRate;
+    if (i < TRAIL_LEN-1) v += (pheromone[i+1] - pheromone[i]) * diffuseRate;
+    newPhero[i] = Math.max(0, v);
+  }
+  pheromone = newPhero;
+  
+  // Returning foragers
+  if (!isSleep && Math.random() < 0.008 * delta / 16) {
+    returningForagers.push({ x: TRAIL_LEN - 1, crop: 0.5 + Math.random(), speed: 1.5 + Math.random() * 1.2 });
+  }
+  for (let i = returningForagers.length - 1; i >= 0; i--) {
+    const f = returningForagers[i];
+    f.x -= f.speed * delta / 16;
+    const seg = Math.floor(f.x);
+    if (seg >= 0 && seg < TRAIL_LEN) {
+      pheromone[seg] = Math.min(1.5, pheromone[seg] + 0.008 * f.crop);
+    }
+    if (f.x < 0) returningForagers.splice(i, 1);
+  }
+  
+  // Ant movement
+  let moveSpeed = 0;
+  if (isFollowing) {
+    moveSpeed = 1.8 * delta / 16;
+    energy -= 0.008 * delta / 16;
+    // Follow trail center
+    antY *= 0.92;
+  } else if (isScouting) {
+    moveSpeed = 1.0 * delta / 16;
+    antY += scoutDirection * 0.8 * delta / 16;
+    energy -= 0.025 * delta / 16;
+    // Scout laterally
+    if (Math.abs(antY) > 80) antY = Math.sign(antY) * 80;
+  } else {
+    // Idle drift
+    antY *= 0.995;
+    energy -= 0.003 * delta / 16;
+  }
+  
+  if (isSleep) {
+    // In sleep, can ride hum (follow topology at low cost) or break silence
+    if (isFollowing) {
+      moveSpeed = 1.2 * delta / 16;
+      energy -= 0.002 * delta / 16;
+    } else if (isScouting) {
+      moveSpeed = 0.6 * delta / 16;
+      energy -= 0.015 * delta / 16;
+    }
+  }
+  
+  antX += moveSpeed;
+  totalDist += moveSpeed;
+  
+  // Wrap around
+  if (antX >= TRAIL_LEN) antX -= TRAIL_LEN;
+  
+  // Forage collection
+  const seg = Math.floor(antX);
+  forageNodes.forEach(node => {
+    if (!node.collected && Math.abs(node.x - antX) < 12 && Math.abs(node.lateral - antY) < 10) {
+      node.collected = true;
+      node.regenTime = time + 15000 + Math.random() * 20000;
+      totalForage += node.value;
+      energy = Math.min(MAX_ENERGY, energy + node.value * 0.8);
+    }
+    if (node.collected && time > node.regenTime) {
+      node.collected = false;
+      node.value = 5 + Math.random() * 15;
+      node.lateral = (Math.random() - 0.5) * 60;
+    }
+  });
+  
+  // Energy clamp
+  energy = Math.max(0, Math.min(MAX_ENERGY, energy));
+  
+  // Auto-follow if holding
+  if (pointer.down && !pointer.moved && performance.now() - pointer.startTime > 300) {
+    isFollowing = true;
+  }
+  // Scouting if dragging laterally
+  if (pointer.down && pointer.moved) {
+    const dx = pointer.x - pointer.startX;
+    const dy = pointer.y - pointer.startY;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      isScouting = true;
+      scoutDirection = dx > 0 ? 1 : -1;
+      isFollowing = false;
+    } else {
+      isFollowing = true;
+      isScouting = false;
+    }
+  }
+  
+  // Update ledger
+  updateLedger();
+}
+
+function updateLedger() {
+  document.getElementById('ld-dist').textContent = (totalDist * 0.01).toFixed(1) + 'm';
+  document.getElementById('ld-energy').textContent = Math.round(energy) + '%';
+  document.getElementById('ld-forage').textContent = Math.round(totalForage);
+  document.getElementById('ld-born').textContent = trailsBorn;
+  document.getElementById('ld-lost').textContent = trailsLost;
+  
+  const fill = document.getElementById('energy-fill');
+  fill.style.width = (energy / MAX_ENERGY * 100) + '%';
+  fill.classList.toggle('low', energy < 40);
+  fill.classList.toggle('critical', energy < 15);
+}
+
+// --- Rendering ---
+function render() {
+  const cw = cssW, ch = cssH;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  
+  // Camera follows ant
+  const camX = antX;
+  const camY = getTrailY(camX) + antY;
+  
+  // Viewport in world coords
+  const viewW = cw;
+  const viewH = ch;
+  const worldLeft = camX - viewW * 0.6;
+  const worldRight = camX + viewW * 0.4;
+  const worldTop = camY - viewH * 0.5;
+  const worldBottom = camY + viewH * 0.5;
+  
+  // Draw substrate texture
+  drawSubstrate(worldLeft, worldRight, worldTop, worldBottom, camX, camY);
+  
+  // Draw trail pheromone field
+  drawTrailField(worldLeft, worldRight, worldTop, worldBottom, camX, camY);
+  
+  // Draw returning foragers
+  drawReturningForagers(worldLeft, worldRight, worldTop, worldBottom, camX, camY);
+  
+  // Draw forage nodes
+  drawForageNodes(worldLeft, worldRight, worldTop, worldBottom, camX, camY);
+  
+  // Draw antennae tips (UI hint)
+  drawAntennae(camX, camY);
+  
+  // Draw ant
+  drawAnt(camX, camY);
+  
+  // Sleep phase overlay: vibration hum visualization
+  if (sleepIntensity > 0) {
+    drawHumOverlay(worldLeft, worldRight, worldTop, worldBottom, camX, camY);
+  }
+}
+
+function getTrailY(x) {
+  const i = Math.floor(x);
+  if (i < 0) return trailY[0];
+  if (i >= TRAIL_LEN - 1) return trailY[TRAIL_LEN - 1];
+  const t = x - i;
+  return trailY[i] * (1 - t) + trailY[i + 1] * t;
+}
+function getTrailCurve(x) {
+  const i = Math.floor(x);
+  if (i < 0) return trailCurve[0];
+  if (i >= TRAIL_LEN - 1) return trailCurve[TRAIL_LEN - 1];
+  const t = x - i;
+  return trailCurve[i] * (1 - t) + trailCurve[i + 1] * t;
+}
+function getPheromone(x) {
+  const i = Math.floor(x);
+  if (i < 0) return pheromone[0];
+  if (i >= TRAIL_LEN - 1) return pheromone[TRAIL_LEN - 1];
+  const t = x - i;
+  return pheromone[i] * (1 - t) + pheromone[i + 1] * t;
+}
+
+function worldToScreen(wx, wy, camX, camY) {
+  return { x: (wx - camX) + cssW * 0.6, y: (wy - camY) + cssH * 0.5 };
+}
+
+function drawSubstrate(wL, wR, wT, wB, camX, camY) {
+  // Grainy tunnel walls
+  const grainSize = 3;
+  ctx.save();
+  ctx.globalAlpha = 0.15;
+  for (let x = -grainSize; x < cssW + grainSize; x += grainSize) {
+    for (let y = -grainSize; y < cssH + grainSize; y += grainSize) {
+      const wx = x - cssW * 0.6 + camX;
+      const wy = y - cssH * 0.5 + camY;
+      const n = noise2D(wx * 0.02, wy * 0.02 + time * 0.0001);
+      if (n > 0.6) {
+        ctx.fillStyle = n > 0.8 ? '#2a251a' : '#1a1610';
+        ctx.fillRect(x, y, grainSize, grainSize);
+      }
+    }
+  }
+  ctx.restore();
+  
+  // Tunnel walls - dark silhouettes
+  ctx.fillStyle = '#080604';
+  // Left wall
+  ctx.beginPath();
+  ctx.moveTo(-100, -100);
+  ctx.lineTo(cssW * 0.15, -100);
+  for (let y = 0; y < cssH; y += 20) {
+    const wx = camX - cssW * 0.6;
+    const wy = camY - cssH * 0.5 + y;
+    const offset = Math.sin(wy * 0.01 + time * 0.0005) * 15;
+    ctx.lineTo(cssW * 0.15 + offset, y);
+  }
+  ctx.lineTo(cssW * 0.15, cssH + 100);
+  ctx.lineTo(-100, cssH + 100);
+  ctx.closePath();
+  ctx.fill();
+  
+  // Right wall
+  ctx.beginPath();
+  ctx.moveTo(cssW * 0.85, -100);
+  ctx.lineTo(cssW + 100, -100);
+  ctx.lineTo(cssW + 100, cssH + 100);
+  for (let y = cssH; y >= 0; y -= 20) {
+    const wx = camX + cssW * 0.4;
+    const wy = camY - cssH * 0.5 + y;
+    const offset = Math.sin(wy * 0.01 + time * 0.0005 + 100) * 15;
+    ctx.lineTo(cssW * 0.85 + offset, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTrailField(wL, wR, wT, wB, camX, camY) {
+  // Render pheromone as volumetric glow along trail
+  const segments = Math.min(TRAIL_LEN, Math.ceil((wR - wL) / 2) + 2);
+  const startIdx = Math.max(0, Math.floor(wL) - 2);
+  
+  for (let si = 0; si < segments; si++) {
+    const i = startIdx + si;
+    if (i >= TRAIL_LEN) break;
+    
+    const px = i;
+    const py = getTrailY(i);
+    const curve = getTrailCurve(i);
+    const conc = pheromone[i];
+    if (conc < 0.02) continue;
+    
+    const screen = worldToScreen(px, py, camX, camY);
+    if (screen.x < -50 || screen.x > cssW + 50 || screen.y < -50 || screen.y > cssH + 50) continue;
+    
+    // Perpendicular to trail
+    const perpAngle = Math.atan2(1, -curve * 10) + Math.PI / 2;
+    const width = TRAIL_W * (0.5 + conc * 1.2);
+    
+    // Glow layers
+    const layers = isSleep ? 2 : 4;
+    for (let l = layers; l >= 1; l--) {
+      const alpha = (conc / 1.5) * (0.08 / l) * (isSleep ? 0.3 : 1);
+      const r = width * (1.5 / l);
+      const grad = ctx.createRadialGradient(screen.x, screen.y, 0, screen.x, screen.y, r);
+      const hue = isSleep ? 210 : 35;
+      const sat = isSleep ? 40 : 80;
+      const light = isSleep ? 35 : 55;
+      grad.addColorStop(0, `hsla(${hue}, ${sat}%, ${light}%, ${alpha})`);
+      grad.addColorStop(1, `hsla(${hue}, ${sat}%, ${light - 10}%, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(screen.x, screen.y, r, r * 0.4, perpAngle, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Core bright line
+    if (!isSleep && conc > 0.3) {
+      ctx.strokeStyle = `hsla(45, 90%, 70%, ${Math.min(0.6, conc * 0.4)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const nx = screen.x + Math.cos(perpAngle) * width * 0.3;
+      const ny = screen.y + Math.sin(perpAngle) * width * 0.3;
+      ctx.moveTo(screen.x - Math.cos(perpAngle) * width * 0.3, screen.y - Math.sin(perpAngle) * width * 0.3);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawReturningForagers(wL, wR, wT, wB, camX, camY) {
+  returningForagers.forEach(f => {
+    const px = f.x;
+    const py = getTrailY(px);
+    const screen = worldToScreen(px, py, camX, camY);
+    if (screen.x < -20 || screen.x > cssW + 20) return;
+    
+    const intensity = f.crop;
+    const r = 4 + intensity * 8;
+    const grad = ctx.createRadialGradient(screen.x, screen.y, 0, screen.x, screen.y, r);
+    grad.addColorStop(0, `hsla(50, 100%, 80%, ${0.8 * intensity})`);
+    grad.addColorStop(1, `hsla(30, 100%, 50%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Trail reinforcement sparkle
+    if (Math.random() < 0.1) {
+      ctx.fillStyle = `hsla(50, 100%, 90%, 0.6)`;
+      ctx.fillRect(screen.x + (Math.random()-0.5)*10, screen.y + (Math.random()-0.5)*10, 1, 1);
+    }
+  });
+}
+
+function drawForageNodes(wL, wR, wT, wB, camX, camY) {
+  forageNodes.forEach(node => {
+    if (node.collected) return;
+    const px = node.x;
+    const py = getTrailY(px) + node.lateral;
+    const screen = worldToScreen(px, py, camX, camY);
+    if (screen.x < -30 || screen.x > cssW + 30 || screen.y < -30 || screen.y > cssH + 30) return;
+    
+    const pulse = 1 + Math.sin(time * 0.004 + node.x * 0.1) * 0.15;
+    const r = 6 * pulse;
+    
+    // Glow
+    const grad = ctx.createRadialGradient(screen.x, screen.y, 0, screen.x, screen.y, r * 2);
+    grad.addColorStop(0, `hsla(100, 70%, 60%, 0.4)`);
+    grad.addColorStop(1, `hsla(100, 70%, 40%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, r * 2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Core
+    ctx.fillStyle = `hsla(100, 80%, 55%, 0.9)`;
+    ctx.beginPath();
+    ctx.arc(screen.x, screen.y, r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Value indicator
+    ctx.font = '9px Georgia';
+    ctx.fillStyle = '#c9b896';
+    ctx.textAlign = 'center';
+    ctx.fillText(Math.round(node.value), screen.x, screen.y - r * 2.5);
+  });
+}
+
+function drawAntennae(camX, camY) {
+  // Left antenna tip
+  const leftScreen = worldToScreen(camX - 30, camY - 20, camX, camY);
+  const rightScreen = worldToScreen(camX - 30, camY + 20, camX, camY);
+  
+  [leftScreen, rightScreen].forEach(s => {
+    if (s.x > 0 && s.x < cssW && s.y > 0 && s.y < cssH) {
+      ctx.fillStyle = `hsla(30, 20%, 50%, ${0.4 + Math.sin(time * 0.01) * 0.1})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Wall contact line
+      ctx.strokeStyle = `hsla(30, 20%, 40%, 0.2)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.x < cssW/2 ? -10 : cssW + 10, s.y);
+      ctx.stroke();
+    }
+  });
+}
+
+function drawAnt(camX, camY) {
+  const screen = worldToScreen(camX, camY, camX, camY); // center
+  const curve = getTrailCurve(camX);
+  antAngle = Math.atan2(1, -curve * 10);
+  
+  // Body
+  ctx.save();
+  ctx.translate(screen.x, screen.y);
+  ctx.rotate(antAngle);
+  
+  // Abdomen
+  const grad = ctx.createRadialGradient(-8, 0, 0, -8, 0, 10);
+  grad.addColorStop(0, '#2a2218');
+  grad.addColorStop(1, '#120d08');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(-8, 0, 10, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Thorax
+  ctx.fillStyle = '#1e1810';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Head
+  ctx.fillStyle = '#18120c';
+  ctx.beginPath();
+  ctx.ellipse(9, 0, 6, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Legs
+  ctx.strokeStyle = '#1a140d';
+  ctx.lineWidth = 1.5;
+  for (let i = -1; i <= 1; i++) {
+    const y = i * 5;
+    ctx.beginPath();
+    ctx.moveTo(-2, y);
+    ctx.lineTo(-12, y + (i === 0 ? 0 : i * 8));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(4, y);
+    ctx.lineTo(14, y + (i === 0 ? 0 : i * 8));
+    ctx.stroke();
+  }
+  
+  // Antennae
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(12, -3);
+  ctx.quadraticCurveTo(20, -15, 25, -20);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(12, 3);
+  ctx.quadraticCurveTo(20, 15, 25, 20);
+  ctx.stroke();
+  
+  // Energy indicator on ant
+  if (energy < 30) {
+    ctx.fillStyle = energy < 15 ? 'rgba(180, 50, 30, 0.8)' : 'rgba(200, 150, 50, 0.6)';
+    ctx.beginPath();
+    ctx.arc(0, -12, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  ctx.restore();
+}
+
+function drawHumOverlay(wL, wR, wT, wB, camX, camY) {
+  // Broadband vibration visualization: grainy shimmer across substrate
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = sleepIntensity * 0.15;
+  
+  const grain = 4;
+  for (let x = 0; x < cssW; x += grain) {
+    for (let y = 0; y < cssH; y += grain) {
+      const wx = x - cssW * 0.6 + camX;
+      const wy = y - cssH * 0.5 + camY;
+      // Vibration pattern: interference of multiple frequencies
+      const v = Math.sin(wx * 0.03 + time * 0.02) * Math.sin(wy * 0.02 - time * 0.015)
+             + Math.sin(wx * 0.05 - time * 0.01) * Math.cos(wy * 0.04 + time * 0.025)
+             + Math.sin((wx + wy) * 0.02 + time * 0.03);
+      if (v > 0.3) {
+        const intensity = (v - 0.3) / 0.7;
+        ctx.fillStyle = `hsla(210, 50%, ${30 + intensity * 40}%, ${intensity * 0.5})`;
+        ctx.fillRect(x, y, grain, grain);
+      }
+    }
+  }
+  
+  // Trail topology preserved as faint lines in the hum
+  ctx.globalAlpha = sleepIntensity * 0.08;
+  ctx.strokeStyle = '#4a5a6a';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let i = Math.max(0, Math.floor(wL)); i < Math.min(TRAIL_LEN, Math.ceil(wR)); i += 3) {
+    const px = i;
+    const py = getTrailY(i);
+    const s = worldToScreen(px, py, camX, camY);
+    if (i === Math.max(0, Math.floor(wL))) ctx.moveTo(s.x, s.y);
+    else ctx.lineTo(s.x, s.y);
+  }
+  ctx.stroke();
+  
+  ctx.restore();
+}
+
+// Noise function
+function noise2D(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const a = hash(ix, iy);
+  const b = hash(ix + 1, iy);
+  const c = hash(ix, iy + 1);
+  const d = hash(ix + 1, iy + 1);
+  const u = fade(fx);
+  const v = fade(fy);
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+}
+function hash(x, y) {
+  const h = (x * 374761393 + y * 668265263) & 0x7fffffff;
+  return (h ^ (h >> 13)) / 0x7fffffff;
+}
+function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+// Main loop
+function loop(now) {
+  dt = now - lastTime;
+  lastTime = now;
+  step(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Wake lock for mobile
+let wakeLock = null;
+async function requestWakeLock() {
+  try { wakeLock = await navigator.wakeLock.request('screen'); }
+  catch(e) {}
+}
+canvas.addEventListener('pointerdown', requestWakeLock, { once: true });
+</script>
+</body>
+</html>
