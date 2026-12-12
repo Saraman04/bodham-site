@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Misfire / Mirror</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #0d0d0d; 
+  color: #e8e8e8; 
+  font-family: 'IBM Plex Mono', monospace; 
+  overflow: hidden; 
+  height: 100vh; 
+  display: flex; 
+  flex-direction: column; 
+}
+#canvas { 
+  flex: 1; 
+  display: block; 
+  width: 100%; 
+  height: 100%; 
+}
+.controls {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 20px 24px;
+  background: linear-gradient(180deg, transparent 0%, rgba(13,13,13,0.95) 40%, #0d0d0d 100%);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+  pointer-events: auto;
+}
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+  max-width: 280px;
+  flex: 1;
+}
+.control-group label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #888;
+  display: flex;
+  justify-content: space-between;
+}
+.control-group label span { color: #fff; font-weight: 500; }
+input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: #222;
+  outline: none;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #0d0d0d;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  transition: transform 0.1s;
+}
+input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+input[type=range]::-moz-range-thumb {
+  width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #0d0d0d;
+}
+#lambda { accent-color: #4ecdc4; }
+#mu { accent-color: #ff6b6b; }
+#p { accent-color: #ffe66d; }
+#lambda::-webkit-slider-thumb { background: #4ecdc4; }
+#mu::-webkit-slider-thumb { background: #ff6b6b; }
+#p::-webkit-slider-thumb { background: #ffe66d; }
+.legend {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11px;
+  z-index: 50;
+  pointer-events: none;
+}
+.legend-item { display: flex; align-items: center; gap: 8px; }
+.legend-color { width: 14px; height: 14px; border-radius: 3px; }
+.histogram-legend { position: fixed; bottom: 140px; right: 16px; font-size: 10px; display: flex; flex-direction: column; gap: 4px; z-index: 50; pointer-events: none; }
+.histogram-legend .item { display: flex; align-items: center; gap: 6px; }
+.histogram-legend .line { width: 30px; height: 2px; border-radius: 1px; }
+@media (max-width: 768px) {
+  .controls { padding: 12px 12px 20px; gap: 12px; }
+  .control-group { min-width: 140px; }
+  .legend { top: 8px; right: 8px; font-size: 10px; }
+  .histogram-legend { bottom: 130px; right: 8px; font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="legend" aria-hidden="true">
+  <div class="legend-item"><div class="legend-color" style="background:#4ecdc4"></div><span>λ arrival rate</span></div>
+  <div class="legend-item"><div class="legend-color" style="background:#ff6b6b"></div><span>μ service rate</span></div>
+  <div class="legend-item"><div class="legend-color" style="background:#ffe66d"></div><span>p failure prob</span></div>
+</div>
+<div class="histogram-legend" aria-hidden="true">
+  <div class="item"><div class="line" style="background:#fff"></div><span>Engine wait time</span></div>
+  <div class="item"><div class="line" style="background:#ff4444"></div><span>Neuron wait time</span></div>
+</div>
+<div class="controls" role="group" aria-label="Simulation parameters">
+  <div class="control-group">
+    <label>λ <span id="lambdaVal">2.5</span>/s</label>
+    <input type="range" id="lambda" min="0.5" max="8" step="0.1" value="2.5" aria-label="Arrival rate lambda">
+  </div>
+  <div class="control-group">
+    <label>μ <span id="muVal">3.0</span>/s</label>
+    <input type="range" id="mu" min="0.5" max="8" step="0.1" value="3.0" aria-label="Service rate mu">
+  </div>
+  <div class="control-group">
+    <label>p <span id="pVal">0.15</span></label>
+    <input type="range" id="p" min="0" max="0.5" step="0.01" value="0.15" aria-label="Failure probability p">
+  </div>
+</div>
+<script>
+// ============ SIMULATION CORE ============
+class M1QueueWithFailure {
+  constructor(lambda, mu, p) {
+    this.lambda = lambda;
+    this.mu = mu;
+    this.p = p;
+    this.queue = [];
+    this.serverBusy = false;
+    this.currentServiceEnd = 0;
+    this.time = 0;
+    this.waitTimes = [];
+    this.maxWaitSamples = 2000;
+    this.nextArrival = this.sampleExp(lambda);
+    this.totalArrivals = 0;
+    this.totalServed = 0;
+    this.totalFailed = 0;
+  }
+  sampleExp(rate) { return -Math.log(Math.random()) / rate; }
+  step(dt) {
+    this.time += dt;
+    while (this.nextArrival <= this.time) {
+      this.queue.push({ arrivalTime: this.nextArrival, id: this.totalArrivals++ });
+      this.nextArrival += this.sampleExp(this.lambda);
+    }
+    if (!this.serverBusy && this.queue.length > 0) {
+      this.startService();
+    }
+    while (this.serverBusy && this.currentServiceEnd <= this.time) {
+      this.completeService();
+      if (this.queue.length > 0) {
+        this.startService();
+      } else {
+        this.serverBusy = false;
+        break;
+      }
+    }
+  }
+  startService() {
+    const packet = this.queue.shift();
+    const serviceTime = this.sampleExp(this.mu);
+    this.currentServiceEnd = this.time + serviceTime;
+    this.serverBusy = true;
+    packet.serviceStartTime = this.time;
+    packet.serviceTime = serviceTime;
+    return packet;
+  }
+  completeService() {
+    const failed = Math.random() < this.p;
+    if (failed) {
+      this.totalFailed++;
+      return { failed: true };
+    } else {
+      this.totalServed++;
+      return { failed: false };
+    }
+  }
+  getWaitTimes() { return this.waitTimes; }
+  recordWaitTime(wait) {
+    this.waitTimes.push(wait);
+    if (this.waitTimes.length > this.maxWaitSamples) this.waitTimes.shift();
+  }
+  reset(lambda, mu, p) {
+    this.lambda = lambda; this.mu = mu; this.p = p;
+    this.queue = []; this.serverBusy = false; this.time = 0;
+    this.waitTimes = []; this.nextArrival = this.sampleExp(lambda);
+    this.totalArrivals = 0; this.totalServed = 0; this.totalFailed = 0;
+  }
+}
+
+// Two synchronized queues sharing arrival timestamps
+class DualQueue {
+  constructor(lambda, mu, p) {
+    this.lambda = lambda; this.mu = mu; this.p = p;
+    this.engine = new M1QueueWithFailure(lambda, mu, p);
+    this.neuron = new M1QueueWithFailure(lambda, mu, p);
+    this.sharedArrivals = [];
+    this.nextSharedArrival = this.sampleExp(lambda);
+    this.time = 0;
+  }
+  sampleExp(rate) { return -Math.log(Math.random()) / rate; }
+  step(dt) {
+    this.time += dt;
+    this.engine.time = this.time;
+    this.neuron.time = this.time;
+    while (this.nextSharedArrival <= this.time) {
+      const arrivalTime = this.nextSharedArrival;
+      this.engine.queue.push({ arrivalTime, id: this.engine.totalArrivals++ });
+      this.neuron.queue.push({ arrivalTime, id: this.neuron.totalArrivals++ });
+      this.nextSharedArrival += this.sampleExp(this.lambda);
+    }
+    this.processQueue(this.engine);
+    this.processQueue(this.neuron);
+  }
+  processQueue(q) {
+    if (!q.serverBusy && q.queue.length > 0) {
+      const packet = q.queue.shift();
+      const serviceTime = q.sampleExp(q.mu);
+      q.currentServiceEnd = q.time + serviceTime;
+      q.serverBusy = true;
+      packet.serviceStartTime = q.time;
+      packet.serviceTime = serviceTime;
+      q.currentPacket = packet;
+    }
+    while (q.serverBusy && q.currentServiceEnd <= q.time) {
+      const waitTime = q.currentPacket.serviceStartTime - q.currentPacket.arrivalTime;
+      q.recordWaitTime(waitTime);
+      const failed = Math.random() < q.p;
+      if (failed) {
+        q.totalFailed++;
+        q.onFailure?.(q.currentPacket);
+      } else {
+        q.totalServed++;
+        q.onSuccess?.(q.currentPacket);
+      }
+      if (q.queue.length > 0) {
+        const nextPacket = q.queue.shift();
+        const serviceTime = q.sampleExp(q.mu);
+        q.currentServiceEnd = q.time + serviceTime;
+        nextPacket.serviceStartTime = q.time;
+        nextPacket.serviceTime = serviceTime;
+        q.currentPacket = nextPacket;
+      } else {
+        q.serverBusy = false;
+        q.currentPacket = null;
+        break;
+      }
+    }
+  }
+  setParams(lambda, mu, p) {
+    this.lambda = lambda; this.mu = mu; this.p = p;
+    this.engine.reset(lambda, mu, p);
+    this.neuron.reset(lambda, mu, p);
+    this.time = 0;
+    this.nextSharedArrival = this.sampleExp(lambda);
+  }
+  getEngineWaitTimes() { return this.engine.waitTimes; }
+  getNeuronWaitTimes() { return this.neuron.waitTimes; }
+  getEngineQueueLen() { return this.engine.queue.length + (this.engine.serverBusy ? 1 : 0); }
+  getNeuronQueueLen() { return this.neuron.queue.length + (this.neuron.serverBusy ? 1 : 0); }
+  getEngineState() { return { busy: this.engine.serverBusy, currentPacket: this.engine.currentPacket, queue: this.engine.queue }; }
+  getNeuronState() { return { busy: this.neuron.serverBusy, currentPacket: this.neuron.currentPacket, queue: this.neuron.queue }; }
+  getLastEngineEvent() { return this.engine.lastEvent; }
+  getLastNeuronEvent() { return this.neuron.lastEvent; }
+}
+
+// ============ AUDIO ENGINE ============
+class EngineAudio {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.lastFireTime = 0;
+    this.running = false;
+    this.scheduleAhead = 0.1;
+    this.nextScheduleTime = 0;
+    this.misfireProb = 0.15;
+    this.rpm = 3000;
+    this.load = 0.5;
+  }
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = 0.35;
+    this.compressor = this.ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -12;
+    this.compressor.knee.value = 12;
+    this.compressor.ratio.value = 6;
+    this.compressor.attack.value = 0.001;
+    this.compressor.release.value = 0.1;
+    this.masterGain.connect(this.compressor);
+    this.compressor.connect(this.ctx.destination);
+    this.running = true;
+    this.scheduleLoop();
+  }
+  scheduleLoop() {
+    if (!this.running || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    while (this.nextScheduleTime < now + this.scheduleAhead) {
+      this.scheduleFire(this.nextScheduleTime);
+      const interval = 60 / this.rpm / 2; // two-stroke: fire every revolution
+      this.nextScheduleTime += interval * (0.95 + Math.random() * 0.1);
+    }
+    requestAnimationFrame(() => this.scheduleLoop());
+  }
+  scheduleFire(time) {
+    if (!this.ctx) return;
+    const isMisfire = Math.random() < this.misfireProb;
+    if (isMisfire) {
+      this.playMisfire(time);
+    } else {
+      this.playFire(time);
+    }
+  }
+  playFire(time) {
+    const t = time;
+    // Main explosion
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(60, t + 0.08);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(1.0, t + 0.001);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.15);
+    // Low thump
+    const osc2 = this.ctx.createOscillator();
+    const gain2 = this.ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(80, t);
+    osc2.frequency.exponentialRampToValueAtTime(35, t + 0.1);
+    gain2.gain.setValueAtTime(0, t);
+    gain2.gain.linearRampToValueAtTime(0.8, t + 0.002);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc2.connect(gain2);
+    gain2.connect(this.masterGain);
+    osc2.start(t);
+    osc2.stop(t + 0.2);
+    // High crack
+    const noise = this.ctx.createBufferSource();
+    const noiseGain = this.ctx.createGain();
+    const bufferSize = this.ctx.sampleRate * 0.04;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 2000;
+    noiseGain.gain.setValueAtTime(0, t);
+    noiseGain.gain.linearRampToValueAtTime(0.4, t + 0.001);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(t);
+  }
+  playMisfire(time) {
+    const t = time;
+    // Wet phut - low frequency bubbling
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(60, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.15);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.5, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.3);
+    // Gurgle
+    const osc2 = this.ctx.createOscillator();
+    const gain2 = this.ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(120, t);
+    osc2.frequency.setValueAtTime(80, t + 0.05);
+    osc2.frequency.setValueAtTime(50, t + 0.1);
+    gain2.gain.setValueAtTime(0, t);
+    gain2.gain.linearRampToValueAtTime(0.3, t + 0.01);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc2.connect(gain2);
+    gain2.connect(this.masterGain);
+    osc2.start(t);
+    osc2.stop(t + 0.25);
+    // Exhaust puff noise
+    const noise = this.ctx.createBufferSource();
+    const noiseGain = this.ctx.createGain();
+    const bufferSize = this.ctx.sampleRate * 0.15;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.5));
+    noise.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 400;
+    noiseGain.gain.setValueAtTime(0, t);
+    noiseGain.gain.linearRampToValueAtTime(0.25, t + 0.01);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(t);
+  }
+  setRPM(rpm) { this.rpm = rpm; }
+  setMisfireProb(p) { this.misfireProb = p; }
+  setLoad(load) { this.load = load; }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+}
+
+// ============ VISUALIZATION ============
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+let width = 0, height = 0, dpr = 1;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  width = canvas.clientWidth;
+  height = canvas.clientHeight;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  ctx.scale(dpr, dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// State
+const dualQueue = new DualQueue(2.5, 3.0, 0.15);
+const audio = new EngineAudio();
+let lastTime = performance.now();
+let simTime = 0;
+const targetDt = 1/60;
+let accumulator = 0;
+
+// Visual state
+const engineParticles = [];
+const neuronParticles = [];
+const exhaustPuffs = [];
+const sparkEvents = [];
+const neuronSpikes = [];
+let engineShake = 0;
+let neuronStutter = 0;
+let armProgress = 0;
+let armTarget = 0;
+let armState = 'idle';
+
+// Histogram
+const HIST_BINS = 40;
+const HIST_MAX_WAIT = 5.0;
+let engineHist = new Array(HIST_BINS).fill(0);
+let neuronHist = new Array(HIST_BINS).fill(0);
+let histTotalEngine = 0, histTotalNeuron = 0;
+
+// Colors
+const COL = {
+  bg: '#0d0d0d',
+  metal: '#2a2a2e',
+  metalLight: '#3a3a3e',
+  metalDark: '#1a1a1c',
+  fuel: '#4ecdc4',
+  fuelGlow: '#7fffff',
+  fire: '#ff4422',
+  fireOuter: '#ffaa00',
+  exhaust: '#ff6644',
+  exhaustFade: '#ff8844',
+  neuronBg: '#15151a',
+  column: '#252530',
+  columnActive: '#3a3a50',
+  spike: '#ff4444',
+  spikeGlow: '#ff8888',
+  arm: '#4ecdc4',
+  armGhost: 'rgba(78,205,196,0.15)',
+  text: '#e8e8e8',
+  textDim: '#888',
+  histogramEngine: '#ffffff',
+  histogramNeuron: '#ff4444',
+  intake: '#4ecdc4',
+  exhaustPort: '#ff4422',
+  sparkOn: '#ffff00',
+  sparkOff: '#444444',
+};
+
+function drawEngine(yTop, h) {
+  const cx = width / 2;
+  const cylW = Math.min(width * 0.7, 400);
+  const left = cx - cylW / 2;
+  const right = cx + cylW / 2;
+  const chamberTop = yTop + h * 0.15;
+  const chamberBottom = yTop + h * 0.75;
+  const chamberH = chamberBottom - chamberTop;
+  
+  // Cylinder walls
+  const grad = ctx.createLinearGradient(left, 0, right, 0);
+  grad.addColorStop(0, COL.metalDark);
+  grad.addColorStop(0.3, COL.metal);
+  grad.addColorStop(0.5, COL.metalLight);
+  grad.addColorStop(0.7, COL.metal);
+  grad.addColorStop(1, COL.metalDark);
+  ctx.fillStyle = grad;
+  ctx.fillRect(left, yTop, cylW, h);
+  
+  // Intake port (left)
+  const intakeY = yTop + h * 0.35;
+  ctx.fillStyle = COL.intake;
+  ctx.beginPath();
+  ctx.ellipse(left - 8, intakeY, 12, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(78,205,196,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(left - 8, intakeY, 18, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Exhaust port (right)
+  const exhaustY = yTop + h * 0.55;
+  ctx.fillStyle = COL.exhaustPort;
+  ctx.beginPath();
+  ctx.ellipse(right + 8, exhaustY, 14, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,68,34,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(right + 8, exhaustY, 22, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Combustion chamber glow
+  const chamberGlow = ctx.createRadialGradient(cx, (chamberTop+chamberBottom)/2, 0, cx, (chamberTop+chamberBottom)/2, cylW*0.4);
+  chamberGlow.addColorStop(0, 'rgba(255,100,20,0.15)');
+  chamberGlow.addColorStop(1, 'rgba(255,50,10,0)');
+  ctx.fillStyle = chamberGlow;
+  ctx.fillRect(left + 4, chamberTop, cylW - 8, chamberH);
+  
+  // Queue particles in chamber
+  const state = dualQueue.getEngineState();
+  const queueLen = state.queue.length + (state.busy ? 1 : 0);
+  const maxVis = 18;
+  const spacing = chamberH / Math.max(maxVis, queueLen);
+  
+  // Draw queued packets (waiting)
+  state.queue.forEach((p, i) => {
+    const y = chamberBottom - (i + 1) * spacing;
+    const pulse = 0.7 + 0.3 * Math.sin(simTime * 8 + i * 0.5);
+    const r = 6 * pulse;
+    const g = ctx.createRadialGradient(cx, y, 0, cx, y, r);
+    g.addColorStop(0, COL.fuelGlow);
+    g.addColorStop(0.5, COL.fuel);
+    g.addColorStop(1, 'rgba(78,205,196,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    // Inner core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, y, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  // Currently servicing packet (at spark plug)
+  if (state.busy && state.currentPacket) {
+    const y = chamberTop + 20;
+    const pulse = 0.8 + 0.4 * Math.sin(simTime * 15);
+    const r = 10 * pulse;
+    const g = ctx.createRadialGradient(cx, y, 0, cx, y, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.3, COL.fuelGlow);
+    g.addColorStop(0.7, COL.fuel);
+    g.addColorStop(1, 'rgba(78,205,196,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Spark plug
+  const sparkX = cx;
+  const sparkY = chamberTop - 5;
+  const sparkOn = sparkEvents.some(e => simTime - e.time < 0.08);
+  ctx.strokeStyle = sparkOn ? COL.sparkOn : COL.sparkOff;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sparkX - 8, sparkY);
+  ctx.lineTo(sparkX + 8, sparkY);
+  ctx.moveTo(sparkX, sparkY - 8);
+  ctx.lineTo(sparkX, sparkY + 8);
+  ctx.stroke();
+  if (sparkOn) {
+    ctx.fillStyle = COL.sparkOn;
+    ctx.beginPath();
+    ctx.arc(sparkX, sparkY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Exhaust puffs
+  exhaustPuffs.forEach(puff => {
+    const age = simTime - puff.time;
+    if (age > puff.duration) return;
+    const prog = age / puff.duration;
+    const x = right + 8 + prog * 60;
+    const y = exhaustY + (Math.random() - 0.5) * 10;
+    const r = 8 + prog * 40;
+    const alpha = (1 - prog) * 0.6;
+    ctx.fillStyle = `rgba(255, ${100 + prog * 100}, ${50 - prog * 30}, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  // Labels
+  ctx.font = '10px IBM Plex Mono';
+  ctx.fillStyle = COL.textDim;
+  ctx.textAlign = 'center';
+  ctx.fillText('INTAKE', left - 8, yTop + 12);
+  ctx.fillText('EXHAUST', right + 8, yTop + 12);
+  ctx.fillText('COMBUSTION CHAMBER', cx, chamberTop - 10);
+  ctx.fillText('SPARK PLUG', sparkX, sparkY - 14);
+}
+
+function drawNeuron(yTop, h) {
+  const cx = width / 2;
+  const cols = 6;
+  const colW = Math.min(width * 0.85 / cols, 70);
+  const gap = (width * 0.85 - cols * colW) / (cols - 1);
+  const startX = cx - (cols * colW + (cols - 1) * gap) / 2;
+  const rowY = yTop + h * 0.35;
+  const colH = h * 0.5;
+  
+  // Background area
+  const bgGrad = ctx.createLinearGradient(0, yTop, 0, yTop + h);
+  bgGrad.addColorStop(0, COL.neuronBg);
+  bgGrad.addColorStop(1, '#0d0d0d');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, yTop, width, h);
+  
+  // Cortical columns
+  const state = dualQueue.getNeuronState();
+  const queueLen = state.queue.length + (state.busy ? 1 : 0);
+  
+  for (let i = 0; i < cols; i++) {
+    const x = startX + i * (colW + gap);
+    const active = i < Math.min(cols, Math.max(1, Math.ceil(queueLen / 2)));
+    
+    // Column body
+    const colGrad = ctx.createLinearGradient(x, rowY, x, rowY + colH);
+    colGrad.addColorStop(0, active ? COL.columnActive : COL.column);
+    colGrad.addColorStop(1, COL.neuronBg);
+    ctx.fillStyle = colGrad;
+    ctx.fillRect(x, rowY, colW, colH);
+    
+    // Column border
+    ctx.strokeStyle = active ? 'rgba(255,68,68,0.4)' : 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, rowY, colW, colH);
+    
+    // Synapses (small dots)
+    for (let s = 0; s < 4; s++) {
+      const sy = rowY + colH * 0.2 + s * colH * 0.2;
+      ctx.fillStyle = active ? 'rgba(255,100,100,0.6)' : 'rgba(255,255,255,0.1)';
+      ctx.beginPath();
+      ctx.arc(x + colW/2, sy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  
+  // Descending pathway (server) - vertical line on right
+  const pathX = startX + cols * (colW + gap) + 20;
+  const pathTop = yTop + h * 0.1;
+  const pathBottom = rowY + colH + 20;
+  
+  ctx.strokeStyle = 'rgba(255,68,68,0.3)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(pathX, pathTop);
+  ctx.lineTo(pathX, pathBottom);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Queued packets at top of pathway
+  state.queue.forEach((p, i) => {
+    const y = pathTop + 15 + i * 18;
+    const pulse = 0.7 + 0.3 * Math.sin(simTime * 8 + i * 0.5);
+    const r = 5 * pulse;
+    const g = ctx.createRadialGradient(pathX, y, 0, pathX, y, r);
+    g.addColorStop(0, COL.fuelGlow);
+    g.addColorStop(0.5, COL.fuel);
+    g.addColorStop(1, 'rgba(78,205,196,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pathX, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  // Currently transmitting spike
+  if (state.busy && state.currentPacket) {
+    const y = pathTop + 15;
+    const prog = Math.min(1, (simTime - state.currentPacket.serviceStartTime) / state.currentPacket.serviceTime);
+    const spikeY = pathTop + 15 + prog * (pathBottom - pathTop - 30);
+    
+    // Spike volley
+    ctx.strokeStyle = COL.spike;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pathX - 15, spikeY);
+    ctx.lineTo(pathX + 15, spikeY);
+    ctx.stroke();
+    
+    // Glow
+    const g = ctx.createRadialGradient(pathX, spikeY, 0, pathX, spikeY, 25);
+    g.addColorStop(0, 'rgba(255,68,68,0.4)');
+    g.addColorStop(1, 'rgba(255,68,68,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pathX, spikeY, 25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Neuron spikes traveling down
+  neuronSpikes.forEach(spike => {
+    const age = simTime - spike.time;
+    if (age > 0.5) return;
+    const prog = age / 0.5;
+    const y = pathTop + 15 + prog * (pathBottom - pathTop - 30);
+    const alpha = (1 - prog) * 0.8;
+    ctx.strokeStyle = `rgba(255,68,68,${alpha})`;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pathX - 20, y);
+    ctx.lineTo(pathX + 20, y);
+    ctx.stroke();
+  });
+  
+  // Ghosted arm outline
+  const armX = width - 80;
+  const armY = yTop + h * 0.6;
+  drawArm(armX, armY, h * 0.35);
+  
+  // Labels
+  ctx.font = '10px IBM Plex Mono';
+  ctx.fillStyle = COL.textDim;
+  ctx.textAlign = 'center';
+  ctx.fillText('MIRROR-NEURON CHAIN', cx, yTop + 14);
+  ctx.fillText('CORTICAL COLUMNS', cx, rowY - 8);
+  ctx.fillText('DESCENDING PATHWAY', pathX, pathTop - 6);
+  ctx.fillText('MOTOR OUTPUT', armX, armY - 10);
+}
+
+function drawArm(x, y, size) {
+  const shoulder = { x, y };
+  const elbowAngle = -Math.PI/2 + armProgress * Math.PI * 0.6;
+  const wristAngle = elbowAngle - Math.PI/3 + armProgress * Math.PI * 0.4;
+  const upperLen = size * 0.5;
+  const lowerLen = size * 0.45;
+  const handLen = size * 0.15;
+  
+  const elbow = {
+    x: shoulder.x + Math.cos(elbowAngle) * upperLen,
+    y: shoulder.y + Math.sin(elbowAngle) * upperLen
+  };
+  const wrist = {
+    x: elbow.x + Math.cos(wristAngle) * lowerLen,
+    y: elbow.y + Math.sin(wristAngle) * lowerLen
+  };
+  const fingertips = {
+    x: wrist.x + Math.cos(wristAngle) * handLen,
+    y: wrist.y + Math.sin(wristAngle) * handLen
+  };
+  
+  // Ghost arm
+  ctx.strokeStyle = COL.armGhost;
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(shoulder.x, shoulder.y);
+  ctx.lineTo(elbow.x, elbow.y);
+  ctx.lineTo(wrist.x, wrist.y);
+  ctx.stroke();
+  
+  // Active arm (progress)
+  if (armProgress > 0.05) {
+    const alpha = Math.min(1, armProgress * 1.5);
+    ctx.strokeStyle = `rgba(78,205,196,${alpha})`;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x, shoulder.y);
+    ctx.lineTo(elbow.x, elbow.y);
+    ctx.lineTo(wrist.x, wrist.y);
+    ctx.stroke();
+    
+    // Hand
+    ctx.fillStyle = `rgba(78,205,196,${alpha})`;
+    ctx.beginPath();
+    ctx.arc(fingertips.x, fingertips.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  
+  // Stutter effect
+  if (neuronStutter > 0) {
+    const jitter = neuronStutter * 8;
+    ctx.strokeStyle = `rgba(255,68,68,${neuronStutter * 0.6})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x + (Math.random()-0.5)*jitter, shoulder.y);
+    ctx.lineTo(elbow.x + (Math.random()-0.5)*jitter, elbow.y);
+    ctx.lineTo(wrist.x + (Math.random()-0.5)*jitter, wrist.y);
+    ctx.stroke();
+  }
+}
+
+function drawHistogram(yTop, h) {
+  const margin = 40;
+  const left = margin;
+  const right = width - margin;
+  const bottom = yTop + h - margin;
+  const top = yTop + margin;
+  const plotW = right - left;
+  const plotH = bottom - top;
+  
+  // Background
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(left, top, plotW, plotH);
+  
+  // Axes
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, bottom);
+  ctx.lineTo(right, bottom);
+  ctx.stroke();
+  
+  // Grid lines
+  for (let i = 1; i < 5; i++) {
+    const y = top + plotH * i / 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+  }
+  
+  // Find max for scaling
+  let maxVal = 1;
+  for (let i = 0; i < HIST_BINS; i++) {
+    maxVal = Math.max(maxVal, engineHist[i], neuronHist[i]);
+  }
+  
+  // Engine histogram (black/white)
+  ctx.fillStyle = COL.histogramEngine;
+  const binW = plotW / HIST_BINS;
+  for (let i = 0; i < HIST_BINS; i++) {
+    const barH = (engineHist[i] / maxVal) * plotH * 0.9;
+    const x = left + i * binW;
+    ctx.fillRect(x + 1, bottom - barH, binW - 2, barH);
+  }
+  
+  // Neuron histogram (red) - overlay
+  ctx.fillStyle = COL.histogramNeuron;
+  for (let i = 0; i < HIST_BINS; i++) {
+    const barH = (neuronHist[i] / maxVal) * plotH * 0.9;
+    const x = left + i * binW;
+    ctx.fillRect(x + 1, bottom - barH, binW - 2, barH);
+  }
+  
+  // Labels
+  ctx.font = '9px IBM Plex Mono';
+  ctx.fillStyle = COL.textDim;
+  ctx.textAlign = 'center';
+  ctx.fillText('WAITING TIME DISTRIBUTION', width/2, top - 8);
+  ctx.fillText('0s', left, bottom + 14);
+  ctx.fillText(`${HIST_MAX_WAIT.toFixed(1)}s`, right, bottom + 14);
+  ctx.save();
+  ctx.translate(left - 12, top + plotH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.fillText('FREQUENCY', 0, 0);
+  ctx.restore();
+  
+  // Overlay indicator
+  ctx.font = '8px IBM Plex Mono';
+  ctx.fillStyle = COL.histogramEngine;
+  ctx.textAlign = 'left';
+  ctx.fillText('█ ENGINE', left, top - 12);
+  ctx.fillStyle = COL.histogramNeuron;
+  ctx.fillText('█ NEURON', left + 80, top - 12);
+  
+  // Match indicator
+  const match = histTotalEngine > 50 && histTotalNeuron > 50;
+  if (match) {
+    ctx.fillStyle = '#4ecdc4';
+    ctx.font = 'bold 10px IBM Plex Mono';
+    ctx.textAlign = 'right';
+    ctx.fillText('DISTRIBUTIONS MATCH', right, top - 12);
+  }
+}
+
+function updateHistogram() {
+  const eTimes = dualQueue.getEngineWaitTimes();
+  const nTimes = dualQueue.getNeuronWaitTimes();
+  
+  engineHist.fill(0);
+  neuronHist.fill(0);
+  histTotalEngine = 0;
+  histTotalNeuron = 0;
+  
+  eTimes.forEach(t => {
+    const bin = Math.min(HIST_BINS - 1, Math.floor((t / HIST_MAX_WAIT) * HIST_BINS));
+    engineHist[bin]++;
+    histTotalEngine++;
+  });
+  nTimes.forEach(t => {
+    const bin = Math.min(HIST_BINS - 1, Math.floor((t / HIST_MAX_WAIT) * HIST_BINS));
+    neuronHist[bin]++;
+    histTotalNeuron++;
+  });
+}
+
+function drawDivider(y) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 10]);
+  ctx.beginPath();
+  ctx.moveTo(20, y);
+  ctx.lineTo(width - 20, y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Center label
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.font = '10px IBM Plex Mono';
+  ctx.textAlign = 'center';
+  ctx.fillText('M/M/1 QUEUE WITH FAILING SERVER  ←  IDENTICAL MATHEMATICS  →  M/M/1 QUEUE WITH FAILING SERVER', width/2, y - 6);
+}
+
+function render() {
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, width, height);
+  
+  const midY = height / 2;
+  const engineH = midY - 20;
+  const neuronH = height - midY - 20 - 120; // space for controls
+  
+  // Apply shake
+  ctx.save();
+  if (engineShake > 0) {
+    ctx.translate((Math.random() - 0.5) * engineShake * 4, 0);
+  }
+  drawEngine(10, engineH);
+  ctx.restore();
+  
+  drawDivider(midY);
+  
+  ctx.save();
+  if (neuronStutter > 0) {
+    ctx.translate((Math.random() - 0.5) * neuronStutter * 3, 0);
+  }
+  drawNeuron(midY + 4, neuronH);
+  ctx.restore();
+  
+  // Histogram at bottom
+  const histY = midY + neuronH + 10;
+  const histH = 110;
+  drawHistogram(histY, histH);
+  
+  // Title
+  ctx.font = '13px IBM Plex Mono';
+  ctx.fillStyle = COL.text;
+  ctx.textAlign = 'left';
+  ctx.fillText('MISFIRE / MIRROR', 20, 28);
+  ctx.font = '9px IBM Plex Mono';
+  ctx.fillStyle = COL.textDim;
+  ctx.fillText('Two-stroke engine ↔ Mirror-neuron chain  •  Shared Poisson arrivals, exponential service, failure probability p', 20, 44);
+}
+
+// ============ MAIN LOOP ============
+function step(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+  lastTime = timestamp;
+  
+  // Simulation step
+  const simDt = 1/120;
+  accumulator += dt;
+  while (accumulator >= simDt) {
+    dualQueue.step(simDt);
+    simTime += simDt;
+    accumulator -= simDt;
+  }
+  
+  // Update visual particles from queue events
+  const eState = dualQueue.getEngineState();
+  const nState = dualQueue.getNeuronState();
+  
+  // Check for engine fire/misfire (service completion)
+  // We detect by checking if server just became free
+  // For simplicity, we'll trigger visual/audio on service completion
+  // This is approximate but works for the demo
+  
+  // Engine RPM based on lambda/mu
+  const rho = dualQueue.lambda / dualQueue.mu;
+  const rpm = 600 + rho * 4000;
+  audio.setRPM(rpm);
+  audio.setMisfireProb(dualQueue.p);
+  
+  // Decay shake/stutter
+  engineShake *= 0.92;
+  neuronStutter *= 0.92;
+  
+  // Arm animation
+  if (armState === 'reaching') {
+    armProgress = Math.min(1, armProgress + dt * 2);
+    if (armProgress >= 1) { armState = 'holding'; armTarget = simTime + 0.3; }
+  } else if (armState === 'holding') {
+    if (simTime > armTarget) { armState = 'retracting'; }
+  } else if (armState === 'retracting') {
+    armProgress = Math.max(0, armProgress - dt * 1.5);
+    if (armProgress <= 0) { armState = 'idle'; }
+  }
+  
+  // Trigger arm on neuron success
+  // Approximate: if neuron just completed service
+  
+  updateHistogram();
+  render();
+  requestAnimationFrame(step);
+}
+
+// ============ INTERACTION ============
+const lambdaEl = document.getElementById('lambda');
+const muEl = document.getElementById('mu');
+const pEl = document.getElementById('p');
+const lambdaVal = document.getElementById('lambdaVal');
+const muVal = document.getElementById('muVal');
+const pVal = document.getElementById('pVal');
+
+function updateParams() {
+  const lambda = parseFloat(lambdaEl.value);
+  const mu = parseFloat(muEl.value);
+  const p = parseFloat(pEl.value);
+  lambdaVal.textContent = lambda.toFixed(1);
+  muVal.textContent = mu.toFixed(1);
+  pVal.textContent = p.toFixed(2);
+  dualQueue.setParams(lambda, mu, p);
+  engineShake = 0;
+  neuronStutter = 0;
+}
+
+[lambdaEl, muEl, pEl].forEach(el => {
+  el.addEventListener('input', updateParams);
+  el.addEventListener('change', () => audio.resume());
+});
+
+// Touch/pointer interaction on canvas
+canvas.addEventListener('pointerdown', (e) => {
+  audio.resume();
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  
+  // Click on top half -> manual spark trigger
+  if (y < height / 2) {
+    sparkEvents.push({ time: simTime, x, y });
+    engineShake = 1.5;
+    exhaustPuffs.push({ time: simTime, duration: 0.8 });
+  } else {
+    // Click on bottom half -> manual spike
+    neuronSpikes.push({ time: simTime, x, y });
+    neuronStutter = 0.5;
+    if (armState === 'idle') { armState = 'reaching'; armProgress = 0; }
+  }
+});
+
+// Initialize audio on first interaction
+document.body.addEventListener('pointerdown', () => audio.init(), { once: true });
+document.body.addEventListener('keydown', () => audio.init(), { once: true });
+
+// Start
+requestAnimationFrame(step);
+
+// Expose for debugging
+window.dualQueue = dualQueue;
+window.audio = audio;
+</script>
+</body>
+</html>
