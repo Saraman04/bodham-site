@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Latency Lullaby</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: 'SF Mono', 'Fira Code', monospace; color: #aaa; overflow: hidden; }
+  #readout { position: fixed; top: 16px; right: 16px; font-size: 11px; letter-spacing: 0.05em; opacity: 0.7; pointer-events: none; }
+  #canvas { display: block; }
+  #playBtn { position: absolute; padding: 18px 48px; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; background: transparent; border: 1px solid #333; color: #666; cursor: pointer; transition: all 0.3s ease; z-index: 10; }
+  #playBtn:hover { border-color: #666; color: #aaa; }
+  #playBtn:focus { outline: none; border-color: #888; color: #ccc; }
+  #playBtn.hidden { opacity: 0; pointer-events: none; transform: scale(0.9); }
+  @media (prefers-reduced-motion: reduce) { #canvas { display: none; } }
+</style>
+</head>
+<body>
+<div id="readout">RTT: —ms | Loss: —% | Carrier: —Hz</div>
+<canvas id="canvas"></canvas>
+<button id="playBtn" aria-label="Begin listening">Listen</button>
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const readout = document.getElementById('readout');
+  const playBtn = document.getElementById('playBtn');
+  let w, h, cx, cy;
+  function resize() {
+    w = canvas.width = innerWidth;
+    h = canvas.height = innerHeight;
+    cx = w / 2;
+    cy = h / 2;
+  }
+  resize();
+  addEventListener('resize', resize);
+
+  // Audio
+  let audioCtx, masterGain, carrierGain, lfoGain, lfoOsc, osc1, osc2;
+  let carrierFreq = 180;
+  let audioRunning = false;
+
+  function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.35;
+    masterGain.connect(audioCtx.destination);
+
+    carrierGain = audioCtx.createGain();
+    carrierGain.gain.value = 1;
+    carrierGain.connect(masterGain);
+
+    // Two slightly detuned oscillators for warmth
+    osc1 = audioCtx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.value = carrierFreq;
+    osc1.detune.value = -3;
+    osc1.connect(carrierGain);
+
+    osc2 = audioCtx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.value = carrierFreq;
+    osc2.detune.value = +3;
+    osc2.connect(carrierGain);
+
+    // 0.1 Hz tremolo
+    lfoOsc = audioCtx.createOscillator();
+    lfoOsc.type = 'sine';
+    lfoOsc.frequency.value = 0.1;
+    lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 0.15;
+    lfoOsc.connect(lfoGain).connect(carrierGain.gain);
+
+    osc1.start();
+    osc2.start();
+    lfoOsc.start();
+    audioRunning = true;
+  }
+
+  function setCarrierFreq(freq) {
+    carrierFreq = freq;
+    if (osc1 && osc2) {
+      osc1.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
+      osc2.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.02);
+    }
+  }
+
+  function gateAudio(on) {
+    if (!carrierGain) return;
+    carrierGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    carrierGain.gain.setTargetAtTime(on ? 1 : 0, audioCtx.currentTime, 0.005);
+  }
+
+  // Simulation state
+  let baseRTT = 60;
+  let rttHistory = [];
+  let maxHistory = 100;
+  let packetLossCount = 0;
+  let totalPackets = 0;
+  let aseIndex = 1000;
+  let breathState = 'idle'; // idle, inhale, hold, exhale, drop
+  let breathStart = 0;
+  let breathDuration = 0;
+  let currentRadius = 0;
+  let targetRadius = 0;
+  let holdEndTime = 0;
+  let currentRTT = 0;
+  let dropEndTime = 0;
+  let pingIntervalId = null;
+  const MAX_RADIUS = Math.min(w, h) * 0.35;
+  const BASELINE_RTT = 200; // ms for max radius
+
+  function percentile(arr, p) {
+    if (!arr.length) return 0;
+    const sorted = [...arr].sort((a, b) => a - b);
+    const idx = Math.min(sorted.length - 1, Math.floor(p / 100 * sorted.length));
+    return sorted[idx];
+  }
+
+  function strokeColorForRTT(rtt) {
+    if (!rttHistory.length) return '#4ade80';
+    const p90 = percentile(rttHistory, 90);
+    const p50 = percentile(rttHistory, 50);
+    const p10 = percentile(rttHistory, 10);
+    let t;
+    if (rtt <= p10) t = 0;
+    else if (rtt >= p90) t = 1;
+    else t = (rtt - p10) / (p90 - p10);
+    // green (120) -> amber (60) -> red (0)
+    const hue = t < 0.5 ? 120 - t * 2 * 60 : 60 - (t - 0.5) * 2 * 60;
+    return `hsl(${hue}, 85%, 55%)`;
+  }
+
+  function simulatePing() {
+    if (!audioRunning) return;
+    totalPackets++;
+    // Simulate RTT with log-normal-ish distribution
+    const noise = Math.random() * Math.random() * 80;
+    const rtt = Math.max(10, baseRTT + noise + (Math.random() - 0.5) * 20);
+    // 2% packet loss
+    const dropped = Math.random() < 0.02;
+
+    if (dropped) {
+      packetLossCount++;
+      handleDrop();
+      scheduleNextPing(800);
+      return;
+    }
+
+    currentRTT = rtt;
+    rttHistory.push(rtt);
+    if (rttHistory.length > maxHistory) rttHistory.shift();
+
+    // Breath cycle: inhale (150ms) -> hold (rtt) -> exhale (150ms)
+    const inhaleDur = 150;
+    const exhaleDur = 150;
+    breathState = 'inhale';
+    breathStart = performance.now();
+    targetRadius = Math.min(MAX_RADIUS, (rtt / BASELINE_RTT) * MAX_RADIUS);
+    holdEndTime = breathStart + inhaleDur + rtt;
+    breathDuration = inhaleDur + rtt + exhaleDur;
+
+    // Schedule next ping after this breath cycle + small pause
+    scheduleNextPing(breathDuration + 200);
+  }
+
+  function handleDrop() {
+    breathState = 'drop';
+    dropEndTime = performance.now() + (breathDuration || 800);
+    gateAudio(false);
+    currentRadius = 0;
+  }
+
+  function scheduleNextPing(delay) {
+    if (pingIntervalId) clearTimeout(pingIntervalId);
+    pingIntervalId = setTimeout(simulatePing, delay);
+  }
+
+  function updateReadout() {
+    const lossPct = totalPackets ? ((packetLossCount / totalPackets) * 100).toFixed(1) : 0;
+    readout.textContent = `RTT: ${currentRTT.toFixed(0)}ms | Loss: ${lossPct}% | Carrier: ${carrierFreq.toFixed(1)} Hz`;
+  }
+
+  function draw(timestamp) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+
+    // Drift ASE index slowly
+    if (audioRunning) {
+      aseIndex += (Math.random() - 0.5) * 0.08;
+      aseIndex = Math.max(800, Math.min(1200, aseIndex));
+      setCarrierFreq(aseIndex % 220);
+    }
+
+    switch (breathState) {
+      case 'inhale': {
+        const elapsed = timestamp - breathStart;
+        const inhaleDur = 150;
+        const progress = Math.min(1, elapsed / inhaleDur);
+        currentRadius = targetRadius * easeOutCubic(progress);
+        if (elapsed >= inhaleDur) {
+          breathState = 'hold';
+        }
+        break;
+      }
+      case 'hold': {
+        if (timestamp >= holdEndTime) {
+          breathState = 'exhale';
+          breathStart = timestamp;
+        }
+        break;
+      }
+      case 'exhale': {
+        const elapsed = timestamp - breathStart;
+        const exhaleDur = 150;
+        const progress = Math.min(1, elapsed / exhaleDur);
+        currentRadius = targetRadius * (1 - easeInCubic(progress));
+        if (elapsed >= exhaleDur) {
+          breathState = 'idle';
+          currentRadius = 0;
+        }
+        break;
+      }
+      case 'drop': {
+        currentRadius = 0;
+        if (timestamp >= dropEndTime) {
+          breathState = 'idle';
+          gateAudio(true);
+        }
+        break;
+      }
+      default:
+        currentRadius = 0;
+    }
+
+    if (currentRadius > 0.5) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, currentRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = strokeColorForRTT(currentRTT);
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 15;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    updateReadout();
+    requestAnimationFrame(draw);
+  }
+
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeInCubic(t) { return t * t * t; }
+
+  playBtn.addEventListener('click', async () => {
+    if (!audioRunning) {
+      await initAudio();
+      if (audioCtx.state === 'suspended') await audioCtx.resume();
+    }
+    playBtn.classList.add('hidden');
+    simulatePing();
+  });
+
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
