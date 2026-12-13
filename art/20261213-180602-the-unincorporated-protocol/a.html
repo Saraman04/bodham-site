@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Unincorporated Protocol</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a0a0c; 
+    min-height: 100vh; 
+    overflow: hidden; 
+    font-family: system-ui, -apple-system, sans-serif; 
+    touch-action: none;
+  }
+  canvas { display: block; }
+  #ui {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 24px;
+    color: rgba(255,255,255,0.6);
+    font-size: 13px;
+    line-height: 1.4;
+    z-index: 10;
+  }
+  #title-block { text-align: center; }
+  #title-block h1 { 
+    font-weight: 300; 
+    font-size: clamp(20px, 4vw, 32px); 
+    letter-spacing: 0.08em; 
+    text-transform: uppercase; 
+    color: #fff; 
+    margin-bottom: 4px;
+  }
+  #title-block p { 
+    font-size: clamp(11px, 2vw, 14px); 
+    opacity: 0.5; 
+    max-width: 400px; 
+    margin: 0 auto;
+  }
+  #status { 
+    text-align: center; 
+    padding: 8px 16px; 
+    background: rgba(0,0,0,0.6); 
+    border-radius: 4px; 
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.1);
+    transition: opacity 0.3s, transform 0.3s;
+    opacity: 1;
+  }
+  #status.hidden { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+  #legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 24px;
+    opacity: 0.7;
+    font-size: 11px;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-swatch { width: 16px; height: 2px; border-radius: 1px; }
+  @media (max-width: 600px) {
+    #ui { padding: 16px; }
+    #legend { font-size: 10px; gap: 8px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="title-block">
+    <h1>The Unincorporated Protocol</h1>
+    <p>North Haverhill · 843 households · Governance without incorporation</p>
+  </div>
+  <div id="status">Loading chorus…</div>
+  <div id="legend">
+    <div class="legend-item"><span class="legend-swatch" style="background:#e8a87c"></span> Thermal solidarity (shared heat)</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:#7cb8e8"></span> Carpool threads (shared commute)</div>
+    <div class="legend-item"><span class="legend-swatch" style="background:#e8d47c"></span> Offline alliances (broadband desert)</div>
+  </div>
+</div>
+<canvas id="c"></canvas>
+<script>
+// ============ DATA GENERATION ============
+const SEED = 843;
+function mulberry32(a) { return function() { var t = a += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rand = mulberry32(SEED);
+const rand2 = mulberry32(SEED + 1);
+const rand3 = mulberry32(SEED + 2);
+
+const HEAT_TYPES = ['Oil', 'Gas', 'Electric', 'Wood', 'Propane', 'Solar'];
+const HEAT_WEIGHTS = [0.42, 0.28, 0.15, 0.08, 0.05, 0.02];
+const COMMUTE_BUCKETS = [5, 15, 25, 35, 45, 60, 90];
+const COMMUTE_WEIGHTS = [0.12, 0.22, 0.25, 0.18, 0.12, 0.07, 0.04];
+const BROADBAND_TIERS = ['None', 'Satellite', 'DSL', 'Cable', 'Fiber'];
+const BB_WEIGHTS = [0.18, 0.12, 0.25, 0.30, 0.15];
+
+function weightedChoice(weights, r = rand()) {
+  let sum = 0;
+  for (let i = 0; i < weights.length; i++) {
+    sum += weights[i];
+    if (r < sum) return i;
+  }
+  return weights.length - 1;
+}
+
+const N = 843;
+const households = [];
+for (let i = 0; i < N; i++) {
+  const heatIdx = weightedChoice(HEAT_WEIGHTS, rand());
+  const commuteIdx = weightedChoice(COMMUTE_WEIGHTS, rand2());
+  const bbIdx = weightedChoice(BB_WEIGHTS, rand3());
+  
+  const heat = HEAT_TYPES[heatIdx];
+  const commute = COMMUTE_BUCKETS[commuteIdx] + Math.floor(rand() * 10) - 5;
+  const broadband = BROADBAND_TIERS[bbIdx];
+  
+  // Position in a loose organic cluster
+  const angle = rand() * Math.PI * 2;
+  const radius = Math.pow(rand(), 0.6) * 0.42;
+  const cx = 0.5 + Math.cos(angle) * radius;
+  const cy = 0.5 + Math.sin(angle) * radius * 0.75;
+  
+  households.push({ id: i, heat, heatIdx, commute, commuteIdx, broadband, bbIdx, cx, cy, x: 0, y: 0, r: 0 });
+}
+
+// ============ AUDIO ENGINE ============
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let actx = null;
+let masterGain = null;
+let pannerNode = null;
+let chorusPlaying = false;
+let soloSource = null;
+let soloGain = null;
+let rewireSoundBuffer = null;
+
+function initAudio() {
+  if (actx) return;
+  actx = new AudioCtx({ latencyHint: 'interactive' });
+  masterGain = actx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(actx.destination);
+  
+  // Pre-generate rewire click buffer
+  const sr = actx.sampleRate;
+  const dur = 0.03;
+  const len = sr * dur;
+  rewireSoundBuffer = actx.createBuffer(1, len, sr);
+  const ch = rewireSoundBuffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const env = Math.exp(-t * 120);
+    ch[i] = (Math.random() * 2 - 1) * env * 0.15;
+  }
+}
+
+function createHouseholdVoice(h, duration = 3) {
+  if (!actx) return null;
+  const sr = actx.sampleRate;
+  const len = sr * duration;
+  const buffer = actx.createBuffer(1, len, sr);
+  const data = buffer.getChannelData(0);
+  
+  // Base parameters from data
+  const heatFreq = [65, 82, 110, 73, 98, 130][h.heatIdx]; // Oil, Gas, Electric, Wood, Propane, Solar
+  const commuteTempo = 60 / (0.5 + h.commute / 45); // footsteps per second
+  const bbGlitch = h.bbIdx <= 1 ? 0.4 : h.bbIdx === 2 ? 0.15 : 0; // None/Satellite/DSL/Cable/Fiber
+  
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    let sample = 0;
+    
+    // Furnace tone - continuous low hum with character
+    const furnaceEnv = 0.15 * (0.7 + 0.3 * Math.sin(t * 0.7));
+    sample += Math.sin(t * heatFreq * 2 * Math.PI) * furnaceEnv;
+    sample += Math.sin(t * heatFreq * 2 * 2 * Math.PI) * furnaceEnv * 0.3;
+    if (h.heatIdx === 3) { // Wood - add crackle
+      sample += (Math.random() * 2 - 1) * 0.08 * Math.exp(-(t % 0.3) * 30);
+    }
+    
+    // Footsteps rhythm
+    const stepPhase = (t * commuteTempo) % 1;
+    if (stepPhase < 0.05) {
+      const stepEnv = Math.exp(-stepPhase * 80);
+      sample += (Math.random() * 2 - 1) * 0.12 * stepEnv;
+      sample += Math.sin(t * 180 * 2 * Math.PI) * 0.08 * stepEnv;
+    }
+    
+    // Broadband glitch
+    if (bbGlitch > 0 && Math.random() < bbGlitch * 0.002) {
+      const glitchDur = Math.random() * 0.1 + 0.02;
+      const glitchStart = i;
+      for (let j = 0; j < glitchDur * sr && i + j < len; j++) {
+        const gt = j / sr;
+        const genv = Math.exp(-gt * 50);
+        data[i + j] += (Math.random() * 2 - 1) * 0.2 * genv;
+      }
+    }
+    
+    // Subtle breath
+    sample += Math.sin(t * 0.3 * 2 * Math.PI) * 0.02;
+    
+    data[i] = sample * 0.6;
+  }
+  
+  // Normalize
+  let peak = 0;
+  for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(data[i]));
+  if (peak > 0) {
+    const gain = 0.3 / peak;
+    for (let i = 0; i < len; i++) data[i] *= gain;
+  }
+  
+  return buffer;
+}
+
+const voiceBuffers = [];
+function precomputeVoices() {
+  const status = document.getElementById('status');
+  status.textContent = 'Synthesizing 843 voices…';
+  
+  // Do in chunks to not block
+  let i = 0;
+  function chunk() {
+    const end = Math.min(i + 50, N);
+    for (; i < end; i++) {
+      voiceBuffers[i] = createHouseholdVoice(households[i]);
+    }
+    if (i < N) {
+      status.textContent = `Synthesizing voices… ${i}/${N}`;
+      requestAnimationFrame(chunk);
+    } else {
+      status.textContent = 'Ready. Click a household.';
+      setTimeout(() => status.classList.add('hidden'), 2000);
+      playChorus();
+    }
+  }
+  chunk();
+}
+
+function playChorus() {
+  if (!actx || chorusPlaying) return;
+  if (actx.state === 'suspended') actx.resume();
+  chorusPlaying = true;
+  
+  const now = actx.currentTime;
+  households.forEach((h, i) => {
+    if (!voiceBuffers[i]) return;
+    const src = actx.createBufferSource();
+    src.buffer = voiceBuffers[i];
+    const gain = actx.createGain();
+    gain.gain.value = 1 / Math.sqrt(N) * 0.8;
+    
+    // Spatial panner
+    const panner = actx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'linear';
+    panner.refDistance = 0.3;
+    panner.maxDistance = 2;
+    panner.rolloffFactor = 1;
+    panner.coneInnerAngle = 360;
+    panner.coneOuterAngle = 360;
+    panner.coneOuterGain = 0;
+    
+    // Position in 3D space around listener
+    const angle = (h.cx - 0.5) * Math.PI * 1.5;
+    const dist = 0.4 + Math.abs(h.cy - 0.5) * 0.6;
+    panner.positionX.setValueAtTime(Math.sin(angle) * dist, now);
+    panner.positionY.setValueAtTime(0, now);
+    panner.positionZ.setValueAtTime(-Math.cos(angle) * dist, now);
+    
+    src.connect(gain).connect(panner).connect(masterGain);
+    src.start(now + Math.random() * 0.5); // Stagger slightly
+    
+    src.onended = () => {
+      src.disconnect();
+      gain.disconnect();
+      panner.disconnect();
+    };
+  });
+  
+  // Chorus lasts ~3.5s
+  setTimeout(() => { chorusPlaying = false; }, 4000);
+}
+
+function playSolo(h, idx) {
+  if (!actx) return;
+  if (actx.state === 'suspended') actx.resume();
+  
+  // Stop any existing solo
+  if (soloSource) {
+    try { soloSource.stop(); } catch {}
+    soloSource = null;
+  }
+  
+  const buf = voiceBuffers[idx];
+  if (!buf) return;
+  
+  soloSource = actx.createBufferSource();
+  soloSource.buffer = buf;
+  soloGain = actx.createGain();
+  soloGain.gain.value = 0.5;
+  
+  const panner = actx.createPanner();
+  panner.panningModel = 'HRTF';
+  panner.distanceModel = 'linear';
+  panner.refDistance = 0.2;
+  panner.maxDistance = 1.5;
+  
+  const angle = (h.cx - 0.5) * Math.PI * 1.5;
+  const dist = 0.3;
+  panner.positionX.setValueAtTime(Math.sin(angle) * dist, actx.currentTime);
+  panner.positionY.setValueAtTime(0, actx.currentTime);
+  panner.positionZ.setValueAtTime(-Math.cos(angle) * dist, actx.currentTime);
+  
+  soloSource.connect(soloGain).connect(panner).connect(masterGain);
+  soloSource.start();
+  
+  soloSource.onended = () => {
+    soloSource.disconnect();
+    soloGain.disconnect();
+    panner.disconnect();
+    soloSource = null;
+  };
+}
+
+function playRewireSound(x, y) {
+  if (!actx || !rewireSoundBuffer) return;
+  if (actx.state === 'suspended') actx.resume();
+  
+  const src = actx.createBufferSource();
+  src.buffer = rewireSoundBuffer;
+  const gain = actx.createGain();
+  gain.gain.value = 0.3;
+  
+  const panner = actx.createPanner();
+  panner.panningModel = 'HRTF';
+  panner.distanceModel = 'linear';
+  panner.refDistance = 0.2;
+  panner.maxDistance = 2;
+  
+  const angle = (x - 0.5) * Math.PI * 1.5;
+  const dist = 0.3 + Math.abs(y - 0.5) * 0.5;
+  panner.positionX.setValueAtTime(Math.sin(angle) * dist, actx.currentTime);
+  panner.positionY.setValueAtTime(0, actx.currentTime);
+  panner.positionZ.setValueAtTime(-Math.cos(angle) * dist, actx.currentTime);
+  
+  src.connect(gain).connect(panner).connect(masterGain);
+  src.start();
+  src.onended = () => { src.disconnect(); gain.disconnect(); panner.disconnect(); };
+}
+
+// ============ VISUAL ENGINE ============
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = 0, H = 0;
+let dpr = 1;
+
+let selectedIdx = -1;
+let hoveredIdx = -1;
+let connections = []; // { from, to, type, progress, targetProgress }
+let connectionPool = [];
+let animating = false;
+let lastHoverTime = 0;
+
+const CONNECTION_TYPES = {
+  THERMAL: { color: '#e8a87c', label: 'thermal' },
+  COMMUTE: { color: '#7cb8e8', label: 'commute' },
+  OFFLINE: { color: '#e8d47c', label: 'offline' }
+};
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.width = window.innerWidth * dpr;
+  H = canvas.height = window.innerHeight * dpr;
+  ctx.scale(dpr, dpr);
+  
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+  households.forEach(h => {
+    h.x = h.cx * cw;
+    h.y = h.cy * ch;
+    h.r = Math.max(2.5, Math.min(cw, ch) * 0.0035);
+  });
+}
+
+function computeConnections(fromIdx) {
+  const from = households[fromIdx];
+  const newConns = [];
+  
+  households.forEach((to, i) => {
+    if (i === fromIdx) return;
+    
+    let type = null;
+    if (to.heatIdx === from.heatIdx) type = 'THERMAL';
+    else if (Math.abs(to.commuteIdx - from.commuteIdx) <= 1) type = 'COMMUTE';
+    else if (to.bbIdx <= 1 && from.bbIdx <= 1) type = 'OFFLINE';
+    
+    if (type) {
+      newConns.push({ from: fromIdx, to: i, type, progress: 0, targetProgress: 1, drawn: false });
+    }
+  });
+  
+  return newConns;
+}
+
+function startRewire(idx) {
+  if (idx === hoveredIdx) return;
+  hoveredIdx = idx;
+  connections = computeConnections(idx);
+  
+  // Stagger connection animation with sound
+  connections.forEach((c, i) => {
+    setTimeout(() => {
+      c.targetProgress = 1;
+      if (!c.drawn) {
+        const to = households[c.to];
+        playRewireSound(to.cx, to.cy);
+        c.drawn = true;
+      }
+    }, i * 12);
+  });
+  
+  if (!animating) {
+    animating = true;
+    requestAnimationFrame(animateConnections);
+  }
+}
+
+function clearRewire() {
+  if (hoveredIdx === -1) return;
+  hoveredIdx = -1;
+  connections.forEach(c => c.targetProgress = 0);
+  if (!animating) {
+    animating = true;
+    requestAnimationFrame(animateConnections);
+  }
+}
+
+function animateConnections() {
+  let anyActive = false;
+  connections.forEach(c => {
+    if (c.progress !== c.targetProgress) {
+      anyActive = true;
+      c.progress += (c.targetProgress - c.progress) * 0.18;
+      if (Math.abs(c.progress - c.targetProgress) < 0.01) c.progress = c.targetProgress;
+    }
+  });
+  
+  if (anyActive) {
+    requestAnimationFrame(animateConnections);
+  } else {
+    animating = false;
+    if (hoveredIdx === -1) connections = [];
+  }
+  draw();
+}
+
+function draw() {
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+  
+  // Reset transform
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  
+  // Background
+  ctx.fillStyle = '#0a0a0c';
+  ctx.fillRect(0, 0, cw, ch);
+  
+  // Subtle vignette
+  const grad = ctx.createRadialGradient(cw/2, ch/2, 0, cw/2, ch/2, Math.max(cw, ch)*0.7);
+  grad.addColorStop(0, 'rgba(20,20,28,0)');
+  grad.addColorStop(1, 'rgba(10,10,12,0.4)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, cw, ch);
+  
+  // Draw connections
+  connections.forEach(c => {
+    if (c.progress < 0.01) return;
+    const from = households[c.from];
+    const to = households[c.to];
+    const type = CONNECTION_TYPES[c.type];
+    
+    // Organic curve
+    const mx = (from.x + to.x) * 0.5;
+    const my = (from.y + to.y) * 0.5;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dist = Math.hypot(dx, dy);
+    const perpX = -dy / (dist || 1) * dist * 0.15 * Math.sin(from.id + to.id);
+    const perpY = dx / (dist || 1) * dist * 0.15 * Math.sin(from.id + to.id);
+    
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(mx + perpX, my + perpY, to.x, to.y);
+    
+    // Draw partial path based on progress
+    const pathLen = dist * 1.1;
+    const dashLen = pathLen;
+    const gapLen = pathLen * (1 - c.progress) / Math.max(0.001, c.progress);
+    ctx.setLineDash([dashLen * c.progress, gapLen]);
+    
+    ctx.strokeStyle = type.color;
+    ctx.lineWidth = 0.8;
+    ctx.globalAlpha = 0.6 * c.progress;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  });
+  
+  // Draw nodes
+  households.forEach((h, i) => {
+    const isSelected = i === selectedIdx;
+    const isHovered = i === hoveredIdx;
+    const isConnected = connections.some(c => c.from === i || c.to === i);
+    
+    let alpha = 0.5;
+    let radius = h.r;
+    let fill = '#ffffff';
+    let stroke = null;
+    let strokeW = 0;
+    
+    if (isSelected) {
+      alpha = 1;
+      radius *= 2.2;
+      fill = '#fff';
+      stroke = '#fff';
+      strokeW = 1.5;
+      // Pulse ring
+      const pulse = (Date.now() % 2000) / 2000;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, radius * (1 + pulse * 0.8), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${0.3 * (1 - pulse)})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else if (isHovered) {
+      alpha = 1;
+      radius *= 1.8;
+      fill = '#fff';
+    } else if (isConnected) {
+      alpha = 0.85;
+      radius *= 1.3;
+    }
+    
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = strokeW;
+      ctx.stroke();
+    }
+  });
+  
+  // Draw selected info text
+  if (selectedIdx >= 0) {
+    const h = households[selectedIdx];
+    const text = `${h.heat} heat, ${h.commute}-min commute, ${h.broadband.toLowerCase()} broadband`;
+    ctx.font = '13px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.textAlign = 'center';
+    const metrics = ctx.measureText(text);
+    const px = h.x;
+    const py = h.y - h.r * 3 - 16;
+    // Background
+    ctx.fillStyle = 'rgba(10,10,12,0.85)';
+    ctx.fillRect(px - metrics.width/2 - 10, py - 18, metrics.width + 20, 24);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillText(text, px, py);
+  }
+}
+
+// ============ INTERACTION ============
+function getNodeAt(x, y) {
+  let best = -1;
+  let bestDist = Infinity;
+  households.forEach((h, i) => {
+    const dx = h.x - x;
+    const dy = h.y - y;
+    const d = dx*dx + dy*dy;
+    const hitR = h.r * (i === selectedIdx ? 2.2 : i === hoveredIdx ? 1.8 : 1.3);
+    if (d < hitR * hitR && d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+function handlePointerDown(x, y) {
+  if (!actx) initAudio();
+  if (actx.state === 'suspended') actx.resume();
+  
+  const idx = getNodeAt(x, y);
+  if (idx >= 0) {
+    selectedIdx = idx;
+    playSolo(households[idx], idx);
+    draw();
+  }
+}
+
+function handlePointerMove(x, y) {
+  if (selectedIdx >= 0) return; // Don't rewire when one is selected
+  const idx = getNodeAt(x, y);
+  if (idx >= 0) {
+    startRewire(idx);
+  } else {
+    clearRewire();
+  }
+}
+
+function handlePointerUp() {
+  // Selection persists until click elsewhere
+}
+
+function handleClick(x, y) {
+  if (!actx) initAudio();
+  if (actx.state === 'suspended') actx.resume();
+  
+  const idx = getNodeAt(x, y);
+  if (idx >= 0) {
+    if (selectedIdx === idx) {
+      selectedIdx = -1; // Deselect
+    } else {
+      selectedIdx = idx;
+      playSolo(households[idx], idx);
+    }
+    draw();
+  } else if (selectedIdx >= 0) {
+    selectedIdx = -1;
+    draw();
+  }
+}
+
+// Mouse events
+canvas.addEventListener('mousedown', e => {
+  handlePointerDown(e.clientX, e.clientY);
+});
+canvas.addEventListener('mousemove', e => {
+  handlePointerMove(e.clientX, e.clientY);
+});
+canvas.addEventListener('mouseup', () => handlePointerUp());
+canvas.addEventListener('mouseleave', () => {
+  if (selectedIdx === -1) clearRewire();
+});
+canvas.addEventListener('click', e => {
+  handleClick(e.clientX, e.clientY);
+});
+
+// Touch events
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (e.touches.length) {
+    const t = e.touches[0];
+    handlePointerDown(t.clientX, t.clientY);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length) {
+    const t = e.touches[0];
+    handlePointerMove(t.clientX, t.clientY);
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  e.preventDefault();
+  handlePointerUp();
+  // On touch, treat end as potential click if no significant move
+  if (e.changedTouches.length) {
+    const t = e.changedTouches[0];
+    handleClick(t.clientX, t.clientY);
+  }
+}, { passive: false });
+
+// Resize
+window.addEventListener('resize', () => {
+  resize();
+  draw();
+});
+
+// Init
+resize();
+draw();
+precomputeVoices();
+
+// Wake audio on first interaction
+document.addEventListener('pointerdown', () => {
+  if (!actx) initAudio();
+  if (actx.state === 'suspended') actx.resume();
+}, { once: true });
+
+// Redraw loop for pulse
+setInterval(() => {
+  if (selectedIdx >= 0) draw();
+}, 50);
+</script>
+</body>
+</html>
