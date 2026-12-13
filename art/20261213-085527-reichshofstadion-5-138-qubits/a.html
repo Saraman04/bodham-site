@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Reichshofstadion: 5,138 Qubits</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #030305; font-family: system-ui, sans-serif; touch-action: none; }
+canvas { display: block; width: 100vw; height: 100vh; }
+#ui { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; z-index: 10; pointer-events: none; }
+#ui * { pointer-events: auto; }
+.slider-wrap { display: flex; align-items: center; gap: 10px; color: #8aa; font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; }
+input[type=range] { width: 180px; accent-color: #fff; }
+#goal-btn { padding: 10px 28px; background: transparent; border: 1.5px solid #fff; color: #fff; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; cursor: pointer; transition: background 0.15s, color 0.15s; }
+#goal-btn:hover, #goal-btn:active { background: #fff; color: #030305; }
+#goal-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 480px) { .slider-wrap { display: none; } #goal-btn { padding: 12px 20px; font-size: 11px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div class="slider-wrap"><span>syndrome measurement</span><input type="range" id="syndrome" min="0" max="1" step="0.01" value="0.3"></div>
+  <button id="goal-btn" aria-label="Goal measurement">GOAL</button>
+</div>
+<script>
+// ============ STADIUM GEOMETRY ============
+const TOTAL = 5138;
+const SEATED = 3094;
+const STANDING = 2044;
+
+// Generate seat positions approximating Reichshofstadion
+// Two long stands (seated), two end stands (standing)
+const positions = new Float32Array(TOTAL * 2);
+const types = new Uint8Array(TOTAL); // 0 = seated, 1 = standing
+const basePhase = new Float32Array(TOTAL);
+const decoherence = new Float32Array(TOTAL);
+const entanglement = new Float32Array(TOTAL); // for CNOT chains
+
+let idx = 0;
+const fieldW = 105, fieldH = 68; // meters
+const standDepth = 25;
+const seatSpacing = 0.45; // meters per seat
+const rowSpacing = 0.8;
+
+// Helper to add a block of seats
+function addBlock(startX, startY, rows, seatsPerRow, type, dirX, dirY, offsetX=0, offsetY=0) {
+  for (let r = 0; r < rows; r++) {
+    for (let s = 0; s < seatsPerRow; s++) {
+      if (idx >= TOTAL) return;
+      const x = startX + (s + 0.5) * seatSpacing * dirX + r * rowSpacing * offsetX;
+      const y = startY + (s + 0.5) * seatSpacing * dirY + r * rowSpacing * offsetY;
+      positions[idx*2] = x;
+      positions[idx*2+1] = y;
+      types[idx] = type;
+      basePhase[idx] = Math.random() * Math.PI * 2;
+      decoherence[idx] = type === 0 ? 0.01 + Math.random() * 0.005 : 0.1 + Math.random() * 0.05; // seated: slow, standing: fast
+      idx++;
+    }
+  }
+}
+
+// Left long stand (seated) - west side
+const leftRows = 38;
+const leftSeats = 41; // 38*41 = 1558
+addBlock(-standDepth, -fieldH/2 - leftSeats*seatSpacing/2, leftRows, leftSeats, 0, 0, 1, 1, 0);
+
+// Right long stand (seated) - east side
+addBlock(fieldW + standDepth, -fieldH/2 - leftSeats*seatSpacing/2, leftRows, leftSeats, 0, 0, 1, -1, 0);
+
+// Behind goal north (standing)
+const northRows = 12;
+const northSeats = 85; // 12*85 = 1020
+addBlock(fieldW/2 - northSeats*seatSpacing/2, -standDepth, northRows, northSeats, 1, 1, 0, 0, -1);
+
+// Behind goal south (standing)
+addBlock(fieldW/2 - northSeats*seatSpacing/2, fieldH + standDepth, northRows, northSeats, 1, 1, 0, 0, 1);
+
+// Trim if over
+totalCount = idx;
+console.log(`Generated ${totalCount} particles`);
+
+// Normalize positions to [-1,1] for WebGL
+const allX = positions.filter((_,i)=>i%2===0);
+const allY = positions.filter((_,i)=>i%2===1);
+const minX = Math.min(...allX), maxX = Math.max(...allX);
+const minY = Math.min(...allY), maxY = Math.max(...allY);
+const scale = Math.max(maxX-minX, maxY-minY) * 0.55;
+const cx = (minX+maxX)/2, cy = (minY+maxY)/2;
+for (let i=0;i<totalCount;i++) {
+  positions[i*2] = (positions[i*2] - cx) / scale;
+  positions[i*2+1] = (positions[i*2+1] - cy) / scale;
+}
+
+// Find seam particles (boundary between seated and standing)
+const seamIndices = [];
+for (let i=0;i<totalCount;i++) {
+  if (types[i]===0) {
+    // Check if any neighbor is standing
+    for (let j=0;j<totalCount;j++) if (types[j]===1) {
+      const dx = positions[i*2]-positions[j*2];
+      const dy = positions[i*2+1]-positions[j*2+1];
+      if (dx*dx+dy*dy < 0.0015) { seamIndices.push(i); break; }
+    }
+  }
+}
+console.log(`Seam particles: ${seamIndices.length}`);
+
+// ============ WEBGL RENDERER ============
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+if (!gl) throw new Error('WebGL2 not supported');
+
+const vertexShaderSrc = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_pos;
+layout(location=1) in float a_type;
+layout(location=2) in float a_phase;
+layout(location=3) in float a_decoherence;
+layout(location=4) in float a_entanglement;
+uniform mat3 u_proj;
+uniform float u_time;
+uniform float u_seamThreshold;
+uniform int u_collapse;
+out float v_type;
+out float v_phase;
+out float v_brightness;
+out vec3 v_color;
+out float v_isSeam;
+void main() {
+  vec2 pos = (u_proj * vec3(a_pos, 1.0)).xy;
+  gl_Position = vec4(pos, 0.0, 1.0);
+  gl_PointSize = 3.5 + 1.5 * a_decoherence * 20.0;
+  
+  v_type = a_type;
+  v_phase = a_phase;
+  v_isSeam = 0.0;
+  
+  float t = u_time;
+  float breathe = sin(t * (1.0 + a_decoherence * 50.0) + a_phase) * 0.5 + 0.5;
+  
+  if (u_collapse == 1) {
+    v_brightness = 1.0;
+    v_color = vec3(1.0);
+  } else if (a_type == 0.0) {
+    // seated: indigo, slow pulse
+    float b = 0.35 + 0.45 * breathe;
+    v_brightness = b;
+    v_color = mix(vec3(0.15, 0.2, 0.55), vec3(0.35, 0.45, 0.95), breathe);
+  } else {
+    // standing: amber, rapid flicker
+    float flicker = sin(t * (80.0 + a_decoherence * 200.0) + a_phase * 10.0) * 0.5 + 0.5;
+    float b = 0.4 + 0.5 * flicker;
+    v_brightness = b;
+    v_color = mix(vec3(0.6, 0.35, 0.05), vec3(1.0, 0.65, 0.1), flicker);
+  }
+  
+  // Entanglement glow
+  if (a_entanglement > 0.5) {
+    v_color = mix(v_color, vec3(1.0, 0.8, 0.3), a_entanglement * 0.5);
+    v_brightness *= 1.0 + a_entanglement * 0.3;
+  }
+}
+`;
+
+const fragmentShaderSrc = `#version 300 es
+precision highp float;
+in float v_type;
+in float v_phase;
+in float v_brightness;
+in vec3 v_color;
+in float v_isSeam;
+out vec4 outColor;
+void main() {
+  vec2 uv = gl_PointCoord - 0.5;
+  float dist = length(uv) * 2.0;
+  float alpha = smoothstep(1.0, 0.0, dist) * v_brightness;
+  if (alpha < 0.02) discard;
+  outColor = vec4(v_color, alpha);
+}
+`;
+
+function compileShader(src, type) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+
+const program = gl.createProgram();
+gl.attachShader(program, compileShader(vertexShaderSrc, gl.VERTEX_SHADER));
+gl.attachShader(program, compileShader(fragmentShaderSrc, gl.FRAGMENT_SHADER));
+gl.linkProgram(program);
+if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+
+// Buffers
+const posBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+gl.bufferData(gl.ARRAY_BUFFER, positions.subarray(0, totalCount*2), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const typeBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, typeBuf);
+gl.bufferData(gl.ARRAY_BUFFER, types.subarray(0, totalCount), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(1);
+gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+
+const phaseBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, phaseBuf);
+gl.bufferData(gl.ARRAY_BUFFER, basePhase.subarray(0, totalCount), gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(2);
+gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+
+const decoBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, decoBuf);
+gl.bufferData(gl.ARRAY_BUFFER, decoherence.subarray(0, totalCount), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(3);
+gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+
+const entBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, entBuf);
+gl.bufferData(gl.ARRAY_BUFFER, entanglement.subarray(0, totalCount), gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(4);
+gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
+
+// Uniforms
+const u_proj = gl.getUniformLocation(program, 'u_proj');
+const u_time = gl.getUniformLocation(program, 'u_time');
+const u_seamThreshold = gl.getUniformLocation(program, 'u_seamThreshold');
+const u_collapse = gl.getUniformLocation(program, 'u_collapse');
+
+// Projection matrix
+function updateProjection() {
+  const w = canvas.width = canvas.clientWidth * devicePixelRatio;
+  const h = canvas.height = canvas.clientHeight * devicePixelRatio;
+  gl.viewport(0, 0, w, h);
+  const aspect = w / h;
+  const scale = 1.2;
+  const m = new Float32Array([
+    scale / aspect, 0, 0,
+    0, scale, 0,
+    0, 0, 1
+  ]);
+  gl.uniformMatrix3fv(u_proj, false, m);
+}
+window.addEventListener('resize', updateProjection);
+updateProjection();
+
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+gl.clearColor(0.012, 0.012, 0.02, 1);
+
+// ============ AUDIO ENGINE ============
+let audioCtx = null;
+let masterGain = null;
+let oscillators = [];
+let humActive = false;
+let collapseOsc = null;
+let collapseGain = null;
+let phaseAccum = new Float32Array(totalCount);
+let lastAudioTime = 0;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.15;
+  masterGain.connect(audioCtx.destination);
+  
+  // Create grouped oscillators for performance (not 5138 individual)
+  // Use 32 voices, each representing a cluster
+  const voiceCount = 32;
+  for (let i = 0; i < voiceCount; i++) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 55 + (i / voiceCount) * 110; // 55-165 Hz base
+    gain.gain.value = 0.003;
+    osc.connect(gain).connect(masterGain);
+    osc.start();
+    oscillators.push({ osc, gain, baseFreq: osc.frequency.value, clusterIndices: [] });
+  }
+  // Assign particles to clusters
+  for (let i = 0; i < totalCount; i++) {
+    const cluster = i % voiceCount;
+    oscillators[cluster].clusterIndices.push(i);
+  }
+  
+  // Collapse tone setup
+  collapseGain = audioCtx.createGain();
+  collapseGain.gain.value = 0;
+  collapseGain.connect(masterGain);
+  
+  humActive = true;
+  lastAudioTime = audioCtx.currentTime;
+}
+
+function updateAudio(dt) {
+  if (!humActive || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  
+  // Update hum oscillators based on particle phases
+  for (const v of oscillators) {
+    let phaseSum = 0, decoSum = 0;
+    for (const idx of v.clusterIndices) {
+      phaseSum += Math.sin(phaseAccum[idx]);
+      decoSum += decoherence[idx];
+    }
+    const avgPhase = phaseSum / v.clusterIndices.length;
+    const avgDeco = decoSum / v.clusterIndices.length;
+    // Detune by decoherence
+    v.osc.frequency.setTargetAtTime(v.baseFreq * (1 + avgDeco * 0.5 + avgPhase * 0.02), now, 0.1);
+    v.gain.gain.setTargetAtTime(0.003 * (0.5 + 0.5 * avgPhase), now, 0.05);
+  }
+}
+
+function triggerChantWave(cx, cy, isCNOT = false) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  // FM sweep for chant
+  const sweep = audioCtx.createOscillator();
+  const sweepGain = audioCtx.createGain();
+  sweep.type = 'sine';
+  sweep.frequency.setValueAtTime(200, now);
+  sweep.frequency.exponentialRampToValueAtTime(80, now + 0.4);
+  sweepGain.gain.setValueAtTime(0.02, now);
+  sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  sweep.connect(sweepGain).connect(masterGain);
+  sweep.start(now);
+  sweep.stop(now + 0.5);
+  
+  if (isCNOT) {
+    // Second tone for CNOT
+    const sweep2 = audioCtx.createOscillator();
+    const sweepGain2 = audioCtx.createGain();
+    sweep2.type = 'triangle';
+    sweep2.frequency.setValueAtTime(150, now);
+    sweep2.frequency.exponentialRampToValueAtTime(60, now + 0.3);
+    sweepGain2.gain.setValueAtTime(0.015, now);
+    sweepGain2.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sweep2.connect(sweepGain2).connect(masterGain);
+    sweep2.start(now);
+    sweep2.stop(now + 0.4);
+  }
+}
+
+function triggerCollapse() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  
+  // Silence before sound
+  masterGain.gain.setTargetAtTime(0.001, now, 0.01);
+  
+  // Analyze pre-collapse state
+  let indigoSum = 0, amberSum = 0;
+  for (let i = 0; i < totalCount; i++) {
+    const phase = phaseAccum[i];
+    const val = Math.sin(phase);
+    if (types[i] === 0) indigoSum += val;
+    else amberSum += val;
+  }
+  const indigoDom = indigoSum / SEATED;
+  const amberDom = amberSum / STANDING;
+  const balance = Math.abs(indigoDom - amberDom);
+  
+  // Create collapse tone
+  collapseOsc = audioCtx.createOscillator();
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = 5;
+  
+  if (indigoDom > amberDom + 0.1) {
+    // Pure sine
+    collapseOsc.type = 'sine';
+    collapseOsc.frequency.value = 220;
+    filter.frequency.value = 220;
+  } else if (amberDom > indigoDom + 0.1) {
+    // Harsh noise - use multiple detuned oscillators
+    collapseOsc.type = 'sawtooth';
+    collapseOsc.frequency.value = 110;
+    filter.frequency.value = 800;
+    filter.Q.value = 2;
+  } else {
+    // Rich harmonics
+    collapseOsc.type = 'triangle';
+    collapseOsc.frequency.value = 165;
+    filter.frequency.value = 660;
+    filter.Q.value = 8;
+  }
+  
+  collapseOsc.connect(filter).connect(collapseGain);
+  collapseGain.gain.setValueAtTime(0, now + 0.05);
+  collapseGain.gain.linearRampToValueAtTime(0.3, now + 0.1);
+  collapseGain.gain.exponentialRampToValueAtTime(0.01, now + 2.3);
+  
+  collapseOsc.start(now + 0.05);
+  collapseOsc.stop(now + 2.35);
+  
+  // Restore hum after
+  masterGain.gain.setTargetAtTime(0.15, now + 2.3, 0.5);
+}
+
+// ============ SIMULATION STATE ============
+let time = 0;
+let collapse = 0;
+let collapseTimer = 0;
+let syndromeFreq = 0.3;
+let dragActive = false;
+let dragPath = [];
+let lastDragPos = null;
+let waveSources = []; // {x, y, t, type: 'H'|'CNOT'}
+
+const syndromeSlider = document.getElementById('syndrome');
+syndromeSlider.addEventListener('input', e => { syndromeFreq = parseFloat(e.target.value); });
+
+function triggerGoal() {
+  if (collapse) return;
+  collapse = 1;
+  collapseTimer = 2.3;
+  gl.uniform1i(u_collapse, 1);
+  triggerCollapse();
+}
+
+document.getElementById('goal-btn').addEventListener('click', triggerGoal);
+window.addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); triggerGoal(); } });
+
+// Pointer handling
+function getPointerPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  const x = (clientX - rect.left) / rect.width * 2 - 1;
+  const y = -(clientY - rect.top) / rect.height * 2 + 1;
+  // Unproject
+  const aspect = canvas.width / canvas.height;
+  const scale = 1.2;
+  return { x: x * aspect / scale, y: y / scale };
+}
+
+function startDrag(e) {
+  if (!audioCtx) initAudio();
+  const pos = getPointerPos(e);
+  dragActive = true;
+  dragPath = [pos];
+  lastDragPos = pos;
+  // Hadamard wave at click point
+  waveSources.push({ x: pos.x, y: pos.y, t: time, type: 'H' });
+  triggerChantWave(pos.x, pos.y, false);
+}
+
+function moveDrag(e) {
+  if (!dragActive) return;
+  const pos = getPointerPos(e);
+  dragPath.push(pos);
+  
+  // Add CNOT entanglement along path
+  const dx = pos.x - lastDragPos.x;
+  const dy = pos.y - lastDragPos.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0.01) {
+    waveSources.push({ x: pos.x, y: pos.y, t: time, type: 'CNOT' });
+    triggerChantWave(pos.x, pos.y, true);
+    lastDragPos = pos;
+  }
+}
+
+function endDrag() {
+  dragActive = false;
+  dragPath = [];
+  lastDragPos = null;
+}
+
+canvas.addEventListener('mousedown', startDrag);
+window.addEventListener('mousemove', moveDrag);
+window.addEventListener('mouseup', endDrag);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); startDrag(e); }, { passive: false });
+canvas.addEventListener('touchmove', e => { e.preventDefault(); moveDrag(e); }, { passive: false });
+canvas.addEventListener('touchend', endDrag);
+
+// ============ MAIN LOOP ============
+function step(dt) {
+  time += dt;
+  
+  // Update phases (decoherence)
+  for (let i = 0; i < totalCount; i++) {
+    phaseAccum[i] += dt * (1 + decoherence[i] * 50) * (types[i] === 0 ? 1 : 3);
+    entanglement[i] *= 0.98; // decay
+  }
+  
+  // Process wave sources
+  const newWaves = [];
+  for (const w of waveSources) {
+    const age = time - w.t;
+    if (age > 3) continue; // wave dies after 3s
+    newWaves.push(w);
+    
+    const radius = age * 0.8; // wave speed
+    const width = 0.08;
+    
+    for (let i = 0; i < totalCount; i++) {
+      const dx = positions[i*2] - w.x;
+      const dy = positions[i*2+1] - w.y;
+      const d = Math.hypot(dx, dy);
+      
+      if (Math.abs(d - radius) < width) {
+        if (w.type === 'H') {
+          // Hadamard: flip phase (rotate by pi)
+          phaseAccum[i] += Math.PI;
+          // Also flip type probability visually
+          basePhase[i] += Math.PI;
+        } else {
+          // CNOT: entangle with control (cursor position)
+          entanglement[i] = Math.min(1, entanglement[i] + 0.3);
+          // Phase kickback
+          phaseAccum[i] += 0.5 * Math.sin(phaseAccum[i]);
+        }
+      }
+    }
+  }
+  waveSources = newWaves;
+  
+  // Seam error correction
+  if (syndromeFreq > 0) {
+    let seamCoherence = 0;
+    for (const i of seamIndices) {
+      // Measure phase difference across seam
+      let neighborPhase = 0, neighborCount = 0;
+      for (let j = 0; j < totalCount; j++) {
+        if (types[j] !== types[i]) {
+          const dx = positions[i*2] - positions[j*2];
+          const dy = positions[i*2+1] - positions[j*2+1];
+          if (dx*dx + dy*dy < 0.002) {
+            neighborPhase += phaseAccum[j];
+            neighborCount++;
+          }
+        }
+      }
+      if (neighborCount > 0) {
+        const avgNeighbor = neighborPhase / neighborCount;
+        const diff = Math.abs(Math.sin(phaseAccum[i] - avgNeighbor));
+        seamCoherence += 1 - diff;
+        // Error correction: pull phases together
+        if (diff > 1 - syndromeFreq) {
+          phaseAccum[i] += (avgNeighbor - phaseAccum[i]) * 0.1 * syndromeFreq;
+        }
+      }
+    }
+    seamCoherence /= seamIndices.length || 1;
+    gl.uniform1f(u_seamThreshold, seamCoherence * syndromeFreq);
+  }
+  
+  // Collapse timer
+  if (collapse) {
+    collapseTimer -= dt;
+    if (collapseTimer <= 0) {
+      collapse = 0;
+      gl.uniform1i(u_collapse, 0);
+      // Reset to new random superposition
+      for (let i = 0; i < totalCount; i++) {
+        basePhase[i] = Math.random() * Math.PI * 2;
+        phaseAccum[i] = basePhase[i];
+        entanglement[i] = 0;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, phaseBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, basePhase);
+      gl.bindBuffer(gl.ARRAY_BUFFER, entBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, entanglement);
+    }
+  }
+  
+  // Update GPU buffers for phase and entanglement
+  gl.bindBuffer(gl.ARRAY_BUFFER, phaseBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, phaseAccum);
+  gl.bindBuffer(gl.ARRAY_BUFFER, entBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, entanglement);
+  
+  // Audio update
+  updateAudio(dt);
+}
+
+function render() {
+  gl.uniform1f(u_time, time);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.POINTS, 0, totalCount);
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  step(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+let lastFrame = performance.now();
+requestAnimationFrame(loop);
+
+// Initialize phaseAccum
+for (let i = 0; i < totalCount; i++) phaseAccum[i] = basePhase[i];
+</script>
+</body>
+</html>
