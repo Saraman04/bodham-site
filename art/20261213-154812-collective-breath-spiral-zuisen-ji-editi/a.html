@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang=\"en\">
+<head>
+<meta charset=\"UTF-8\" />
+<title>Collective Breath Spiral: Zuisen‑ji Edition</title>
+<style>
+  body,html{margin:0;padding:0;height:100%;overflow:hidden;background:#000;}
+  canvas{display:block;width:100%;height:100%;}
+  #info{position:absolute;top:10px;left:10px;color:#0f0;font-family:sans-serif;font-size:14px;pointer-events:none;}
+</style>
+</head>
+<body>
+<div id=\"info\">tap / click to place a stone</div>
+<canvas id=\"c\"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const resize = () => {
+    canvas.width = window.innerWidth * dpr;
+    canvas.height = window.innerHeight * dpr;
+    ctx.scale(dpr, dpr);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- audio (low‑frequency drone) ----------
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  const audio = new AudioContext();
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 40; // 40 Hz – felt more than heard
+  gain.gain.value = 0; // start silent until first interaction
+  osc.connect(gain).connect(audio.destination);
+  osc.start();
+
+  // ---------- spiral model ----------
+  const spirals = [];
+  const GOLDEN_B = 0.306; // approx ln(phi)/π/2
+  const A = 4; // base radius scale
+  const MAX_THETA = Math.PI * 6; // 3 turns
+
+  class Spiral {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      // simulate IBI (ms) between 600‑1000 → rotation speed rad/s
+      const ibi = 600 + Math.random() * 400;
+      this.rotSpeed = (2 * Math.PI) / ibi; // rad per ms
+      this.thickness = 1 + Math.random() * 2;
+      this.baseColor = 'lime';
+      this.angle = Math.random() * Math.PI * 2;
+      this.locked = false;
+      this.targetSpeed = this.rotSpeed; // for smooth phase‑lock transitions
+      // small wandering drift
+      this.vx = (Math.random() - 0.5) * 0.02;
+      this.vy = (Math.random() - 0.5) * 0.02;
+    }
+    update(dt) {
+      // smooth speed change when locked
+      this.rotSpeed += (this.targetSpeed - this.rotSpeed) * 0.02;
+      this.angle += this.rotSpeed * dt;
+      this.x += this.vx * dt * 0.05;
+      this.y += this.vy * dt * 0.05;
+      // keep inside canvas bounds
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      if (this.x < 0) this.x = w;
+      if (this.x > w) this.x = 0;
+      if (this.y < 0) this.y = h;
+      if (this.y > h) this.y = 0;
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      ctx.lineWidth = this.thickness;
+      ctx.strokeStyle = this.baseColor;
+      ctx.beginPath();
+      for (let t = 0; t <= MAX_THETA; t += 0.02) {
+        const r = A * Math.exp(GOLDEN_B * t);
+        const px = r * Math.cos(t);
+        const py = r * Math.sin(t);
+        if (t === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ---------- collective φ‑spiral ----------
+  class Collective {
+    constructor(p1, p2) {
+      this.update(p1, p2);
+    }
+    update(p1, p2) {
+      this.x = (p1.x + p2.x) / 2;
+      this.y = (p1.y + p2.y) / 2;
+      // similarity based on rotation speed closeness
+      const diff = Math.abs(p1.rotSpeed - p2.rotSpeed);
+      const maxDiff = 0.0015; // tuned
+      this.plv = Math.max(0, 1 - diff / maxDiff);
+      this.angle = (p1.angle + p2.angle) / 2;
+      this.brightness = Math.min(1, this.plv);
+    }
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      ctx.lineWidth = 4 * this.brightness;
+      ctx.strokeStyle = `rgba(255,255,255,${this.brightness})`;
+      ctx.beginPath();
+      for (let t = 0; t <= MAX_THETA; t += 0.02) {
+        const r = (A * 1.5) * Math.exp(GOLDEN_B * t);
+        const px = r * Math.cos(t);
+        const py = r * Math.sin(t);
+        if (t === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const collectives = [];
+
+  // ---------- interaction ----------
+  const addSpiral = (x, y) => {
+    const s = new Spiral(x, y);
+    spirals.push(s);
+    // start audio on first interaction
+    if (audio.state === 'suspended') audio.resume();
+  };
+  canvas.addEventListener('pointerdown', e => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left);
+    const y = (e.clientY - rect.top);
+    addSpiral(x, y);
+  });
+
+  // ---------- main loop ----------
+  let last = performance.now();
+  function loop(now) {
+    const dt = now - last;
+    last = now;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // update spirals
+    spirals.forEach(s => s.update(dt));
+    // test pairwise phase‑lock
+    collectives.length = 0;
+    let lockedPairs = 0;
+    for (let i = 0; i < spirals.length; i++) {
+      for (let j = i + 1; j < spirals.length; j++) {
+        const a = spirals[i];
+        const b = spirals[j];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const speedDiff = Math.abs(a.rotSpeed - b.rotSpeed);
+        const speedThresh = 0.0008; // rad/ms ~ 5 % of typical speed
+        if (dist < 150 && speedDiff < speedThresh) {
+          // phase‑lock
+          a.locked = b.locked = true;
+          // converge to average speed
+          const avg = (a.rotSpeed + b.rotSpeed) / 2;
+          a.targetSpeed = b.targetSpeed = avg;
+          const coll = new Collective(a, b);
+          collectives.push(coll);
+          lockedPairs++;
+        } else {
+          a.locked = false;
+          b.locked = false;
+        }
+      }
+    }
+    // draw spirals (individual first)
+    spirals.forEach(s => s.draw(ctx));
+    // draw collectives on top
+    collectives.forEach(c => c.draw(ctx));
+    // audio amplitude reflects amount of synchrony
+    const maxGain = 0.08;
+    gain.gain.setTargetAtTime(Math.min(maxGain, lockedPairs * 0.01), audio.currentTime, 0.05);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

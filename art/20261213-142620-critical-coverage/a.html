@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Critical Coverage</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0a0f; color: #e8e8f0; font-family: 'IBM Plex Mono', monospace; overflow: hidden; touch-action: none; }
+#canvas { display: block; width: 100vw; height: 100vh; }
+#ui { position: fixed; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 10; }
+#snapBtn { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 1.2rem 3rem; font-size: 1.4rem; font-family: inherit; font-weight: 600; letter-spacing: 0.3em; text-transform: uppercase; color: #0a0a0f; background: linear-gradient(135deg, #d4a5ff 0%, #9b5de5 100%); border: none; border-radius: 4px; cursor: pointer; box-shadow: 0 0 30px rgba(155, 93, 229, 0.5), 0 4px 20px rgba(0,0,0,0.4); transition: all 0.2s; pointer-events: auto; }
+#snapBtn:hover, #snapBtn:active { transform: translate(-50%, -50%) scale(1.05); box-shadow: 0 0 50px rgba(155, 93, 229, 0.8), 0 6px 30px rgba(0,0,0,0.5); }
+#snapBtn.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.8); }
+#sidebar { position: absolute; right: 2vw; top: 50%; transform: translateY(-50%); width: 320px; max-height: 80vh; pointer-events: auto; display: flex; flex-direction: column; gap: 1.5rem; }
+.panel { background: rgba(15, 15, 25, 0.92); border: 1px solid rgba(155, 93, 229, 0.3); border-radius: 8px; padding: 1rem; backdrop-filter: blur(10px); }
+.panel h3 { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: #9b5de5; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
+.panel canvas { width: 100%; height: 200px; display: block; background: rgba(0,0,0,0.3); border-radius: 4px; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; font-size: 0.7rem; }
+.stat { text-align: center; padding: 0.5rem; background: rgba(155, 93, 229, 0.1); border-radius: 4px; }
+.stat .val { font-size: 1.5rem; font-weight: 600; color: #d4a5ff; }
+.stat .lbl { color: #888; text-transform: uppercase; letter-spacing: 0.1em; }
+#modeToggle { pointer-events: auto; padding: 0.5rem 1rem; background: rgba(155, 93, 229, 0.2); border: 1px solid rgba(155, 93, 229, 0.4); color: #d4a5ff; border-radius: 4px; font-family: inherit; font-size: 0.7rem; cursor: pointer; transition: all 0.2s; }
+#modeToggle:hover { background: rgba(155, 93, 229, 0.4); }
+#finalText { position: absolute; bottom: 10vh; left: 50%; transform: translateX(-50%); font-size: 1rem; letter-spacing: 0.05em; line-height: 1.6; text-align: center; max-width: 80vw; color: #d4a5ff; opacity: 0; transition: opacity 2s ease; pointer-events: none; white-space: nowrap; }
+#finalText.visible { opacity: 1; }
+@media (max-width: 768px) { #sidebar { right: 1vw; width: 280px; } #snapBtn { padding: 1rem 2rem; font-size: 1.1rem; } }
+@media (max-width: 480px) { #sidebar { display: none; } }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <button id="snapBtn" aria-label="Start simulation">SNAP</button>
+  <div id="sidebar">
+    <div class="panel">
+      <h3>Avalanche Distribution <span id="alphaVal">α = —</span></h3>
+      <canvas id="distCanvas"></canvas>
+    </div>
+    <div class="panel">
+      <h3>Record</h3>
+      <div class="stats">
+        <div class="stat"><div class="val" id="wins">0</div><div class="lbl">Wins</div></div>
+        <div class="stat"><div class="val" id="losses">0</div><div class="lbl">Losses</div></div>
+        <div class="stat"><div class="val" id="plays">0</div><div class="lbl">Plays</div></div>
+        <div class="stat"><div class="val" id="alphaDisp">—</div><div class="lbl">Alpha</div></div>
+      </div>
+    </div>
+    <button id="modeToggle">Switch to Brain View</button>
+  </div>
+  <div id="finalText">The same boundary condition produces the same critical dynamics.</div>
+</div>
+<script>
+// ============ CONFIG ============
+const CONFIG = {
+  nodes: 11,
+  boldFreq: 0.1, // Hz
+  boldPeriod: 10000, // ms
+  edgeCorrMin: 0.2,
+  edgeCorrMax: 0.6,
+  nodeShift: 1.5, // yards
+  rewireTime: 200, // ms
+  seamFlashDur: 500, // ms
+  seamThickFlash: 3,
+  maxPlays: 1000,
+  safeZone: 0.9, // 90%
+  margin: 0.05, // 5%
+  springK: 0.02,
+  springDamp: 0.9,
+  ballStep: 0.8, // yards per frame
+  biasStrength: 0.3,
+  toneDur: 0.06, // s
+  clickDur: 0.01, // s
+  sensoryFreqMin: 8, sensoryFreqMax: 12,
+  assocFreqMin: 30, assocFreqMax: 50,
+  powerLawAlpha: 1.5
+};
+
+// ============ FIELD POSITIONS (yards, origin at center) ============
+// Cover-2: 2 safeties deep, 2 corners outside, 3 LBs middle, 4 rushers line
+const FIELD_POS = [
+  { x: -18, y: 12, role: 'S', zone: 'deepL' },  // Safety left
+  { x: 18, y: 12, role: 'S', zone: 'deepR' },   // Safety right
+  { x: -26, y: 7, role: 'C', zone: 'cornerL' }, // Corner left
+  { x: 26, y: 7, role: 'C', zone: 'cornerR' },  // Corner right
+  { x: -12, y: 5, role: 'L', zone: 'flatL' },   // LB flat left
+  { x: 0, y: 5, role: 'L', zone: 'hook' },      // LB hook
+  { x: 12, y: 5, role: 'L', zone: 'flatR' },    // LB flat right
+  { x: -18, y: 0, role: 'R', zone: 'rushL' },   // Rusher left
+  { x: -6, y: 0, role: 'R', zone: 'rushML' },   // Rusher mid-left
+  { x: 6, y: 0, role: 'R', zone: 'rushMR' },    // Rusher mid-right
+  { x: 18, y: 0, role: 'R', zone: 'rushR' }     // Rusher right
+];
+
+// Coverage adjacency (edges)
+const EDGES = [
+  [0, 4], [0, 5], [1, 5], [1, 6], // Safeties to LBs
+  [2, 4], [3, 6],                  // Corners to flats
+  [4, 5], [5, 6],                  // LB chain
+  [4, 7], [4, 8], [5, 8], [5, 9], [6, 9], [6, 10] // LBs to rushers
+];
+
+// Forbidden seams (zero-weight edges between zones)
+const SEAMS = [
+  { nodes: [0, 1], mid: { x: 0, y: 12 }, normal: { x: 0, y: -1 } },      // Deep middle
+  { nodes: [2, 4], mid: { x: -19, y: 6 }, normal: { x: 1, y: 0.5 } },    // Left corner/flat
+  { nodes: [3, 6], mid: { x: 19, y: 6 }, normal: { x: -1, y: 0.5 } },    // Right corner/flat
+  { nodes: [4, 5], mid: { x: -6, y: 5 }, normal: { x: 1, y: 0 } },       // Left flat/hook
+  { nodes: [5, 6], mid: { x: 6, y: 5 }, normal: { x: -1, y: 0 } },       // Hook/right flat
+  { nodes: [7, 8], mid: { x: -12, y: 0 }, normal: { x: 1, y: 0 } },      // Rush left/mid-left
+  { nodes: [8, 9], mid: { x: 0, y: 0 }, normal: { x: 1, y: 0 } },        // Rush mid-left/mid-right
+  { nodes: [9, 10], mid: { x: 12, y: 0 }, normal: { x: 1, y: 0 } }       // Rush mid-right/right
+];
+
+// Brodmann mapping
+const BRODMANN = [
+  { area: 17, name: 'BA 17', type: 'sensory' },   // V1 - deep safety L
+  { area: 19, name: 'BA 19', type: 'sensory' },   // V2 - deep safety R
+  { area: 7, name: 'BA 7', type: 'assoc' },       // Parietal - corner L
+  { area: 39, name: 'BA 39', type: 'assoc' },     // Angular - corner R
+  { area: 40, name: 'BA 40', type: 'assoc' },     // Supramarginal - flat L
+  { area: 46, name: 'BA 46', type: 'assoc' },     // DLPFC - hook
+  { area: 45, name: 'BA 45', type: 'assoc' },     // Broca - flat R
+  { area: 4, name: 'BA 4', type: 'sensory' },     // M1 - rush L
+  { area: 6, name: 'BA 6', type: 'sensory' },     // Premotor - rush ML
+  { area: 44, name: 'BA 44', type: 'assoc' },     // Broca pars oper - rush MR
+  { area: 10, name: 'BA 10', type: 'assoc' }      // Frontopolar - rush R (global workspace)
+];
+
+// DTI structural connectivity (symmetric, 0-1)
+const DTI = [
+  [0, 0.15, 0.3, 0.1, 0.25, 0.2, 0.1, 0.05, 0.05, 0, 0],
+  [0.15, 0, 0.1, 0.3, 0.1, 0.2, 0.25, 0.05, 0.05, 0, 0],
+  [0.3, 0.1, 0, 0.2, 0.4, 0.25, 0.15, 0.1, 0.05, 0, 0],
+  [0.1, 0.3, 0.2, 0, 0.15, 0.25, 0.4, 0, 0.05, 0.1, 0],
+  [0.25, 0.1, 0.4, 0.15, 0, 0.5, 0.2, 0.3, 0.2, 0.1, 0],
+  [0.2, 0.2, 0.25, 0.25, 0.5, 0, 0.5, 0.1, 0.3, 0.3, 0.15],
+  [0.1, 0.25, 0.15, 0.4, 0.2, 0.5, 0, 0, 0.1, 0.2, 0.3],
+  [0.05, 0.05, 0.1, 0, 0.3, 0.1, 0, 0, 0.6, 0.2, 0.05],
+  [0.05, 0.05, 0.05, 0.05, 0.2, 0.3, 0.1, 0.6, 0, 0.6, 0.2],
+  [0, 0, 0, 0.1, 0.1, 0.3, 0.2, 0.2, 0.6, 0, 0.5],
+  [0, 0, 0, 0, 0, 0.15, 0.3, 0.05, 0.2, 0.5, 0]
+];
+
+// Absent callosal projections (seams in brain view)
+const ABSENT_CALLOsal = [
+  [0, 1], [2, 3], [4, 5], [5, 6], [7, 8], [8, 9], [9, 10]
+];
+
+// ============ STATE ============
+let canvas, ctx, w, h;
+let safeW, safeH, safeX, safeY;
+let nodes = [];
+let edges = [];
+let seams = [];
+let ball = null;
+let ballTrail = [];
+let playsRun = 0;
+let wins = 0, losses = 0;
+let avalancheSizes = [];
+let currentAvalanche = 0;
+let powerLawAlpha = null;
+let isRunning = false;
+let viewMode = 'football'; // 'football' | 'brain'
+let animationId = null;
+let lastTime = 0;
+let snapPressed = false;
+let finalShown = false;
+
+// Audio
+let audioCtx = null;
+let nodeOscillators = [];
+let nodeGainNodes = [];
+let lastToneTime = [];
+
+// ============ INIT ============
+function init() {
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+  
+  // Build nodes
+  nodes = FIELD_POS.map((p, i) => ({
+    ...p,
+    screenX: 0, screenY: 0,
+    targetX: 0, targetY: 0,
+    velX: 0, velY: 0,
+    boldPhase: Math.random() * Math.PI * 2,
+    boldAmp: 0.5 + Math.random() * 0.3,
+    eigenFreq: BRODMANN[i].type === 'sensory' 
+      ? CONFIG.sensoryFreqMin + Math.random() * (CONFIG.sensoryFreqMax - CONFIG.sensoryFreqMin)
+      : CONFIG.assocFreqMin + Math.random() * (CONFIG.assocFreqMax - CONFIG.assocFreqMin),
+    lastPeak: 0,
+    flash: 0,
+    label: viewMode === 'football' ? p.zone : BRODMANN[i].name
+  }));
+  
+  // Build edges
+  edges = EDGES.map(([a, b]) => ({
+    a, b,
+    weight: 0.2 + Math.random() * 0.4,
+    targetWeight: 0.2 + Math.random() * 0.4,
+    corrPhase: Math.random() * Math.PI * 2,
+    corrSpeed: 0.0005 + Math.random() * 0.001
+  }));
+  
+  // Build seams
+  seams = SEAMS.map(s => ({
+    ...s,
+    nodes: [...s.nodes],
+    flash: 0,
+    thickness: 1
+  }));
+  
+  lastToneTime = new Array(CONFIG.nodes).fill(0);
+  
+  // UI
+  document.getElementById('snapBtn').addEventListener('click', startSimulation);
+  document.getElementById('modeToggle').addEventListener('click', toggleView);
+  canvas.addEventListener('click', onCanvasClick);
+  canvas.addEventListener('touchstart', onCanvasClick, { passive: true });
+  
+  // Audio context on first interaction
+  document.body.addEventListener('click', initAudio, { once: true });
+  document.body.addEventListener('touchstart', initAudio, { once: true, passive: true });
+  
+  requestAnimationFrame(animate);
+}
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    nodeOscillators = new Array(CONFIG.nodes).fill(null);
+    nodeGainNodes = new Array(CONFIG.nodes).fill(null);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function resize() {
+  w = window.innerWidth;
+  h = window.innerHeight;
+  canvas.width = w * devicePixelRatio;
+  canvas.height = h * devicePixelRatio;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  
+  const margin = Math.min(w, h) * CONFIG.margin;
+  safeX = margin;
+  safeY = margin;
+  safeW = w - 2 * margin;
+  safeH = h - 2 * margin;
+  
+  updateScreenPositions();
+}
+
+function updateScreenPositions() {
+  // Field: x in [-30, 30], y in [0, 15] roughly
+  const fieldW = 60, fieldH = 15;
+  const scale = Math.min(safeW / fieldW, safeH / fieldH) * 0.95;
+  const offsetX = safeX + safeW / 2;
+  const offsetY = safeY + safeH * 0.7;
+  
+  nodes.forEach(n => {
+    n.targetX = offsetX + n.x * scale;
+    n.targetY = offsetY - n.y * scale;
+    // Spring to safe zone
+    if (n.screenX === 0 && n.screenY === 0) {
+      n.screenX = n.targetX;
+      n.screenY = n.targetY;
+    }
+  });
+  
+  seams.forEach(s => {
+    s.screenMidX = offsetX + s.mid.x * scale;
+    s.screenMidY = offsetY - s.mid.y * scale;
+    s.normalX = s.normal.x;
+    s.normalY = -s.normal.y;
+    s.length = Math.max(safeW, safeH) * 0.15;
+  });
+}
+
+function applyBoundarySpring() {
+  nodes.forEach(n => {
+    let fx = 0, fy = 0;
+    if (n.screenX < safeX) fx = (safeX - n.screenX) * CONFIG.springK;
+    else if (n.screenX > safeX + safeW) fx = (safeX + safeW - n.screenX) * CONFIG.springK;
+    if (n.screenY < safeY) fy = (safeY - n.screenY) * CONFIG.springK;
+    else if (n.screenY > safeY + safeH) fy = (safeY + safeH - n.screenY) * CONFIG.springK;
+    n.velX += fx; n.velY += fy;
+    n.velX *= CONFIG.springDamp; n.velY *= CONFIG.springDamp;
+    n.screenX += n.velX; n.screenY += n.velY;
+  });
+}
+
+// ============ SIMULATION ============
+function startSimulation() {
+  if (isRunning) return;
+  isRunning = true;
+  playsRun = 0;
+  wins = 0; losses = 0;
+  avalancheSizes = [];
+  currentAvalanche = 0;
+  powerLawAlpha = null;
+  finalShown = false;
+  document.getElementById('snapBtn').classList.add('hidden');
+  document.getElementById('finalText').classList.remove('visible');
+  updateStats();
+  runPlay();
+}
+
+function runPlay() {
+  if (!isRunning || playsRun >= CONFIG.maxPlays) {
+    finishSimulation();
+    return;
+  }
+  
+  playsRun++;
+  currentAvalanche = 0;
+  
+  // Ball starts at center (line of scrimmage)
+  const centerNode = nodes.findIndex(n => n.zone === 'hook') || 5;
+  ball = {
+    x: nodes[centerNode].screenX,
+    y: nodes[centerNode].screenY,
+    vx: (Math.random() - 0.5) * 2,
+    vy: (Math.random() - 0.5) * 2,
+    trail: [],
+    active: true,
+    crossedSeam: null,
+    seamCrossTime: 0
+  };
+  
+  // Defense reacts: nodes shift, edges rewire
+  nodes.forEach(n => {
+    const angle = Math.random() * Math.PI * 2;
+    n.targetX += Math.cos(angle) * CONFIG.nodeShift * (safeW / 60);
+    n.targetY += Math.sin(angle) * CONFIG.nodeShift * (safeH / 15);
+    // Clamp to safe zone
+    n.targetX = Math.max(safeX + 20, Math.min(safeX + safeW - 20, n.targetX));
+    n.targetY = Math.max(safeY + 20, Math.min(safeY + safeH - 20, n.targetY));
+  });
+  
+  edges.forEach(e => {
+    e.targetWeight = CONFIG.edgeCorrMin + Math.random() * (CONFIG.edgeCorrMax - CONFIG.edgeCorrMin);
+  });
+  
+  // Seams shift with nodes
+  updateSeamPositions();
+  
+  updateStats();
+}
+
+function updateSeamPositions() {
+  seams.forEach(s => {
+    const n1 = nodes[s.nodes[0]];
+    const n2 = nodes[s.nodes[1]];
+    s.screenMidX = (n1.screenX + n2.screenX) / 2;
+    s.screenMidY = (n1.screenY + n2.screenY) / 2;
+    const dx = n2.screenX - n1.screenX;
+    const dy = n2.screenY - n1.screenY;
+    const len = Math.hypot(dx, dy) || 1;
+    s.normalX = -dy / len;
+    s.normalY = dx / len;
+    s.length = Math.max(safeW, safeH) * 0.12;
+  });
+}
+
+function stepBall(dt) {
+  if (!ball || !ball.active) return;
+  
+  // Bias by coverage density: find nearest node, push away from dense areas
+  let nearestDist = Infinity, nearestIdx = -1;
+  nodes.forEach((n, i) => {
+    const d = Math.hypot(ball.x - n.screenX, ball.y - n.screenY);
+    if (d < nearestDist) { nearestDist = d; nearestIdx = i; }
+  });
+  
+  // Coverage density = sum of edge weights connected to nearest
+  let density = 0;
+  edges.forEach(e => {
+    if (e.a === nearestIdx || e.b === nearestIdx) density += e.weight;
+  });
+  
+  // Bias direction: away from nearest defender, plus random
+  const biasAngle = Math.atan2(ball.y - nodes[nearestIdx].screenY, ball.x - nodes[nearestIdx].screenX);
+  const bias = CONFIG.biasStrength * density;
+  ball.vx += Math.cos(biasAngle) * bias * dt * 0.01;
+  ball.vy += Math.sin(biasAngle) * bias * dt * 0.01;
+  
+  // Random walk component
+  ball.vx += (Math.random() - 0.5) * 0.5;
+  ball.vy += (Math.random() - 0.5) * 0.5;
+  
+  // Speed limit
+  const speed = Math.hypot(ball.vx, ball.vy);
+  const maxSpeed = CONFIG.ballStep * (safeW / 60) * 60; // scale
+  if (speed > maxSpeed) { ball.vx *= maxSpeed / speed; ball.vy *= maxSpeed / speed; }
+  
+  // Store trail
+  ball.trail.push({ x: ball.x, y: ball.y, life: 1 });
+  if (ball.trail.length > 30) ball.trail.shift();
+  
+  // Move
+  ball.x += ball.vx * dt * 0.06;
+  ball.y += ball.vy * dt * 0.06;
+  
+  // Check seam crossings
+  seams.forEach((s, si) => {
+    const n1 = nodes[s.nodes[0]];
+    const n2 = nodes[s.nodes[1]];
+    // Line segment intersection: ball path vs seam line
+    const seamX1 = s.screenMidX - s.normalX * s.length / 2;
+    const seamY1 = s.screenMidY - s.normalY * s.length / 2;
+    const seamX2 = s.screenMidX + s.normalX * s.length / 2;
+    const seamY2 = s.screenMidY + s.normalY * s.length / 2;
+    
+    // Check if ball crossed the line (prev to current)
+    const prevX = ball.trail.length > 1 ? ball.trail[ball.trail.length - 2].x : ball.x;
+    const prevY = ball.trail.length > 1 ? ball.trail[ball.trail.length - 2].y : ball.y;
+    
+    if (segmentsIntersect(prevX, prevY, ball.x, ball.y, seamX1, seamY1, seamX2, seamY2)) {
+      triggerSeamCross(si);
+    }
+  });
+  
+  // Check if ball reached BA10 (node 10 in brain view, rusher R in football)
+  const targetIdx = viewMode === 'brain' ? 10 : 10;
+  const targetNode = nodes[targetIdx];
+  if (Math.hypot(ball.x - targetNode.screenX, ball.y - targetNode.screenY) < 25) {
+    // Recruited global workspace
+    ball.active = false;
+    losses++;
+    avalancheSizes.push(currentAvalanche);
+    setTimeout(runPlay, 300);
+    return;
+  }
+  
+  // Check if ball goes out of bounds (terminates)
+  if (ball.x < safeX - 50 || ball.x > safeX + safeW + 50 || ball.y < safeY - 50 || ball.y > safeY + safeH + 50) {
+    ball.active = false;
+    wins++;
+    avalancheSizes.push(currentAvalanche);
+    setTimeout(runPlay, 300);
+    return;
+  }
+  
+  currentAvalanche++;
+}
+
+function segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+  const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+  if (Math.abs(denom) < 0.001) return false;
+  const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+  const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+function triggerSeamCross(seamIdx) {
+  const s = seams[seamIdx];
+  s.flash = 1;
+  s.thickness = CONFIG.seamThickFlash;
+  nodes[s.nodes[0]].flash = 1;
+  nodes[s.nodes[1]].flash = 1;
+  
+  // Play click sound
+  playClick();
+  
+  setTimeout(() => {
+    s.flash = 0;
+    s.thickness = 1;
+    nodes[s.nodes[0]].flash = 0;
+    nodes[s.nodes[1]].flash = 0;
+  }, CONFIG.seamFlashDur);
+}
+
+function finishSimulation() {
+  isRunning = false;
+  ball = null;
+  // Fit power law
+  powerLawAlpha = fitPowerLaw(avalancheSizes);
+  document.getElementById('alphaVal').textContent = `α = ${powerLawAlpha.toFixed(2)}`;
+  document.getElementById('alphaDisp').textContent = powerLawAlpha.toFixed(2);
+  
+  // Show final text after delay
+  setTimeout(() => {
+    finalShown = true;
+    document.getElementById('finalText').classList.add('visible');
+    // Superimpose views: toggle to show both
+    viewMode = 'both';
+  }, 1000);
+}
+
+function fitPowerLaw(data) {
+  if (data.length < 10) return CONFIG.powerLawAlpha;
+  // Simple MLE for discrete power law: α = 1 + n / Σ ln(x/x_min)
+  const xmin = Math.min(...data.filter(x => x > 0)) || 1;
+  const valid = data.filter(x => x >= xmin);
+  if (valid.length < 5) return CONFIG.powerLawAlpha;
+  const sumLog = valid.reduce((s, x) => s + Math.log(x / xmin), 0);
+  return 1 + valid.length / sumLog;
+}
+
+function toggleView() {
+  if (viewMode === 'football') viewMode = 'brain';
+  else if (viewMode === 'brain') viewMode = 'football';
+  else viewMode = 'football';
+  
+  document.getElementById('modeToggle').textContent = 
+    viewMode === 'football' ? 'Switch to Brain View' : 'Switch to Football View';
+  
+  nodes.forEach((n, i) => {
+    n.label = viewMode === 'football' ? FIELD_POS[i].zone : BRODMANN[i].name;
+  });
+}
+
+function updateStats() {
+  document.getElementById('wins').textContent = wins;
+  document.getElementById('losses').textContent = losses;
+  document.getElementById('plays').textContent = playsRun;
+}
+
+// ============ AUDIO ============
+function playNodeTone(nodeIdx) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  if (now - lastToneTime[nodeIdx] < 0.1) return; // debounce
+  lastToneTime[nodeIdx] = now;
+  
+  const n = nodes[nodeIdx];
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = n.eigenFreq;
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.15, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + CONFIG.toneDur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + CONFIG.toneDur + 0.01);
+}
+
+function playClick() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'square';
+  osc.frequency.value = 1000;
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.1, now + 0.001);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + CONFIG.clickDur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + CONFIG.clickDur + 0.001);
+}
+
+// ============ RENDER ============
+function animate(time) {
+  const dt = time - lastTime;
+  lastTime = time;
+  
+  // Clear
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, w, h);
+  
+  // Update physics
+  applyBoundarySpring();
+  updateSeamPositions();
+  
+  // BOLD pulsing & edge breathing
+  nodes.forEach((n, i) => {
+    n.boldPhase += (Math.PI * 2 * CONFIG.boldFreq * dt) / 1000;
+    const boldSignal = n.boldAmp * Math.sin(n.boldPhase);
+    
+    // Tone at peak
+    if (boldSignal > 0.8 && Math.sin(n.boldPhase - (Math.PI * 2 * CONFIG.boldFreq * dt) / 1000) <= 0.8) {
+      playNodeTone(i);
+    }
+    
+    // Flash decay
+    if (n.flash > 0) n.flash = Math.max(0, n.flash - dt / 200);
+  });
+  
+  edges.forEach(e => {
+    e.corrPhase += e.corrSpeed * dt;
+    e.targetWeight = CONFIG.edgeCorrMin + (CONFIG.edgeCorrMax - CONFIG.edgeCorrMin) * (0.5 + 0.5 * Math.sin(e.corrPhase));
+    e.weight += (e.targetWeight - e.weight) * 0.02;
+  });
+  
+  seams.forEach(s => {
+    if (s.flash > 0) s.flash = Math.max(0, s.flash - dt / CONFIG.seamFlashDur);
+  });
+  
+  // Step ball
+  if (ball && ball.active) stepBall(dt);
+  
+  // Render
+  renderField();
+  renderSeams();
+  renderEdges();
+  renderNodes();
+  renderBall();
+  renderSidebar();
+  
+  animationId = requestAnimationFrame(animate);
+}
+
+function renderField() {
+  // Subtle field markings
+  ctx.strokeStyle = 'rgba(155, 93, 229, 0.03)';
+  ctx.lineWidth = 0.5;
+  const fieldW = 60, fieldH = 15;
+  const scale = Math.min(safeW / fieldW, safeH / fieldH) * 0.95;
+  const offsetX = safeX + safeW / 2;
+  const offsetY = safeY + safeH * 0.7;
+  
+  // Yard lines
+  for (let y = 0; y <= 15; y += 5) {
+    ctx.beginPath();
+    ctx.moveTo(offsetX - 30 * scale, offsetY - y * scale);
+    ctx.lineTo(offsetX + 30 * scale, offsetY - y * scale);
+    ctx.stroke();
+  }
+  
+  // Hash marks
+  for (let x = -25; x <= 25; x += 5) {
+    ctx.beginPath();
+    ctx.moveTo(offsetX + x * scale, offsetY - 0 * scale);
+    ctx.lineTo(offsetX + x * scale, offsetY - 15 * scale);
+    ctx.stroke();
+  }
+}
+
+function renderSeams() {
+  seams.forEach(s => {
+    const x1 = s.screenMidX - s.normalX * s.length / 2;
+    const y1 = s.screenMidY - s.normalY * s.length / 2;
+    const x2 = s.screenMidX + s.normalX * s.length / 2;
+    const y2 = s.screenMidY + s.normalY * s.length / 2;
+    
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = s.flash > 0 
+      ? `rgba(255, 255, 255, ${s.flash})`
+      : 'rgba(255, 60, 60, 0.25)';
+    ctx.lineWidth = s.thickness;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+}
+
+function renderEdges() {
+  edges.forEach(e => {
+    const n1 = nodes[e.a];
+    const n2 = nodes[e.b];
+    const alpha = 0.15 + e.weight * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(n1.screenX, n1.screenY);
+    ctx.lineTo(n2.screenX, n2.screenY);
+    ctx.strokeStyle = `rgba(180, 120, 255, ${alpha})`;
+    ctx.lineWidth = 0.5 + e.weight * 2;
+    ctx.stroke();
+  });
+}
+
+function renderNodes() {
+  nodes.forEach((n, i) => {
+    const boldSignal = n.boldAmp * Math.sin(n.boldPhase);
+    const pulse = 1 + boldSignal * 0.15;
+    const radius = 8 * pulse;
+    
+    // Glow
+    if (boldSignal > 0.5 || n.flash > 0) {
+      const grad = ctx.createRadialGradient(n.screenX, n.screenY, 0, n.screenX, n.screenY, radius * 3);
+      const flashAlpha = n.flash;
+      const boldAlpha = Math.max(0, (boldSignal - 0.5) * 0.4);
+      grad.addColorStop(0, `rgba(180, 120, 255, ${flashAlpha * 0.6 + boldAlpha})`);
+      grad.addColorStop(1, 'rgba(180, 120, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(n.screenX, n.screenY, radius * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Node body
+    ctx.fillStyle = n.flash > 0 
+      ? `rgba(255, 255, 255, ${n.flash})`
+      : '#9b5de5';
+    ctx.beginPath();
+    ctx.arc(n.screenX, n.screenY, radius, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Ring
+    ctx.strokeStyle = n.flash > 0 ? `rgba(255,255,255,${n.flash})` : 'rgba(212, 165, 255, 0.6)';
+    ctx.lineWidth = n.flash > 0 ? 2 : 1;
+    ctx.stroke();
+    
+    // Label
+    ctx.fillStyle = 'rgba(232, 232, 240, 0.7)';
+    ctx.font = '10px IBM Plex Mono';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(n.label, n.screenX, n.screenY + radius + 4);
+    
+    // Role indicator
+    if (viewMode === 'football') {
+      ctx.fillStyle = 'rgba(212, 165, 255, 0.5)';
+      ctx.font = '9px IBM Plex Mono';
+      ctx.fillText(FIELD_POS[i].role, n.screenX, n.screenY - radius - 12);
+    }
+  });
+}
+
+function renderBall() {
+  if (!ball) return;
+  
+  // Trail
+  ball.trail.forEach((p, i) => {
+    const alpha = (i / ball.trail.length) * 0.4;
+    const radius = 3 * (i / ball.trail.length);
+    ctx.fillStyle = `rgba(255, 220, 50, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  // Ball
+  ctx.fillStyle = '#ffdc32';
+  ctx.shadowColor = '#ffdc32';
+  ctx.shadowBlur = 15;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  
+  // Ball label
+  ctx.fillStyle = '#0a0a0f';
+  ctx.font = 'bold 9px IBM Plex Mono';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('●', ball.x, ball.y + 1);
+}
+
+function renderSidebar() {
+  const distCanvas = document.getElementById('distCanvas');
+  const dctx = distCanvas.getContext('2d');
+  const dw = distCanvas.width = distCanvas.clientWidth * devicePixelRatio;
+  const dh = distCanvas.height = distCanvas.clientHeight * devicePixelRatio;
+  dctx.scale(devicePixelRatio, devicePixelRatio);
+  const cw = distCanvas.clientWidth, ch = distCanvas.clientHeight;
+  
+  dctx.fillStyle = 'rgba(0,0,0,0.3)';
+  dctx.fillRect(0, 0, cw, ch);
+  
+  if (avalancheSizes.length < 5) {
+    dctx.fillStyle = 'rgba(212, 165, 255, 0.5)';
+    dctx.font = '11px IBM Plex Mono';
+    dctx.textAlign = 'center';
+    dctx.fillText('Running plays...', cw/2, ch/2);
+    return;
+  }
+  
+  // Histogram on log-log
+  const maxSize = Math.max(...avalancheSizes, 1);
+  const bins = {};
+  avalancheSizes.forEach(s => { bins[s] = (bins[s] || 0) + 1; });
+  
+  const points = Object.entries(bins)
+    .filter(([k]) => k > 0)
+    .map(([k, v]) => ({ x: Math.log10(parseInt(k)), y: Math.log10(v) }));
+  
+  if (points.length < 2) return;
+  
+  const minX = Math.min(...points.map(p => p.x));
+  const maxX = Math.max(...points.map(p => p.x));
+  const minY = Math.min(...points.map(p => p.y));
+  const maxY = Math.max(...points.map(p => p.y));
+  
+  const pad = 30;
+  const plotW = cw - pad * 2;
+  const plotH = ch - pad * 2;
+  
+  // Axes
+  dctx.strokeStyle = 'rgba(212, 165, 255, 0.3)';
+  dctx.lineWidth = 1;
+  dctx.beginPath();
+  dctx.moveTo(pad, pad);
+  dctx.lineTo(pad, ch - pad);
+  dctx.lineTo(cw - pad, ch - pad);
+  dctx.stroke();
+  
+  // Grid
+  dctx.strokeStyle = 'rgba(212, 165, 255, 0.08)';
+  for (let i = 0; i <= 4; i++) {
+    const x = pad + (i/4) * plotW;
+    dctx.beginPath(); dctx.moveTo(x, pad); dctx.lineTo(x, ch - pad); dctx.stroke();
+    const y = ch - pad - (i/4) * plotH;
+    dctx.beginPath(); dctx.moveTo(pad, y); dctx.lineTo(cw - pad, y); dctx.stroke();
+  }
+  
+  // Data points
+  dctx.fillStyle = '#d4a5ff';
+  points.forEach(p => {
+    const px = pad + ((p.x - minX) / (maxX - minX || 1)) * plotW;
+    const py = ch - pad - ((p.y - minY) / (maxY - minY || 1)) * plotH;
+    dctx.beginPath();
+    dctx.arc(px, py, 3, 0, Math.PI * 2);
+    dctx.fill();
+  });
+  
+  // Power law fit line
+  if (powerLawAlpha) {
+    dctx.strokeStyle = '#ff6b6b';
+    dctx.lineWidth = 2;
+    dctx.setLineDash([4, 4]);
+    dctx.beginPath();
+    const xRange = maxX - minX || 1;
+    for (let i = 0; i <= 20; i++) {
+      const lx = minX + (i/20) * xRange;
+      const ly = points[0].y - powerLawAlpha * (lx - points[0].x);
+      const px = pad + ((lx - minX) / xRange) * plotW;
+      const py = ch - pad - ((ly - minY) / (maxY - minY || 1)) * plotH;
+      if (i === 0) dctx.moveTo(px, py); else dctx.lineTo(px, py);
+    }
+    dctx.stroke();
+    dctx.setLineDash([]);
+  }
+  
+  // Labels
+  dctx.fillStyle = 'rgba(212, 165, 255, 0.6)';
+  dctx.font = '9px IBM Plex Mono';
+  dctx.textAlign = 'center';
+  dctx.fillText('log(N yards)', cw/2, ch - 8);
+  dctx.save();
+  dctx.translate(10, ch/2);
+  dctx.rotate(-Math.PI/2);
+  dctx.fillText('log(count)', 0, 0);
+  dctx.restore();
+}
+
+function onCanvasClick(e) {
+  if (!isRunning && playsRun === 0 && !finalShown) {
+    startSimulation();
+  }
+}
+
+// ============ START ============
+init();
+</script>
+</body>
+</html>
