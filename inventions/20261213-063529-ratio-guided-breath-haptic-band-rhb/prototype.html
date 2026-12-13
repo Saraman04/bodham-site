@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RHB Prototype — Ratio-Guided Breath Haptic Band</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --fg: #e8eaf0;
+    --muted: #7a8290;
+    --accent: #00d4aa;
+    --accent-dim: rgba(0,212,170,0.15);
+    --warn: #ff6b4a;
+    --card: #13161f;
+    --border: #2a2f3a;
+    --inhale: #00d4aa;
+    --exhale: #4a9eff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7fa;
+      --fg: #1a1d24;
+      --muted: #5a6270;
+      --card: #ffffff;
+      --border: #d0d5dd;
+      --accent-dim: rgba(0,212,170,0.1);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.6;
+  }
+  header {
+    padding: 1.5rem 1rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+  main { flex: 1; padding: 1.5rem 1rem; max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.25rem;
+  }
+  .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  .controls { display: grid; gap: 1rem; }
+  .control-row { display: flex; flex-direction: column; gap: 0.5rem; }
+  label { font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  label span.value { color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px; border-radius: 3px;
+    background: var(--border);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    transition: transform 0.1s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+  input[type="range"]::-moz-range-thumb {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+  }
+  .ratio-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .preset-btn {
+    padding: 0.5rem 0.85rem; border: 1px solid var(--border);
+    background: transparent; color: var(--fg);
+    border-radius: 8px; font-size: 0.8rem;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .preset-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+  .preset-btn.active { background: var(--accent); color: #001a14; border-color: var(--accent); font-weight: 600; }
+  .breathing-display {
+    position: relative; width: 100%; aspect-ratio: 1;
+    max-width: 320px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .breath-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--border);
+    transition: transform 0.1s linear, border-color 0.3s;
+    transform: scale(0.6);
+  }
+  .breath-ring.inhale { border-color: var(--inhale); box-shadow: 0 0 30px rgba(0,212,170,0.3); }
+  .breath-ring.exhale { border-color: var(--exhale); box-shadow: 0 0 30px rgba(74,158,255,0.3); }
+  .breath-ring.hold { border-color: var(--muted); }
+  .phase-text {
+    font-size: 1.1rem; font-weight: 500; text-transform: uppercase;
+    letter-spacing: 0.1em; transition: color 0.3s;
+  }
+  .phase-text.inhale { color: var(--inhale); }
+  .phase-text.exhale { color: var(--exhale); }
+  .phase-text.hold { color: var(--muted); }
+  .timer { font-variant-numeric: tabular-nums; font-size: 1.5rem; font-weight: 600; margin-top: 0.5rem; }
+  .btn {
+    padding: 0.85rem 1.5rem; border: none; border-radius: 10px;
+    font-size: 1rem; font-weight: 600; cursor: pointer;
+    transition: transform 0.1s, opacity 0.2s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #001a14; width: 100%; }
+  .btn-secondary { background: var(--border); color: var(--fg); }
+  .btn-group { display: flex; gap: 0.75rem; }
+  .btn-group .btn { flex: 1; }
+  .log-section { display: grid; gap: 0.75rem; }
+  .log-entry {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem;
+    align-items: center; padding: 0.75rem; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 10px;
+    font-size: 0.85rem;
+  }
+  .log-entry.inhale { border-left: 3px solid var(--inhale); }
+  .log-entry.exhale { border-left: 3px solid var(--exhale); }
+  .log-time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .log-phase { font-weight: 500; text-transform: capitalize; }
+  .log-phase.inhale { color: var(--inhale); }
+  .log-phase.exhale { color: var(--exhale); }
+  .log-duration { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .session-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; text-align: center; padding: 0.5rem 0; }
+  .session-stat { display: flex; flex-direction: column; gap: 0.25rem; }
+  .session-stat .label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .session-stat .value { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .instructions { font-size: 0.85rem; color: var(--muted); line-height: 1.7; }
+  .instructions strong { color: var(--fg); }
+  .instructions ul { margin: 0.5rem 0 0 1.25rem; display: grid; gap: 0.35rem; }
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    padding: 0.25rem 0.6rem; border-radius: 999px;
+    font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .status-badge.running { background: var(--accent-dim); color: var(--accent); }
+  .status-badge.stopped { background: var(--border); color: var(--muted); }
+  .status-badge.paused { background: rgba(255,180,0,0.15); color: #ffb400; }
+  .pulse-indicator {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .vibration-pattern {
+    display: flex; gap: 0.25rem; height: 24px; margin-top: 0.5rem;
+    overflow-x: auto; padding-bottom: 0.25rem;
+  }
+  .vibe-bar {
+    flex: 0 0 auto; border-radius: 2px;
+    transition: background 0.2s;
+  }
+  .vibe-bar.inhale { background: var(--inhale); }
+  .vibe-bar.exhale { background: var(--exhale); }
+  .vibe-bar.gap { background: transparent; border: 1px dashed var(--border); }
+  footer { padding: 1.5rem 1rem; text-align: center; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--border); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  @media (max-width: 480px) {
+    .session-info { grid-template-columns: 1fr; gap: 0.5rem; }
+    .btn-group { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>RHB Prototype</h1>
+  <p class="subtitle">Ratio‑Guided Breath Haptic Band — Interactive Simulation</p>
+</header>
+<main>
+  <section class="card" aria-labelledby="controls-title">
+    <h2 id="controls-title">Controls</h2>
+    <div class="controls">
+      <div class="control-row">
+        <label>
+          <span>Exhale : Inhale Ratio</span>
+          <span class="value" id="ratioValue">1.50</span>
+        </label>
+        <input type="range" id="ratioSlider" min="1" max="3" step="0.25" value="1.5" aria-label="Exhale to inhale ratio">
+        <div class="ratio-presets" role="group" aria-label="Quick ratio presets">
+          <button class="preset-btn" data-ratio="1" aria-pressed="false">1:1</button>
+          <button class="preset-btn active" data-ratio="1.5" aria-pressed="true">1:1.5</button>
+          <button class="preset-btn" data-ratio="2" aria-pressed="false">1:2</button>
+          <button class="preset-btn" data-ratio="2.5" aria-pressed="false">1:2.5</button>
+          <button class="preset-btn" data-ratio="3" aria-pressed="false">1:3</button>
+        </div>
+      </div>
+      <div class="control-row">
+        <label>
+          <span>Total Breath Period</span>
+          <span class="value" id="periodValue">10.0 s</span>
+        </label>
+        <input type="range" id="periodSlider" min="8" max="14" step="0.5" value="10" aria-label="Total breath period in seconds">
+      </div>
+      <div class="control-row">
+        <label>
+          <span>Vibration Intensity</span>
+          <span class="value" id="intensityValue">80%</span>
+        </label>
+        <input type="range" id="intensitySlider" min="10" max="100" step="5" value="80" aria-label="Vibration intensity percentage">
+      </div>
+      <div class="control-row">
+        <label>
+          <span>Audio Cues</span>
+          <span class="value" id="audioValue">On</span>
+        </label>
+        <input type="checkbox" id="audioToggle" checked aria-label="Enable audio cues">
+      </div>
+      <div class="control-row">
+        <label>
+          <span>Haptic (Vibration API)</span>
+          <span class="value" id="hapticValue">On</span>
+        </label>
+        <input type="checkbox" id="hapticToggle" checked aria-label="Enable haptic vibration">
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="display-title">
+    <h2 id="display-title">Breathing Guide</h2>
+    <div class="breathing-display" role="img" aria-live="polite" aria-label="Breathing visualization">
+      <div class="breath-ring" id="breathRing"></div>
+      <div class="phase-text" id="phaseText">Ready</div>
+    </div>
+    <div style="text-align:center; margin-top:1rem;">
+      <div class="timer" id="phaseTimer">0.0 / 0.0 s</div>
+      <div class="vibration-pattern" id="vibePattern" aria-label="Vibration pattern preview" role="img"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="session-title">
+    <h2 id="session-title">Session</h2>
+    <div class="session-info">
+      <div class="session-stat">
+        <span class="label">Elapsed</span>
+        <span class="value" id="elapsedTime">0:00</span>
+      </div>
+      <div class="session-stat">
+        <span class="label">Breaths</span>
+        <span class="value" id="breathCount">0</span>
+      </div>
+      <div class="session-stat">
+        <span class="label">Status</span>
+        <span class="value"><span class="status-badge stopped" id="statusBadge">Stopped</span></span>
+      </div>
+    </div>
+    <div class="btn-group" style="margin-top:1rem;">
+      <button class="btn btn-primary" id="startBtn" aria-label="Start session">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        Start
+      </button>
+      <button class="btn btn-secondary" id="pauseBtn" disabled aria-label="Pause session">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg>
+        Pause
+      </button>
+      <button class="btn btn-secondary" id="stopBtn" disabled aria-label="Stop session">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+        Stop
+      </button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="log-title">
+    <h2 id="log-title">Session Log</h2>
+    <div class="log-section" id="logList" role="log" aria-live="polite" aria-label="Breath phase log"></div>
+    <p class="instructions" style="margin-top:1rem;">
+      <strong>How to use:</strong> Set your preferred exhale:inhale ratio and total breath period. Press <strong>Start</strong> — the ring expands for inhale, contracts for exhale. <strong>Haptic:</strong> single pulse = inhale start, double pulse = exhale start. <strong>Audio:</strong> low tone = inhale, high tone = exhale. Try 2–5 minutes. Log entries appear below each phase change. Use <strong>Pause</strong> to briefly interrupt without resetting.
+    </p>
+  </section>
+</main>
+<footer>
+  Prototype only — no medical claims. Based on research: Bae 2021 (n=28), Van Diest 2014 (n=30), Meehan & Shaffer 2024 (n=42). Vibration API requires HTTPS and user gesture.
+</footer>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────
+const state = {
+  ratio: 1.5,           // exhale:inhale
+  period: 10,           // total seconds
+  intensity: 0.8,       // 0-1
+  audioEnabled: true,
+  hapticEnabled: true,
+  running: false,
+  paused: false,
+  phase: 'idle',        // 'inhale' | 'exhale' | 'idle'
+  phaseStart: 0,
+  phaseDuration: 0,
+  sessionStart: 0,
+  pausedTotal: 0,
+  pauseStart: 0,
+  breathCount: 0,
+  animationId: null,
+  timers: [],
+  log: []
+};
+
+// ── DOM ────────────────────────────────────────────────────────────────
+const els = {
+  ratioSlider: document.getElementById('ratioSlider'),
+  ratioValue: document.getElementById('ratioValue'),
+  periodSlider: document.getElementById('periodSlider'),
+  periodValue: document.getElementById('periodValue'),
+  intensitySlider: document.getElementById('intensitySlider'),
+  intensityValue: document.getElementById('intensityValue'),
+  audioToggle: document.getElementById('audioToggle'),
+  audioValue: document.getElementById('audioValue'),
+  hapticToggle: document.getElementById('hapticToggle'),
+  hapticValue: document.getElementById('hapticValue'),
+  presetBtns: document.querySelectorAll('.preset-btn'),
+  breathRing: document.getElementById('breathRing'),
+  phaseText: document.getElementById('phaseText'),
+  phaseTimer: document.getElementById('phaseTimer'),
+  vibePattern: document.getElementById('vibePattern'),
+  elapsedTime: document.getElementById('elapsedTime'),
+  breathCount: document.getElementById('breathCount'),
+  statusBadge: document.getElementById('statusBadge'),
+  startBtn: document.getElementById('startBtn'),
+  pauseBtn: document.getElementById('pauseBtn'),
+  stopBtn: document.getElementById('stopBtn'),
+  logList: document.getElementById('logList')
+};
+
+// ── Audio Context ──────────────────────────────────────────────────────
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function playTone(freq, duration, type='sine', gain=0.15) {
+  if (!state.audioEnabled) return;
+  const ctx = getAudioCtx();
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.value = gain;
+  g.gain.setTargetAtTime(0, ctx.currentTime + duration * 0.8, 0.05);
+  osc.connect(g).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + duration);
+}
+
+// ── Vibration ──────────────────────────────────────────────────────────
+function vibrate(pattern) {
+  if (!state.hapticEnabled) return;
+  if (!navigator.vibrate) { console.warn('Vibration API not supported'); return; }
+  try {
+    navigator.vibrate(pattern);
+  } catch (e) { console.warn('Vibration failed:', e); }
+}
+
+// Inhale: single ~50ms pulse
+// Exhale: two ~50ms pulses separated by 80ms gap
+function triggerHaptic(phase) {
+  const base = 50 * state.intensity; // scale ms by intensity
+  if (phase === 'inhale') {
+    vibrate([Math.round(base)]);
+  } else if (phase === 'exhale') {
+    const gap = Math.round(80 * state.intensity);
+    const pulse = Math.round(base);
+    vibrate([pulse, gap, pulse]);
+  }
+}
+
+// ── Calculations ───────────────────────────────────────────────────────
+function calcPhases() {
+  // period = inhale + exhale, ratio = exhale/inhale
+  // inhale + ratio*inhale = period => inhale = period/(1+ratio)
+  const inhale = state.period / (1 + state.ratio);
+  const exhale = state.period - inhale;
+  return { inhale, exhale };
+}
+
+function updatePatternPreview() {
+  const { inhale, exhale } = calcPhases();
+  const totalMs = state.period * 1000;
+  const scale = 280 / totalMs; // px per ms
+  const inhaleW = Math.max(2, Math.round(inhale * 1000 * scale));
+  const exhaleW = Math.max(2, Math.round(exhale * 1000 * scale));
+  const gapW = Math.max(1, Math.round(80 * scale));
+  
+  els.vibePattern.innerHTML = '';
+  // Inhale pulse
+  const iBar = document.createElement('div');
+  iBar.className = 'vibe-bar inhale';
+  iBar.style.width = Math.max(4, Math.round(50 * scale)) + 'px';
+  iBar.title = `Inhale pulse ~${Math.round(50*state.intensity)}ms`;
+  els.vibePattern.appendChild(iBar);
+  // Inhale hold
+  const iHold = document.createElement('div');
+  iHold.className = 'vibe-bar gap';
+  iHold.style.width = (inhaleW - iBar.offsetWidth) + 'px';
+  iHold.title = `Inhale hold ${inhale.toFixed(1)}s`;
+  els.vibePattern.appendChild(iHold);
+  // Exhale pulse 1
+  const eBar1 = document.createElement('div');
+  eBar1.className = 'vibe-bar exhale';
+  eBar1.style.width = Math.max(4, Math.round(50 * scale)) + 'px';
+  eBar1.title = `Exhale pulse 1 ~${Math.round(50*state.intensity)}ms`;
+  els.vibePattern.appendChild(eBar1);
+  // Gap
+  const gap = document.createElement('div');
+  gap.className = 'vibe-bar gap';
+  gap.style.width = gapW + 'px';
+  gap.title = `Gap 80ms`;
+  els.vibePattern.appendChild(gap);
+  // Exhale pulse 2
+  const eBar2 = document.createElement('div');
+  eBar2.className = 'vibe-bar exhale';
+  eBar2.style.width = Math.max(4, Math.round(50 * scale)) + 'px';
+  eBar2.title = `Exhale pulse 2 ~${Math.round(50*state.intensity)}ms`;
+  els.vibePattern.appendChild(eBar2);
+  // Exhale hold
+  const eHold = document.createElement('div');
+  eHold.className = 'vibe-bar gap';
+  eHold.style.width = (exhaleW - eBar1.offsetWidth - gapW - eBar2.offsetWidth) + 'px';
+  eHold.title = `Exhale hold ${exhale.toFixed(1)}s`;
+  els.vibePattern.appendChild(eHold);
+}
+
+// ── UI Updates ─────────────────────────────────────────────────────────
+function formatTime(ms) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${(s % 60).toString().padStart(2,'0')}`;
+}
+
+function updateDisplays() {
+  const { inhale, exhale } = calcPhases();
+  els.ratioValue.textContent = state.ratio.toFixed(2);
+  els.periodValue.textContent = state.period.toFixed(1) + ' s';
+  els.intensityValue.textContent = Math.round(state.intensity * 100) + '%';
+  els.audioValue.textContent = state.audioEnabled ? 'On' : 'Off';
+  els.hapticValue.textContent = state.hapticEnabled ? 'On' : 'Off';
+  
+  els.presetBtns.forEach(btn => {
+    const active = parseFloat(btn.dataset.ratio) === state.ratio;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active);
+  });
+  
+  updatePatternPreview();
+}
+
+function setPhase(phase, duration) {
+  state.phase = phase;
+  state.phaseDuration = duration;
+  state.phaseStart = performance.now();
+  
+  els.breathRing.className = 'breath-ring ' + phase;
+  els.phaseText.className = 'phase-text ' + phase;
+  els.phaseText.textContent = phase === 'idle' ? 'Ready' : phase.charAt(0).toUpperCase() + phase.slice(1);
+  
+  if (phase === 'inhale') {
+    els.breathRing.style.transform = 'scale(1)';
+    playTone(220, 0.15, 'sine', 0.12); // A3
+    triggerHaptic('inhale');
+    logPhase('inhale', duration);
+  } else if (phase === 'exhale') {
+    els.breathRing.style.transform = 'scale(0.6)';
+    playTone(330, 0.15, 'sine', 0.12); // E4
+    triggerHaptic('exhale');
+    logPhase('exhale', duration);
+    state.breathCount++;
+    els.breathCount.textContent = state.breathCount;
+  } else {
+    els.breathRing.style.transform = 'scale(0.6)';
+  }
+}
+
+function logPhase(phase, plannedDur) {
+  const now = Date.now();
+  const elapsed = now - state.sessionStart - state.pausedTotal;
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${phase}`;
+  entry.innerHTML = `
+    <span class="log-time">+${formatTime(elapsed)}</span>
+    <span class="log-phase ${phase}">${phase}</span>
+    <span class="log-duration">${plannedDur.toFixed(1)} s</span>
+  `;
+  els.logList.insertBefore(entry, els.logList.firstChild);
+  state.log.push({ phase, plannedDur, elapsed });
+}
+
+function updateTimer() {
+  if (!state.running || state.paused) return;
+  const now = performance.now();
+  const sessionElapsed = now - state.sessionStart - state.pausedTotal;
+  const phaseElapsed = now - state.phaseStart;
+  
+  els.elapsedTime.textContent = formatTime(sessionElapsed);
+  
+  const remaining = Math.max(0, state.phaseDuration - phaseElapsed / 1000);
+  els.phaseTimer.textContent = `${remaining.toFixed(1)} / ${state.phaseDuration.toFixed(1)} s`;
+  
+  // Auto-transition
+  if (phaseElapsed >= state.phaseDuration * 1000) {
+    nextPhase();
+  }
+}
+
+function nextPhase() {
+  const { inhale, exhale } = calcPhases();
+  if (state.phase === 'inhale') {
+    setPhase('exhale', exhale);
+  } else if (state.phase === 'exhale') {
+    setPhase('inhale', inhale);
+  }
+}
+
+function animate() {
+  updateTimer();
+  state.animationId = requestAnimationFrame(animate);
+}
+
+// ── Session Control ────────────────────────────────────────────────────
+function startSession() {
+  if (state.running && !state.paused) return;
+  
+  if (!state.paused) {
+    // Fresh start
+    state.sessionStart = performance.now();
+    state.pausedTotal = 0;
+    state.breathCount = 0;
+    state.log = [];
+    els.logList.innerHTML = '';
+    els.breathCount.textContent = '0';
+  } else {
+    // Resume
+    state.pausedTotal += performance.now() - state.pauseStart;
+    state.paused = false;
+  }
+  
+  state.running = true;
+  const { inhale } = calcPhases();
+  setPhase('inhale', inhale);
+  
+  els.startBtn.disabled = true;
+  els.pauseBtn.disabled = false;
+  els.stopBtn.disabled = false;
+  els.statusBadge.className = 'status-badge running';
+  els.statusBadge.textContent = 'Running';
+  
+  animate();
+}
+
+function pauseSession() {
+  if (!state.running || state.paused) return;
+  state.paused = true;
+  state.pauseStart = performance.now();
+  
+  els.startBtn.disabled = false;
+  els.startBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Resume`;
+  els.pauseBtn.disabled = true;
+  els.statusBadge.className = 'status-badge paused';
+  els.statusBadge.textContent = 'Paused';
+}
+
+function stopSession() {
+  state.running = false;
+  state.paused = false;
+  cancelAnimationFrame(state.animationId);
+  
+  els.startBtn.disabled = false;
+  els.startBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Start`;
+  els.pauseBtn.disabled = true;
+  els.stopBtn.disabled = true;
+  els.statusBadge.className = 'status-badge stopped';
+  els.statusBadge.textContent = 'Stopped';
+  
+  setPhase('idle', 0);
+  els.phaseTimer.textContent = '0.0 / 0.0 s';
+}
+
+// ── Event Listeners ────────────────────────────────────────────────────
+els.ratioSlider.addEventListener('input', e => {
+  state.ratio = parseFloat(e.target.value);
+  updateDisplays();
+});
+
+els.periodSlider.addEventListener('input', e => {
+  state.period = parseFloat(e.target.value);
+  updateDisplays();
+});
+
+els.intensitySlider.addEventListener('input', e => {
+  state.intensity = parseFloat(e.target.value) / 100;
+  updateDisplays();
+});
+
+els.audioToggle.addEventListener('change', e => {
+  state.audioEnabled = e.target.checked;
+  updateDisplays();
+});
+
+els.hapticToggle.addEventListener('change', e => {
+  state.hapticEnabled = e.target.checked;
+  updateDisplays();
+});
+
+els.presetBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.ratio = parseFloat(btn.dataset.ratio);
+    els.ratioSlider.value = state.ratio;
+    updateDisplays();
+  });
+});
+
+els.startBtn.addEventListener('click', startSession);
+els.pauseBtn.addEventListener('click', pauseSession);
+els.stopBtn.addEventListener('click', stopSession);
+
+// Keyboard shortcuts
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); state.running ? (state.paused ? startSession() : pauseSession()) : startSession(); }
+  if (e.code === 'Escape') stopSession();
+});
+
+// Handle visibility change
+let wasRunning = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    wasRunning = state.running && !state.paused;
+    if (wasRunning) pauseSession();
+  } else if (wasRunning) {
+    startSession();
+    wasRunning = false;
+  }
+});
+
+// Init
+updateDisplays();
+
+// Request vibration permission on first interaction (iOS Safari)
+document.body.addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(0);
+}, { once: true });
+</script>
+</body>
+</html>
