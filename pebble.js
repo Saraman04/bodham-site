@@ -99,15 +99,18 @@
     return OFFD[offi++ % OFFD.length];
   }
   // talk to your Pebble: from the box on any page, or from inside Pebble world
-  function talk(text, where) {
+  function talk(text, where, retried, again) {
     text = String(text || "").trim().slice(0, 200);
     if (!text) return Promise.resolve("");
     stir(); if (mode === "sleepy") setMode("idle");
+    var asked = again || pendingAsk; pendingAsk = "";
     return hello().then(function (sx) {
-      var asked = pendingAsk; pendingAsk = "";
       return call("talk", { id: sx.id, text: text, page: kind, where: where || "page", asked: asked });
     }).then(function (j) {
-      if (j && j.ended) { try { sessionStorage.removeItem(SKEY); } catch (e) {} }
+      if (j && j.ended && !retried) {   // the server forgot us (a restart): say hello again and ask once more
+        try { sessionStorage.removeItem(SKEY); } catch (e) {}
+        return talk(text, where, true, asked);
+      }
       if (j && j.mood === "play") play(); else if (j && j.mood && j.mood !== "idle") setMode(j.mood, 2400);
       return (j && j.reply) || offline(text);
     }).catch(function () { return offline(text); });
