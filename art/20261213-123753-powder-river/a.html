@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Powder River Φ</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #000;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Courier New', Courier, monospace;
+  color: #fff;
+  overflow: hidden;
+}
+#title {
+  position: absolute;
+  top: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.5rem;
+  letter-spacing: 0.3em;
+  color: #8B0000;
+  text-shadow: 0 0 20px #8B0000;
+}
+#subtitle {
+  position: absolute;
+  top: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  color: #444;
+}
+#playBtn {
+  position: absolute;
+  bottom: 3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1rem 3rem;
+  font-size: 1.2rem;
+  letter-spacing: 0.2em;
+  background: transparent;
+  border: 2px solid #8B0000;
+  color: #8B0000;
+  cursor: pointer;
+  transition: all 0.3s;
+  text-transform: uppercase;
+}
+#playBtn:hover { background: #8B0000; color: #000; box-shadow: 0 0 30px #8B0000; }
+#playBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+#playBtn.playing { background: #8B0000; color: #000; border-color: #8B0000; }
+#bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4rem;
+  height: 60vh;
+  min-height: 300px;
+  width: 80%;
+  max-width: 900px;
+}
+.bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+}
+.bar-fill {
+  width: 100%;
+  min-height: 4px;
+  transform-origin: bottom center;
+  transform: scaleY(0.05);
+  transition: transform 0.05s linear;
+  border-radius: 2px;
+  box-shadow: 0 0 20px currentColor, 0 0 40px currentColor, inset 0 0 20px rgba(255,255,255,0.2);
+}
+.bar-label {
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.15em;
+  opacity: 0.7;
+}
+#status {
+  position: absolute;
+  bottom: 8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: #444;
+  min-height: 1.2em;
+  text-align: center;
+  width: 80%;
+}
+#phi {
+  position: absolute;
+  top: 50%;
+  left: 2rem;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: #222;
+  opacity: 0.5;
+}
+@media (max-width: 700px) {
+  #bars { flex-direction: column; height: auto; width: 90%; gap: 2rem; align-items: stretch; }
+  .bar { flex-direction: row; height: 60px; }
+  .bar-fill { width: auto; height: 100%; min-height: 0; min-width: 4px; transform-origin: left center; transform: scaleX(0.05); }
+  #phi { display: none; }
+}
+</style>
+</head>
+<body>
+<div id="title">POWDER RIVER Φ</div>
+<div id="subtitle">Chicago & Northwestern · 1910 Telegraph-Steam Nervous System</div>
+<div id="phi">Φ</div>
+<div id="bars">
+  <div class="bar">
+    <div class="bar-fill" id="barRed" style="color:#8B0000"></div>
+    <div class="bar-label">130 Hz · Red</div>
+  </div>
+  <div class="bar">
+    <div class="bar-fill" id="barTeal" style="color:#008080"></div>
+    <div class="bar-label">260 Hz · Teal</div>
+  </div>
+  <div class="bar">
+    <div class="bar-fill" id="barAmber" style="color:#CC7700"></div>
+    <div class="bar-label">520 Hz · Amber</div>
+  </div>
+</div>
+<div id="status"></div>
+<button id="playBtn">Play</button>
+<script>
+// Powder River Φ - Web Audio generative piece
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+// Carriers: 130, 260, 520 Hz (octaves)
+const carriers = [
+  { freq: 130, color: '#8B0000', bar: document.getElementById('barRed'), osc: null, gain: null },
+  { freq: 260, color: '#008080', bar: document.getElementById('barTeal'), osc: null, gain: null },
+  { freq: 520, color: '#CC7700', bar: document.getElementById('barAmber'), osc: null, gain: null }
+];
+
+// Master gain for envelope
+const masterGain = ctx.createGain();
+masterGain.gain.value = 0;
+masterGain.connect(ctx.destination);
+
+// Telegraph click buffer (5ms square wave at 260 Hz)
+let telegraphBuffer = null;
+function createTelegraphBuffer() {
+  const sampleRate = ctx.sampleRate;
+  const duration = 0.005; // 5ms
+  const length = sampleRate * duration;
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  const freq = 260;
+  for (let i = 0; i < length; i++) {
+    const t = i / sampleRate;
+    // Square wave with quick fade to avoid clicks
+    const env = Math.exp(-t * 800);
+    data[i] = (Math.sin(2 * Math.PI * freq * t) > 0 ? 1 : -1) * env * 0.3;
+  }
+  telegraphBuffer = buffer;
+}
+
+function playTelegraphClick(time) {
+  if (!telegraphBuffer) return;
+  const src = ctx.createBufferSource();
+  src.buffer = telegraphBuffer;
+  const gain = ctx.createGain();
+  gain.gain.value = 0.4;
+  src.connect(gain).connect(masterGain);
+  src.start(time);
+}
+
+// 1910 Powder River timetable (compressed to ~3 minutes)
+// Each event: { time: seconds from start, type: 'arrival'|'departure', label: string }
+const timetable = [
+  { time: 5, type: 'arrival', label: 'No. 101 Omaha Limited arrives' },
+  { time: 12, type: 'departure', label: 'No. 101 departs westbound' },
+  { time: 28, type: 'arrival', label: 'No. 204 Local arrives' },
+  { time: 35, type: 'departure', label: 'No. 204 departs' },
+  { time: 52, type: 'arrival', label: 'No. 7 Fast Mail arrives' },
+  { time: 58, type: 'departure', label: 'No. 7 departs' },
+  { time: 78, type: 'arrival', label: 'No. 15 Denver Express arrives' },
+  { time: 85, type: 'departure', label: 'No. 15 departs' },
+  { time: 105, type: 'arrival', label: 'No. 102 Omaha Limited arrives' },
+  { time: 112, type: 'departure', label: 'No. 102 departs eastbound' },
+  { time: 130, type: 'arrival', label: 'No. 203 Local arrives' },
+  { time: 137, type: 'departure', label: 'No. 203 departs' },
+  { time: 155, type: 'arrival', label: 'No. 8 Fast Mail arrives' },
+  { time: 161, type: 'departure', label: 'No. 8 departs' },
+  { time: 180, type: 'arrival', label: 'No. 16 Denver Express arrives' },
+  { time: 187, type: 'departure', label: 'No. 16 departs — night settles' }
+];
+
+// Telegraph Morse patterns (simulated historic logs)
+// Times in seconds, each triggers a click burst
+const telegraphTimes = [
+  3, 4.2, 4.8, 6.1, 6.5, 7.2,  // pre-arrival chatter
+  14, 15.3, 16.1, 17.5,         // post-departure
+  26, 27.2, 28.5,               // pre-local
+  37, 38.1, 39.3, 40.2,         // post-local
+  50, 51.5, 52.8, 53.1, 54.2,   // fast mail approach
+  60, 61.2, 62.5,               // fast mail clear
+  76, 77.3, 78.1, 79.5,         // Denver express
+  87, 88.2, 89.1, 90.3,         // post-Denver
+  103, 104.2, 105.5, 106.1,     // Omaha return
+  114, 115.3, 116.5,            // clear
+  128, 129.2, 130.5,            // local return
+  139, 140.1, 141.3, 142.2,     // clear
+  153, 154.2, 155.5, 156.1,     // night mail
+  163, 164.2, 165.5,            // clear
+  178, 179.2, 180.5, 181.1,     // final express
+  189, 190.2, 191.5             // night settles
+];
+
+// Envelope state
+let envelopeValue = 0.3;
+let targetEnvelope = 0.3;
+let envelopeRate = 0; // per second
+let animationId = null;
+let startTime = 0;
+let scheduleIndex = 0;
+let telegraphIndex = 0;
+let isPlaying = false;
+
+const BASE_ENVELOPE = 0.3;
+const PEAK_ENVELOPE = 1.0;
+const BREATH_FREQ = 0.15; // Hz
+const BREATH_OMEGA = 2 * Math.PI * BREATH_FREQ;
+
+function initAudio() {
+  createTelegraphBuffer();
+  carriers.forEach(c => {
+    c.osc = ctx.createOscillator();
+    c.osc.type = 'sine';
+    c.osc.frequency.value = c.freq;
+    c.gain = ctx.createGain();
+    c.gain.gain.value = 1;
+    c.osc.connect(c.gain).connect(masterGain);
+    c.osc.start();
+  });
+}
+
+function scheduleEvents() {
+  const now = ctx.currentTime;
+  const elapsed = now - startTime;
+  
+  // Schedule timetable events
+  while (scheduleIndex < timetable.length && timetable[scheduleIndex].time <= elapsed + 0.1) {
+    const ev = timetable[scheduleIndex];
+    const eventTime = startTime + ev.time;
+    if (eventTime > now) {
+      if (ev.type === 'arrival') {
+        // Coherence spike: envelope → 1.0 over 0.5s
+        masterGain.gain.cancelScheduledValues(eventTime);
+        masterGain.gain.setTargetAtTime(PEAK_ENVELOPE, eventTime, 0.15);
+        // Then decay back to base over 3s
+        masterGain.gain.setTargetAtTime(BASE_ENVELOPE, eventTime + 0.5, 1.0);
+      } else {
+        // Departure: ensure decay to base
+        masterGain.gain.cancelScheduledValues(eventTime);
+        masterGain.gain.setTargetAtTime(BASE_ENVELOPE, eventTime, 0.8);
+      }
+      updateStatus(ev.label);
+    }
+    scheduleIndex++;
+  }
+  
+  // Schedule telegraph clicks
+  while (telegraphIndex < telegraphTimes.length && telegraphTimes[telegraphIndex] <= elapsed + 0.1) {
+    const clickTime = startTime + telegraphTimes[telegraphIndex];
+    if (clickTime > now) {
+      playTelegraphClick(clickTime);
+    }
+    telegraphIndex++;
+  }
+}
+
+function updateStatus(msg) {
+  document.getElementById('status').textContent = msg;
+  setTimeout(() => {
+    if (document.getElementById('status').textContent === msg) {
+      document.getElementById('status').textContent = '';
+    }
+  }, 4000);
+}
+
+function animateBars() {
+  if (!isPlaying) return;
+  
+  // Get current master gain value for visual sync
+  const now = ctx.currentTime;
+  const elapsed = now - startTime;
+  
+  // Compute theoretical envelope (breathing + events)
+  // Base breathing at 0.15 Hz
+  const breath = Math.sin(BREATH_OMEGA * elapsed) * 0.35 + 0.65; // 0.3 to 1.0
+  
+  // Visual envelope follows the master gain approximately
+  // We'll read it from the gain node's computed value via a dummy analyser approach
+  // Since we can't read AudioParam directly, we track it manually
+  let visualEnv = BASE_ENVELOPE;
+  
+  // Check upcoming events for visual prediction
+  timetable.forEach(ev => {
+    const evTime = ev.time;
+    if (elapsed >= evTime - 0.5 && elapsed <= evTime + 4) {
+      if (ev.type === 'arrival') {
+        const sinceArrival = elapsed - evTime;
+        if (sinceArrival >= 0) {
+          const spike = Math.exp(-sinceArrival / 0.15);
+          const decay = Math.exp(-sinceArrival / 1.0);
+          visualEnv = Math.max(visualEnv, BASE_ENVELOPE + (PEAK_ENVELOPE - BASE_ENVELOPE) * spike * decay);
+        }
+      }
+    }
+  });
+  
+  // Blend with breathing
+  visualEnv = Math.max(visualEnv, breath * 0.5 + BASE_ENVELOPE * 0.5);
+  visualEnv = Math.min(1.0, Math.max(0.05, visualEnv));
+  
+  // Bar height/width scales with envelope
+  const scale = 0.05 + 0.95 * visualEnv;
+  carriers.forEach(c => {
+    c.bar.style.transform = `scaleY(${scale})`;
+  });
+  
+  animationId = requestAnimationFrame(animateBars);
+}
+
+function start() {
+  if (isPlaying) return;
+  
+  if (ctx.state === 'suspended') {
+    ctx.resume();
+  }
+  
+  initAudio();
+  
+  startTime = ctx.currentTime;
+  scheduleIndex = 0;
+  telegraphIndex = 0;
+  isPlaying = true;
+  
+  document.getElementById('playBtn').textContent = 'Playing…';
+  document.getElementById('playBtn').classList.add('playing');
+  document.getElementById('playBtn').disabled = true;
+  
+  // Initial envelope
+  masterGain.gain.setValueAtTime(BASE_ENVELOPE, startTime);
+  
+  // Schedule all events ahead
+  timetable.forEach(ev => {
+    const eventTime = startTime + ev.time;
+    if (ev.type === 'arrival') {
+      masterGain.gain.setTargetAtTime(PEAK_ENVELOPE, eventTime, 0.15);
+      masterGain.gain.setTargetAtTime(BASE_ENVELOPE, eventTime + 0.5, 1.0);
+    } else {
+      masterGain.gain.setTargetAtTime(BASE_ENVELOPE, eventTime, 0.8);
+    }
+  });
+  
+  // Schedule telegraph clicks
+  telegraphTimes.forEach(t => {
+    playTelegraphClick(startTime + t);
+  });
+  
+  animateBars();
+  
+  // Auto-stop after timetable ends + fade
+  const totalDuration = timetable[timetable.length - 1].time + 10;
+  setTimeout(() => {
+    masterGain.gain.setTargetAtTime(0, ctx.currentTime, 2);
+    setTimeout(stop, 3000);
+  }, totalDuration * 1000);
+}
+
+function stop() {
+  isPlaying = false;
+  if (animationId) cancelAnimationFrame(animationId);
+  carriers.forEach(c => {
+    if (c.osc) {
+      c.osc.stop();
+      c.osc.disconnect();
+      c.osc = null;
+    }
+    if (c.gain) {
+      c.gain.disconnect();
+      c.gain = null;
+    }
+    c.bar.style.transform = 'scaleY(0.05)';
+  });
+  masterGain.gain.value = 0;
+  document.getElementById('playBtn').textContent = 'Play';
+  document.getElementById('playBtn').classList.remove('playing');
+  document.getElementById('playBtn').disabled = false;
+  document.getElementById('status').textContent = '';
+}
+
+document.getElementById('playBtn').addEventListener('click', start);
+
+// Prevent context suspension on mobile
+window.addEventListener('touchstart', () => {
+  if (ctx.state === 'suspended') ctx.resume();
+}, { once: true });
+</script>
+</body>
+</html>

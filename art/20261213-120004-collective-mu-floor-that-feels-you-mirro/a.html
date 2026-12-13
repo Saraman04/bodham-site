@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Collective Mu: Floor That Feels You Mirroring</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a0a0c; 
+    min-height: 100vh; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center; 
+    justify-content: center; 
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; 
+    color: #e8e6e3; 
+    overflow: hidden;
+  }
+  #canvas { 
+    display: block; 
+    max-width: 100vw; 
+    max-height: 90vh; 
+    touch-action: none;
+  }
+  .ui-layer {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px;
+  }
+  .title-block {
+    text-align: center;
+    opacity: 0.85;
+  }
+  .title-block h1 {
+    font-size: clamp(1.2rem, 3vw, 2rem);
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    background: linear-gradient(135deg, #f5e6d3 0%, #c9b896 50%, #8b7d6b 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .title-block p {
+    font-size: clamp(0.7rem, 1.5vw, 0.9rem);
+    color: #8b7d6b;
+    margin-top: 4px;
+    font-weight: 300;
+  }
+  .status-bar {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    justify-content: center;
+    opacity: 0.7;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 80px;
+  }
+  .stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: #6b6358; }
+  .stat-value { font-size: 1rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .stat-value.warm { color: #e8a87c; }
+  .stat-value.hot { color: #f5c842; }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.65rem;
+    color: #6b6358;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .legend-gradient {
+    width: 160px;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #1a1f2e, #2d3a5c, #4a5d8a, #8b7d6b, #c9b896, #f5e6d3, #fff8e7);
+  }
+  .legend span:first-child { color: #3d4a6b; }
+  .legend span:last-child { color: #e8d5b7; }
+  .hint {
+    font-size: 0.7rem;
+    color: #5a5248;
+    text-align: center;
+    max-width: 320px;
+    line-height: 1.5;
+  }
+  .hint kbd {
+    background: #1a1a1d;
+    border: 1px solid #2d2d32;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.65em;
+    color: #a89d8f;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="ui-layer" aria-hidden="true">
+  <div class="title-block">
+    <h1>Collective Mu</h1>
+    <p>Floor That Feels You Mirroring</p>
+  </div>
+  <div class="status-bar">
+    <div class="stat"><span class="stat-label">Global ERD</span><span class="stat-value" id="erdGlobal">0.00</span></div>
+    <div class="stat"><span class="stat-label">Avg Temp</span><span class="stat-value" id="avgTemp">24.0°C</span></div>
+    <div class="stat"><span class="stat-label">Bodies</span><span class="stat-value" id="bodyCount">0</span></div>
+    <div class="stat"><span class="stat-label">Mirror Pairs</span><span class="stat-value" id="mirrorCount">0</span></div>
+  </div>
+  <div class="legend">
+    <span>24°C</span><div class="legend-gradient"></div><span>33°C</span>
+  </div>
+  <div class="hint">Click/touch to enter. Move to dance. Press <kbd>Space</kbd> to add a mirror partner. <kbd>R</kbd> to reset.</div>
+</div>
+<script>
+// ===== CONSTANTS =====
+const TILE_SIZE = 30; // cm
+const GRID_W = 12;
+const GRID_H = 12;
+const TILE_COUNT = GRID_W * GRID_H;
+const ROOM_W = GRID_W * TILE_SIZE;
+const ROOM_H = GRID_H * TILE_SIZE;
+const SKIN_TEMP = 33;
+const BASE_TEMP = 24;
+const TEMP_RANGE = 9;
+const WARMUP_TIME = 8000; // ms
+const ERD_WINDOW = 2000; // ms
+const VIBRATE_FREQ_MIN = 12;
+const VIBRATE_FREQ_MAX = 18;
+const SUB_BASS_FREQ = 16;
+
+// Just intonation A♭ major: A♭ (1/1), C (5/4), E♭ (3/2), A♭ (2/1)
+const BASE_FREQ = 207.65; // A♭3
+const JI_RATIOS = [1, 5/4, 3/2, 2, 5/2, 3, 7/2, 4]; // partials
+
+// Hex geometry
+const HEX_R = 1; // normalized radius
+const HEX_W = Math.sqrt(3) * HEX_R;
+const HEX_H = 2 * HEX_R;
+const HEX_VERT = HEX_H * 0.75;
+
+// ===== STATE =====
+const tiles = new Array(TILE_COUNT);
+const bodies = [];
+let globalERD = 0;
+let time = 0;
+let dt = 0;
+let lastTime = 0;
+let audioCtx = null;
+let audioNodes = { oscillators: [], gain: null, subOsc: null, subGain: null, masterGain: null };
+let animId = null;
+let canvas, ctx;
+let width, height, scale;
+let mouseX = -1, mouseY = -1;
+let isPointerDown = false;
+
+// ===== INIT =====
+function initTiles() {
+  for (let i = 0; i < TILE_COUNT; i++) {
+    const col = i % GRID_W;
+    const row = Math.floor(i / GRID_W);
+    // axial to pixel center
+    const cx = (col + 0.5 * (row & 1)) * HEX_W;
+    const cy = row * HEX_VERT;
+    tiles[i] = {
+      i, col, row,
+      cx, cy,
+      temp: BASE_TEMP,
+      targetTemp: BASE_TEMP,
+      pressure: 0,
+      pressureTarget: 0,
+      erdLocal: 0,
+      glow: 0,
+      vibePhase: Math.random() * Math.PI * 2,
+      vibeAmp: 0,
+      lastTouch: -Infinity,
+      occupiedBy: -1,
+      neighbors: getNeighbors(i)
+    };
+  }
+}
+
+function getNeighbors(i) {
+  const col = i % GRID_W;
+  const row = Math.floor(i / GRID_W);
+  const dirs = row & 1 ? 
+    [[1,0],[-1,0],[0,-1],[1,-1],[0,1],[1,1]] :
+    [[1,0],[-1,0],[-1,-1],[0,-1],[-1,1],[0,1]];
+  const res = [];
+  for (const [dc, dr] of dirs) {
+    const nc = col + dc, nr = row + dr;
+    if (nc >= 0 && nc < GRID_W && nr >= 0 && nr < GRID_H) {
+      res.push(nr * GRID_W + nc);
+    }
+  }
+  return res;
+}
+
+function initCanvas() {
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  resize();
+  window.addEventListener('resize', resize);
+}
+
+function resize() {
+  const pad = 24;
+  const maxW = window.innerWidth - pad * 2;
+  const maxH = window.innerHeight - pad * 2 - 120;
+  const gridPixelW = GRID_W * HEX_W;
+  const gridPixelH = GRID_H * HEX_VERT + HEX_R;
+  scale = Math.min(maxW / gridPixelW, maxH / gridPixelH, 1);
+  width = gridPixelW * scale;
+  height = gridPixelH * scale;
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+
+// ===== BODY MANAGEMENT =====
+function createBody(x, y, isPlayer = false) {
+  // find nearest tile
+  let bestIdx = 0, bestDist = Infinity;
+  for (let i = 0; i < TILE_COUNT; i++) {
+    const dx = tiles[i].cx - x;
+    const dy = tiles[i].cy - y;
+    const d = dx*dx + dy*dy;
+    if (d < bestDist) { bestDist = d; bestIdx = i; }
+  }
+  const body = {
+    id: Date.now() + Math.random(),
+    x, y,
+    vx: 0, vy: 0,
+    tileIdx: bestIdx,
+    trail: [], // pose history for recurrence
+    isPlayer,
+    hue: isPlayer ? 45 : (Math.random() * 60 + 20), // warm hues
+    joints: generateJoints(),
+    lastMirrorTime: 0,
+    mirrorPartner: -1
+  };
+  tiles[bestIdx].occupiedBy = bodies.length;
+  tiles[bestIdx].lastTouch = time;
+  tiles[bestIdx].pressureTarget = 1;
+  bodies.push(body);
+  updateBodyCount();
+  return body;
+}
+
+function generateJoints() {
+  // 17 joints: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles
+  const joints = [];
+  for (let i = 0; i < 17; i++) {
+    joints.push({ x: 0, y: 0, vx: 0, vy: 0, confidence: 1 });
+  }
+  return joints;
+}
+
+function updateBodyCount() {
+  document.getElementById('bodyCount').textContent = bodies.length;
+}
+
+function removeBody(idx) {
+  const body = bodies[idx];
+  if (body.tileIdx >= 0) {
+    tiles[body.tileIdx].occupiedBy = -1;
+    tiles[body.tileIdx].pressureTarget = 0;
+  }
+  bodies.splice(idx, 1);
+  // reassign IDs
+  for (let i = 0; i < TILE_COUNT; i++) tiles[i].occupiedBy = -1;
+  for (let i = 0; i < bodies.length; i++) {
+    if (bodies[i].tileIdx >= 0) tiles[bodies[i].tileIdx].occupiedBy = i;
+  }
+  updateBodyCount();
+}
+
+// ===== POSE & MOVEMENT =====
+function updateBodyPose(body, targetX, targetY, isMoving) {
+  // smooth movement
+  const lerp = 0.15;
+  body.x += (targetX - body.x) * lerp;
+  body.y += (targetY - body.y) * lerp;
+  
+  // update tile occupancy
+  const newTile = findTileAt(body.x, body.y);
+  if (newTile !== body.tileIdx) {
+    if (body.tileIdx >= 0) tiles[body.tileIdx].occupiedBy = -1;
+    body.tileIdx = newTile;
+    if (newTile >= 0) {
+      tiles[newTile].occupiedBy = bodies.indexOf(body);
+      tiles[newTile].lastTouch = time;
+      tiles[newTile].pressureTarget = 1;
+    }
+  }
+  
+  // generate joint positions from body center + noise + movement
+  const t = time * 0.001;
+  const moveMag = Math.hypot(body.vx, body.vy);
+  
+  body.joints.forEach((j, i) => {
+    const angle = (i / 17) * Math.PI * 2 + t * 0.5;
+    const radius = 0.3 + 0.4 * Math.sin(t * 1.3 + i);
+    const jitter = Math.sin(t * 7 + i * 1.7) * 0.05;
+    j.x = body.x + Math.cos(angle) * radius * HEX_W * scale * (0.5 + moveMag * 0.5) + jitter;
+    j.y = body.y + Math.sin(angle) * radius * HEX_VERT * scale * (0.5 + moveMag * 0.5) + jitter;
+    j.vx = (j.x - (j.prevX || j.x)) / dt;
+    j.vy = (j.y - (j.prevY || j.y)) / dt;
+    j.prevX = j.x; j.prevY = j.y;
+  });
+  
+  // store trajectory for recurrence
+  body.trail.push({ x: body.x, y: body.y, t: time, joints: body.joints.map(j => ({x:j.x, y:j.y})) });
+  if (body.trail.length > ERD_WINDOW / 16) body.trail.shift();
+  
+  body.vx = (targetX - body.x) / dt;
+  body.vy = (targetY - body.y) / dt;
+}
+
+function findTileAt(x, y) {
+  let bestIdx = -1, bestDist = Infinity;
+  for (let i = 0; i < TILE_COUNT; i++) {
+    const dx = tiles[i].cx * scale - x;
+    const dy = tiles[i].cy * scale - y;
+    const d = dx*dx + dy*dy;
+    if (d < bestDist && d < (HEX_R * scale * 1.2) ** 2) {
+      bestDist = d; bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+// ===== CROSS-RECURRENCE QUANTIFICATION (simplified) =====
+function computeERD() {
+  if (bodies.length < 2) {
+    globalERD = 0;
+    tiles.forEach(t => t.erdLocal = 0);
+    return;
+  }
+  
+  // Compute pairwise recurrence between body trajectories
+  let totalRecurrence = 0;
+  let pairCount = 0;
+  const mirrorPairs = [];
+  
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const rec = crossRecurrence(bodies[i], bodies[j]);
+      totalRecurrence += rec;
+      pairCount++;
+      if (rec > 0.6) mirrorPairs.push([i, j, rec]);
+    }
+  }
+  
+  globalERD = pairCount > 0 ? totalRecurrence / pairCount : 0;
+  
+  // Spatial smoothing of ERD around each body
+  tiles.forEach(t => t.erdLocal = 0);
+  bodies.forEach((body, bi) => {
+    if (body.tileIdx < 0) return;
+    const tile = tiles[body.tileIdx];
+    tile.erdLocal = Math.max(tile.erdLocal, globalERD);
+    // spread to neighbors
+    tile.neighbors.forEach(ni => {
+      tiles[ni].erdLocal = Math.max(tiles[ni].erdLocal, globalERD * 0.6);
+    });
+  });
+  
+  // Mirror detection
+  bodies.forEach(b => b.mirrorPartner = -1);
+  mirrorPairs.forEach(([i, j, rec]) => {
+    bodies[i].mirrorPartner = j;
+    bodies[j].mirrorPartner = i;
+    bodies[i].lastMirrorTime = time;
+    bodies[j].lastMirrorTime = time;
+    // boost their tiles
+    if (bodies[i].tileIdx >= 0) tiles[bodies[i].tileIdx].glow = 1;
+    if (bodies[j].tileIdx >= 0) tiles[bodies[j].tileIdx].glow = 1;
+  });
+  
+  document.getElementById('mirrorCount').textContent = mirrorPairs.length;
+  document.getElementById('erdGlobal').textContent = globalERD.toFixed(2);
+}
+
+function crossRecurrence(bodyA, bodyB) {
+  if (bodyA.trail.length < 10 || bodyB.trail.length < 10) return 0;
+  // Simplified: compare recent joint velocities correlation
+  const len = Math.min(bodyA.trail.length, bodyB.trail.length);
+  let corr = 0;
+  for (let k = 0; k < len; k++) {
+    const ja = bodyA.trail[bodyA.trail.length - len + k].joints;
+    const jb = bodyB.trail[bodyB.trail.length - len + k].joints;
+    let frameCorr = 0;
+    for (let m = 0; m < 17; m++) {
+      const dva = Math.hypot(ja[m].x - (bodyA.trail[bodyA.trail.length - len + k - 1]?.joints[m]?.x || ja[m].x),
+                             ja[m].y - (bodyA.trail[bodyA.trail.length - len + k - 1]?.joints[m]?.y || ja[m].y));
+      const dvb = Math.hypot(jb[m].x - (bodyB.trail[bodyB.trail.length - len + k - 1]?.joints[m]?.x || jb[m].x),
+                             jb[m].y - (bodyB.trail[bodyB.trail.length - len + k - 1]?.joints[m]?.y || jb[m].y));
+      frameCorr += 1 - Math.abs(dva - dvb) / (dva + dvb + 0.01);
+    }
+    corr += frameCorr / 17;
+  }
+  return Math.max(0, Math.min(1, corr / len));
+}
+
+// ===== THERMAL & HAPTIC UPDATE =====
+function updateThermalHaptic() {
+  let tempSum = 0;
+  tiles.forEach(tile => {
+    // Pressure decay
+    tile.pressure += (tile.pressureTarget - tile.pressure) * 0.08;
+    if (tile.pressureTarget === 0) tile.pressure *= 0.95;
+    
+    // Temperature dynamics
+    const targetTemp = BASE_TEMP + TEMP_RANGE * tile.erdLocal;
+    tile.targetTemp = targetTemp;
+    
+    // Warmup on entry
+    const timeSinceTouch = time - tile.lastTouch;
+    if (timeSinceTouch < WARMUP_TIME && timeSinceTouch > 0) {
+      const warmupProgress = timeSinceTouch / WARMUP_TIME;
+      tile.targetTemp = Math.max(tile.targetTemp, BASE_TEMP + (SKIN_TEMP - BASE_TEMP) * warmupProgress);
+    }
+    
+    // Thermal inertia
+    const thermalRate = 0.003;
+    tile.temp += (tile.targetTemp - tile.temp) * thermalRate;
+    
+    // Glow decay
+    tile.glow *= 0.92;
+    
+    // Vibration
+    tile.vibePhase += dt * 0.001 * (VIBRATE_FREQ_MIN + (VIBRATE_FREQ_MAX - VIBRATE_FREQ_MIN) * globalERD) * 2 * Math.PI;
+    tile.vibeAmp = globalERD * (0.5 + 0.5 * Math.sin(tile.vibePhase));
+    
+    tempSum += tile.temp;
+  });
+  
+  const avgTemp = tempSum / TILE_COUNT;
+  document.getElementById('avgTemp').textContent = avgTemp.toFixed(1) + '°C';
+  
+  // Update audio
+  updateAudio(globalERD, avgTemp);
+}
+
+// ===== AUDIO =====
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  // Master gain
+  audioNodes.masterGain = audioCtx.createGain();
+  audioNodes.masterGain.gain.value = 0.35;
+  audioNodes.masterGain.connect(audioCtx.destination);
+  
+  // Main chord oscillators
+  audioNodes.gain = audioCtx.createGain();
+  audioNodes.gain.gain.value = 0;
+  audioNodes.gain.connect(audioNodes.masterGain);
+  
+  JI_RATIOS.forEach((ratio, i) => {
+    const osc = audioCtx.createOscillator();
+    osc.type = i < 4 ? 'sine' : 'triangle';
+    osc.frequency.value = BASE_FREQ * ratio;
+    const gain = audioCtx.createGain();
+    gain.gain.value = 1 / (i + 1) * (i < 4 ? 0.15 : 0.05);
+    osc.connect(gain).connect(audioNodes.gain);
+    osc.start();
+    audioNodes.oscillators.push({ osc, gain, ratio });
+  });
+  
+  // Sub-bass
+  audioNodes.subOsc = audioCtx.createOscillator();
+  audioNodes.subOsc.type = 'sine';
+  audioNodes.subOsc.frequency.value = SUB_BASS_FREQ;
+  audioNodes.subGain = audioCtx.createGain();
+  audioNodes.subGain.gain.value = 0;
+  audioNodes.subOsc.connect(audioNodes.subGain).connect(audioNodes.masterGain);
+  audioNodes.subOsc.start();
+  
+  // Spatial panner for each oscillator (simulated stereo spread)
+  audioNodes.oscillators.forEach((node, i) => {
+    const pan = audioCtx.createStereoPanner();
+    pan.pan.value = (i % 4) / 3 * 2 - 1; // -1 to 1
+    node.gain.disconnect();
+    node.gain.connect(pan).connect(audioNodes.gain);
+  });
+}
+
+function updateAudio(erd, avgTemp) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  
+  // Master volume follows ERD
+  const targetGain = 0.15 + erd * 0.4;
+  audioNodes.masterGain.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + 0.1);
+  
+  // Chord richness
+  audioNodes.oscillators.forEach((node, i) => {
+    const baseLevel = 1 / (i + 1) * (i < 4 ? 0.12 : 0.04);
+    // Low ERD: thin, glassy (high partials louder)
+    // High ERD: warm, fundamental rich
+    let level;
+    if (i < 4) {
+      level = baseLevel * (0.3 + 0.7 * erd);
+    } else {
+      level = baseLevel * (1 - 0.6 * erd);
+    }
+    node.gain.gain.linearRampToValueAtTime(level, audioCtx.currentTime + 0.2);
+  });
+  
+  // Sub-bass felt not heard
+  audioNodes.subGain.gain.linearRampToValueAtTime(erd * 0.25, audioCtx.currentTime + 0.2);
+  
+  // Global vibrato at breathing rate
+  const breatheRate = 0.15 + erd * 0.35; // 0.15-0.5 Hz
+  // (could modulate master gain slightly)
+}
+
+// ===== RENDER =====
+function render() {
+  // Dark room base
+  ctx.fillStyle = '#08080a';
+  ctx.fillRect(0, 0, width, height);
+  
+  // Subtle room boundary
+  ctx.strokeStyle = '#1a1a1f';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(HEX_R * scale, HEX_R * scale, width - 2 * HEX_R * scale, height - 2 * HEX_R * scale);
+  
+  // Render tiles
+  tiles.forEach(tile => {
+    const x = tile.cx * scale;
+    const y = tile.cy * scale;
+    const r = HEX_R * scale;
+    
+    // Temperature color
+    const tNorm = Math.max(0, Math.min(1, (tile.temp - BASE_TEMP) / TEMP_RANGE));
+    const warmupBoost = tile.lastTouch > 0 && time - tile.lastTouch < WARMUP_TIME 
+      ? (1 - (time - tile.lastTouch) / WARMUP_TIME) * 0.3 : 0;
+    const effectiveT = Math.min(1, tNorm + warmupBoost);
+    
+    // Color gradient: deep blue -> indigo -> amber -> warm white
+    let rCol, gCol, bCol;
+    if (effectiveT < 0.25) {
+      const k = effectiveT / 0.25;
+      rCol = 10 + 20 * k; gCol = 20 + 35 * k; bCol = 45 + 55 * k;
+    } else if (effectiveT < 0.5) {
+      const k = (effectiveT - 0.25) / 0.25;
+      rCol = 30 + 60 * k; gCol = 55 + 55 * k; bCol = 100 - 30 * k;
+    } else if (effectiveT < 0.75) {
+      const k = (effectiveT - 0.5) / 0.25;
+      rCol = 90 + 90 * k; gCol = 110 + 50 * k; bCol = 70 - 40 * k;
+    } else {
+      const k = (effectiveT - 0.75) / 0.25;
+      rCol = 180 + 55 * k; gCol = 160 + 70 * k; bCol = 30 + 100 * k;
+    }
+    
+    // Vibration modulates brightness
+    const vibeBoost = tile.vibeAmp * 0.15;
+    rCol = Math.min(255, rCol * (1 + vibeBoost));
+    gCol = Math.min(255, gCol * (1 + vibeBoost));
+    bCol = Math.min(255, bCol * (1 + vibeBoost));
+    
+    // Draw hex
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const angle = (k / 6) * Math.PI * 2 - Math.PI / 6;
+      const px = x + Math.cos(angle) * r;
+      const py = y + Math.sin(angle) * r;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = `rgb(${rCol|0}, ${gCol|0}, ${bCol|0})`;
+    ctx.fill();
+    
+    // Subtle tile border
+    ctx.strokeStyle = `rgba(255,255,255,${0.02 + effectiveT * 0.03})`;
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    
+    // IR glow at edges for mirroring
+    if (tile.glow > 0.1) {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const angle = (k / 6) * Math.PI * 2 - Math.PI / 6;
+        const px = x + Math.cos(angle) * (r + 2);
+        const py = y + Math.sin(angle) * (r + 2);
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const glowAlpha = tile.glow * 0.4;
+      ctx.strokeStyle = `rgba(255, 180, 80, ${glowAlpha})`;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = `rgba(255, 180, 80, ${glowAlpha * 0.8})`;
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    
+    // Pressure indicator (subtle center pulse)
+    if (tile.pressure > 0.3) {
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.25 * tile.pressure, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${tile.pressure * 0.15})`;
+      ctx.fill();
+    }
+  });
+  
+  // Render bodies as soft silhouettes
+  bodies.forEach((body, idx) => {
+    const x = body.x;
+    const y = body.y;
+    
+    // Body glow
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, HEX_W * scale * 1.2);
+    grad.addColorStop(0, `hsla(${body.hue}, 60%, 60%, 0.15)`);
+    grad.addColorStop(1, `hsla(${body.hue}, 60%, 40%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, HEX_W * scale * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Mirror connection line
+    if (body.mirrorPartner >= 0 && body.mirrorPartner < bodies.length) {
+      const partner = bodies[body.mirrorPartner];
+      if (partner && idx < body.mirrorPartner) { // draw once per pair
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(partner.x, partner.y);
+        const pulse = 0.5 + 0.5 * Math.sin(time * 0.003);
+        ctx.strokeStyle = `rgba(255, 200, 100, ${0.3 * pulse})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 5]);
+        ctx.lineDashOffset = -time * 0.05;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    
+    // Joint dots (very subtle)
+    body.joints.forEach(j => {
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 220, 160, 0.4)`;
+      ctx.fill();
+    });
+  });
+  
+  // Mouse preview
+  if (mouseX >= 0 && !isPointerDown) {
+    const tileIdx = findTileAt(mouseX, mouseY);
+    if (tileIdx >= 0) {
+      const tile = tiles[tileIdx];
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const angle = (k / 6) * Math.PI * 2 - Math.PI / 6;
+        const px = tile.cx * scale + Math.cos(angle) * HEX_R * scale * 1.1;
+        const py = tile.cy * scale + Math.sin(angle) * HEX_R * scale * 1.1;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(200, 180, 140, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+}
+
+// ===== MAIN LOOP =====
+function loop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  dt = Math.min(50, timestamp - lastTime);
+  lastTime = timestamp;
+  time += dt;
+  
+  // Update player body
+  if (bodies.length > 0 && bodies[0].isPlayer && mouseX >= 0) {
+    updateBodyPose(bodies[0], mouseX, mouseY, isPointerDown);
+  }
+  
+  // Update AI bodies (gentle wandering)
+  for (let i = 1; i < bodies.length; i++) {
+    const body = bodies[i];
+    const t = time * 0.001;
+    const wanderX = body.x + Math.sin(t * 0.3 + i) * 30;
+    const wanderY = body.y + Math.cos(t * 0.25 + i * 2) * 30;
+    updateBodyPose(body, wanderX, wanderY, true);
+  }
+  
+  computeERD();
+  updateThermalHaptic();
+  render();
+  
+  animId = requestAnimationFrame(loop);
+}
+
+// ===== INPUT =====
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  isPointerDown = true;
+  const pos = getCanvasPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+  
+  if (bodies.length === 0) {
+    createBody(mouseX, mouseY, true);
+  }
+  e.preventDefault();
+});
+
+canvas.addEventListener('pointermove', e => {
+  const pos = getCanvasPos(e);
+  mouseX = pos.x; mouseY = pos.y;
+});
+
+canvas.addEventListener('pointerup', () => { isPointerDown = false; });
+canvas.addEventListener('pointerleave', () => { isPointerDown = false; mouseX = -1; mouseY = -1; });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && bodies.length < 6) {
+    // Add mirror partner near player
+    if (bodies.length > 0) {
+      const player = bodies[0];
+      const angle = Math.random() * Math.PI * 2;
+      const dist = HEX_W * scale * 2.5;
+      createBody(player.x + Math.cos(angle) * dist, player.y + Math.sin(angle) * dist, false);
+    }
+  } else if (e.code === 'KeyR') {
+    reset();
+  } else if (e.code === 'KeyA' && audioCtx) {
+    // Toggle audio
+    if (audioCtx.state === 'running') audioCtx.suspend(); else audioCtx.resume();
+  }
+});
+
+function reset() {
+  bodies.length = 0;
+  initTiles();
+  globalERD = 0;
+  time = 0;
+  lastTime = 0;
+  updateBodyCount();
+  document.getElementById('erdGlobal').textContent = '0.00';
+  document.getElementById('avgTemp').textContent = '24.0°C';
+  document.getElementById('mirrorCount').textContent = '0';
+}
+
+// ===== START =====
+function start() {
+  initCanvas();
+  initTiles();
+  initAudio();
+  animId = requestAnimationFrame(loop);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', start);
+} else {
+  start();
+}
+
+// Cleanup on unload
+window.addEventListener('beforeunload', () => {
+  if (animId) cancelAnimationFrame(animId);
+  if (audioCtx) audioCtx.close();
+});
+</script>
+</body>
+</html>
