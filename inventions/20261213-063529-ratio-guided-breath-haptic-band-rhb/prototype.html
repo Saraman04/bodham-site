@@ -1,617 +1,526 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RHB Prototype — Ratio-Guided Breath Haptic Band</title>
-  <style>
-    :root {
-      --bg: #0b0d12;
-      --fg: #e8eaf0;
-      --muted: #6b7280;
-      --accent: #22d3aa;
-      --accent-dim: #14b896;
-      --warn: #f59e0b;
-      --card: #11141a;
-      --border: #1f2937;
-      --shadow: 0 10px 40px rgba(0,0,0,0.5);
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f8fafc;
-        --fg: #0f172a;
-        --muted: #64748b;
-        --accent: #0d9488;
-        --accent-dim: #0f766e;
-        --warn: #b45309;
-        --card: #ffffff;
-        --border: #e2e8f0;
-        --shadow: 0 10px 40px rgba(15,23,42,0.1);
-      }
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--fg);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 24px 16px;
-      line-height: 1.6;
-    }
-    .container { width: 100%; max-width: 480px; }
-    header { text-align: center; margin-bottom: 24px; }
-    h1 { font-size: clamp(1.5rem, 5vw, 2rem); font-weight: 700; letter-spacing: -0.02em; }
-    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      margin-bottom: 16px;
-      box-shadow: var(--shadow);
-    }
-    .card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
-    .control-row { display: flex; flex-direction: column; gap: 16px; }
-    .control-group { display: flex; flex-direction: column; gap: 8px; }
-    label { font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-    .value-display { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
-    input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 6px;
-      border-radius: 3px;
-      background: var(--border);
-      outline: none;
-      cursor: pointer;
-    }
-    input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--accent);
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); box-shadow: 0 4px 16px rgba(34,211,170,0.4); }
-    input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); border: none; cursor: pointer; }
-    .breath-visual {
-      width: 100%;
-      aspect-ratio: 1;
-      max-width: 320px;
-      margin: 0 auto 24px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-    .breath-circle {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      border: 3px solid var(--accent);
-      transition: transform 0.1s linear, border-color 0.3s ease;
-      transform-origin: center;
-      box-shadow: 0 0 0 0 rgba(34,211,170,0.4);
-      animation: pulse-glow 4s ease-in-out infinite;
-    }
-    @keyframes pulse-glow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(34,211,170,0.4); }
-      50% { box-shadow: 0 0 40px 20px rgba(34,211,170,0.15); }
-    }
-    .breath-circle.inhale { border-color: var(--accent); }
-    .breath-circle.exhale { border-color: #60a5fa; }
-    .breath-circle.hold { border-color: var(--warn); }
-    .phase-label {
-      position: absolute;
-      bottom: -32px;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--muted);
-      white-space: nowrap;
-      transition: color 0.3s ease;
-    }
-    .phase-label.inhale { color: var(--accent); }
-    .phase-label.exhale { color: #60a5fa; }
-    .phase-label.hold { color: var(--warn); }
-    .timer-display {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      font-size: clamp(2rem, 8vw, 3.5rem);
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.03em;
-      text-shadow: 0 2px 12px rgba(0,0,0,0.3);
-    }
-    .btn {
-      width: 100%;
-      padding: 16px 24px;
-      border-radius: 12px;
-      border: none;
-      font-size: 1rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      touch-action: manipulation;
-    }
-    .btn-primary { background: var(--accent); color: #0b0d12; }
-    .btn-primary:hover { background: var(--accent-dim); transform: translateY(-1px); box-shadow: 0 8px 24px rgba(34,211,170,0.3); }
-    .btn-primary:active { transform: translateY(0); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
-    .btn-secondary { background: var(--border); color: var(--fg); }
-    .btn-secondary:hover { background: #374151; }
-    .calmness-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .calmness-item { display: flex; flex-direction: column; gap: 8px; }
-    .calmness-slider-container { position: relative; height: 48px; }
-    .calmness-slider {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 6px;
-      border-radius: 3px;
-      background: var(--border);
-      outline: none;
-      cursor: pointer;
-      position: absolute;
-      top: 50%;
-      transform: translateY(-50%);
-    }
-    .calmness-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: var(--accent);
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    }
-    .calmness-labels { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
-    .export-area { margin-top: 16px; }
-    .json-output {
-      background: #0b0d12;
-      color: #a5f3fc;
-      font-family: 'SF Mono', 'Fira Code', monospace;
-      font-size: 0.75rem;
-      line-height: 1.5;
-      padding: 12px;
-      border-radius: 8px;
-      overflow-x: auto;
-      max-height: 200px;
-      white-space: pre;
-      border: 1px solid var(--border);
-    }
-    @media (prefers-color-scheme: light) { .json-output { background: #f1f5f9; color: #0c4a6e; } }
-    .instructions {
-      font-size: 0.8rem;
-      color: var(--muted);
-      line-height: 1.7;
-    }
-    .instructions strong { color: var(--fg); }
-    .instructions ul { margin: 8px 0 0 18px; }
-    .instructions li { margin: 4px 0; }
-    .status-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 16px; font-size: 0.8rem; }
-    .status-indicator { display: flex; align-items: center; gap: 6px; }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background 0.3s ease; }
-    .status-dot.active { background: var(--accent); box-shadow: 0 0 12px var(--accent); animation: blink 1.5s ease-in-out infinite; }
-    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-    .session-timer { font-variant-numeric: tabular-nums; font-weight: 600; }
-    .hidden { display: none !important; }
-    footer { margin-top: 24px; text-align: center; font-size: 0.7rem; color: var(--muted); max-width: 480px; }
-    footer a { color: var(--accent); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    .ratio-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-    .preset-btn { padding: 6px 12px; border: 1px solid var(--border); background: var(--card); color: var(--fg); border-radius: 20px; font-size: 0.75rem; cursor: pointer; transition: all 0.15s ease; }
-    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .preset-btn.active { background: var(--accent); color: #0b0d12; border-color: var(--accent); }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RHB Prototype — Ratio-Guided Breath Haptic Band</title>
+<style>
+:root{--bg:#0b0d12;--fg:#e8eaf0;--muted:#7a8290;--accent:#00d4aa;--accent-dim:#00d4aa33;--warn:#ff6b4a;--card:#141821;--border:#2a3040;--focus:#00d4aa;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;display:flex;flex-direction:column;line-height:1.5}
+a{color:var(--accent);text-decoration:none}a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+header{padding:1.25rem 1rem;border-bottom:1px solid var(--border);text-align:center}
+h1{font-size:clamp(1.25rem,4vw,1.75rem);font-weight:600;letter-spacing:-0.02em}
+.subtitle{color:var(--muted);font-size:0.875rem;margin-top:0.25rem}
+main{flex:1;padding:1rem;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:1rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem}
+.card h2{font-size:0.875rem;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);margin-bottom:0.75rem}
+.row{display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center}
+.row > *{flex:1;min-width:120px}
+label{display:flex;flex-direction:column;gap:0.35rem;font-size:0.8125rem}
+label span{color:var(--muted);font-weight:500}
+input[type=range]{-webkit-appearance:none;appearance:none;background:var(--border);height:6px;border-radius:3px;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:none;box-shadow:0 0 0 3px var(--bg)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:none}
+input[type=number],select{background:var(--bg);border:1px solid var(--border);color:var(--fg);padding:0.5rem 0.75rem;border-radius:8px;font-size:0.875rem;font-family:inherit}
+input[type=number]:focus,select:focus{outline:2px solid var(--focus);outline-offset:2px;border-color:var(--focus)}
+.presets{display:flex;gap:0.5rem;flex-wrap:wrap}
+.preset{padding:0.5rem 0.875rem;background:var(--bg);border:1px solid var(--border);border-radius:999px;font-size:0.8125rem;cursor:pointer;transition:all 0.15s}
+.preset:hover,.preset.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+.preset:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#breathCanvas{width:100%;aspect-ratio:1;max-width:320px;margin:0 auto;display:block;touch-action:none}
+.breath-label{text-align:center;font-size:1.5rem;font-weight:600;margin-top:0.5rem;min-height:2.25rem}
+.breath-phase{font-size:0.875rem;color:var(--muted);min-height:1.25rem;text-align:center}
+.controls{display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center}
+.btn{padding:0.625rem 1.25rem;border-radius:8px;font-size:0.875rem;font-weight:600;cursor:pointer;transition:all 0.15s;border:none;font-family:inherit}
+.btn-primary{background:var(--accent);color:#0b0d12}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-secondary{background:var(--border);color:var(--fg)}
+.btn-secondary:hover{background:#333a4a}
+.btn:disabled{opacity:0.5;cursor:not-allowed}
+.btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.log-entry{font-size:0.75rem;color:var(--muted);font-family:ui-monospace,SFMono-Regular,monospace;padding:0.35rem 0.5rem;background:var(--bg);border-radius:6px;margin-top:0.5rem;word-break:break-all}
+.rating{display:flex;gap:0.35rem;justify-content:center;margin-top:0.75rem}
+.rating button{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-weight:600;cursor:pointer;transition:all 0.15s}
+.rating button:hover{border-color:var(--accent);color:var(--accent)}
+.rating button.active{background:var(--accent);border-color:var(--accent);color:#0b0d12}
+.rating button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.hrv-status{padding:0.5rem 0.75rem;background:var(--bg);border-radius:8px;border:1px solid var(--border);font-size:0.8125rem;text-align:center}
+.hrv-status.active{border-color:var(--accent);background:var(--accent-dim)}
+.hrv-status .value{font-weight:600;color:var(--accent)}
+.instructions{font-size:0.8125rem;color:var(--muted);line-height:1.7}
+.instructions strong{color:var(--fg)}
+.instructions ol{margin-left:1.25rem;margin-top:0.5rem}
+.instructions li{margin:0.35rem 0}
+footer{padding:1.5rem 1rem;text-align:center;color:var(--muted);font-size:0.75rem;border-top:1px solid var(--border)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:480px){.row{flex-direction:column}.row > *{width:100%}}
+</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>RHB Prototype</h1>
-      <p class="subtitle">Ratio‑Guided Breath Haptic Band — Interactive Simulation</p>
-    </header>
+<header>
+<h1>RHB Prototype</h1>
+<p class="subtitle">Ratio-Guided Breath Haptic Band Simulation</p>
+</header>
+<main>
+<section class="card" aria-labelledby="ratio-heading">
+<h2 id="ratio-heading">Breathing Ratio</h2>
+<div class="row">
+<div>
+<label><span>Inhale (seconds)</span>
+<input type="range" id="inhale" min="2" max="8" step="0.5" value="4" aria-label="Inhale duration in seconds">
+</label>
+</div>
+<div>
+<label><span>Exhale (seconds)</span>
+<input type="range" id="exhale" min="2" max="12" step="0.5" value="6" aria-label="Exhale duration in seconds">
+</label>
+</div>
+</div>
+<div class="row" style="margin-top:0.5rem">
+<div>
+<label><span>Total Cycle</span>
+<input type="number" id="cycleTotal" value="10" min="8" max="14" step="0.5" readonly aria-label="Total cycle length in seconds">
+</label>
+</div>
+<div>
+<label><span>Breaths/min</span>
+<input type="number" id="bpm" value="6" min="4.3" max="7.5" step="0.1" readonly aria-label="Breaths per minute">
+</label>
+</div>
+<div>
+<label><span>Exhale:Inhale</span>
+<input type="number" id="ratio" value="1.5" min="1" max="3" step="0.01" readonly aria-label="Exhale to inhale ratio">
+</label>
+</div>
+</div>
+<div class="presets" role="group" aria-label="Preset ratios" id="presets"></div>
+</section>
 
-    <div class="card">
-      <h2>⚙️ Breath Parameters</h2>
-      <div class="control-row">
-        <div class="control-group">
-          <label>
-            <span>Exhale : Inhale Ratio</span>
-            <span class="value-display" id="ratioValue">1.50</span>
-          </label>
-          <input type="range" id="ratioSlider" min="1" max="3" step="0.25" value="1.5">
-          <div class="ratio-presets" id="ratioPresets"></div>
-        </div>
-        <div class="control-group">
-          <label>
-            <span>Breath Rate (breaths/min)</span>
-            <span class="value-display" id="rateValue">6.0</span>
-          </label>
-          <input type="range" id="rateSlider" min="4.3" max="7.5" step="0.1" value="6">
-        </div>
-      </div>
-      <p class="instructions" style="margin-top:12px;">Default 4 s in / 6 s out (ratio 1.5, 6 bpm). Adjust ratio 1.0–3.0 in 0.25 steps; rate 4.3–7.5 bpm (cycle 8–14 s).</p>
-    </div>
+<section class="card" aria-labelledby="haptic-heading">
+<h2 id="haptic-heading">Haptic Parameters</h2>
+<div class="row">
+<div>
+<label><span>Vibration Frequency (Hz)</span>
+<input type="range" id="vibFreq" min="80" max="300" step="10" value="180" aria-label="Vibration motor frequency in Hz">
+</label>
+</div>
+<div>
+<label><span>Amplitude</span>
+<input type="range" id="vibAmp" min="0.1" max="1" step="0.05" value="0.8" aria-label="Vibration amplitude 0.1 to 1">
+</label>
+</div>
+</div>
+<div class="row" style="margin-top:0.5rem">
+<div>
+<label><span>Waveform</span>
+<select id="waveform" aria-label="Vibration envelope waveform">
+<option value="square">Square (on/off)</option>
+<option value="sine">Sine envelope</option>
+<option value="triangle">Triangle envelope</option>
+</select>
+</label>
+</div>
+</div>
+</section>
 
-    <div class="card">
-      <h2>📱 Session</h2>
-      <div class="status-bar">
-        <div class="status-indicator"><span class="status-dot" id="statusDot"></span><span id="statusText">Ready</span></div>
-        <div class="session-timer" id="sessionTimer">02:00</div>
-      </div>
-      <div class="breath-visual">
-        <div class="breath-circle" id="breathCircle"></div>
-        <div class="phase-label" id="phaseLabel">Inhale</div>
-        <div class="timer-display" id="phaseTimer">4.0</div>
-      </div>
-      <button class="btn btn-primary" id="startBtn" onclick="toggleSession()">Start 2-min Session</button>
-    </div>
+<section class="card" aria-labelledby="sim-heading">
+<h2 id="sim-heading">Simulation</h2>
+<canvas id="breathCanvas" aria-label="Breathing visualization: circle expands for inhale, contracts for exhale"></canvas>
+<div class="breath-label" id="breathLabel" aria-live="polite">Ready</div>
+<div class="breath-phase" id="breathPhase" aria-live="polite"></div>
+<div class="controls">
+<button class="btn btn-primary" id="btnStart" aria-label="Start breathing session">Start</button>
+<button class="btn btn-secondary" id="btnStop" disabled aria-label="Stop breathing session">Stop</button>
+</div>
+<div class="hrv-status" id="hrvStatus" aria-live="polite">
+<span>HRV Feedback: </span><strong id="hrvState">Off</strong>
+<span id="hrvDetail"></span>
+</div>
+<label style="margin-top:0.75rem;display:flex;align-items:center;gap:0.5rem;font-size:0.8125rem">
+<input type="checkbox" id="hrvMode" aria-label="Enable simulated HRV feedback mode">
+<span>Simulated HRV Feedback (auto-adjusts ratio toward target RMSSD proxy)</span>
+</label>
+<div style="margin-top:0.5rem" class="row">
+<div>
+<label><span>Target RMSSD (ms)</span>
+<input type="number" id="targetRmssd" value="45" min="20" max="100" step="1" aria-label="Target RMSSD in milliseconds">
+</label>
+</div>
+<div>
+<label><span>Adjustment Step</span>
+<input type="number" id="adjustStep" value="0.25" min="0.1" max="1" step="0.05" aria-label="Ratio adjustment step per cycle">
+</label>
+</div>
+</div>
+</section>
 
-    <div class="card">
-      <h2>🧘 Calmness Log</h2>
-      <div class="calmness-grid">
-        <div class="calmness-item">
-          <label>Before Session</label>
-          <div class="calmness-slider-container">
-            <input type="range" class="calmness-slider" id="calmBefore" min="1" max="10" value="5">
-          </div>
-          <div class="calmness-labels"><span>1 Agitated</span><span id="beforeVal">5</span><span>10 Calm</span></div>
-        </div>
-        <div class="calmness-item">
-          <label>After Session</label>
-          <div class="calmness-slider-container">
-            <input type="range" class="calmness-slider" id="calmAfter" min="1" max="10" value="5" disabled>
-          </div>
-          <div class="calmness-labels"><span>1 Agitated</span><span id="afterVal">5</span><span>10 Calm</span></div>
-        </div>
-      </div>
-    </div>
+<section class="card" aria-labelledby="log-heading">
+<h2 id="log-heading">Session Log</h2>
+<div id="logEntries" class="log-entry" aria-live="polite">No sessions recorded yet.</div>
+<div class="rating" role="group" aria-label="Rate this session 1 to 5" id="ratingGroup" style="display:none">
+<button type="button" data-rating="1" aria-label="Rate 1 star">1</button>
+<button type="button" data-rating="2" aria-label="Rate 2 stars">2</button>
+<button type="button" data-rating="3" aria-label="Rate 3 stars">3</button>
+<button type="button" data-rating="4" aria-label="Rate 4 stars">4</button>
+<button type="button" data-rating="5" aria-label="Rate 5 stars">5</button>
+</div>
+<div class="controls" style="margin-top:0.75rem">
+<button class="btn btn-secondary" id="btnExport">Export Log (JSON)</button>
+<button class="btn btn-secondary" id="btnClear">Clear Log</button>
+</div>
+</section>
 
-    <div class="card">
-      <h2>📤 Export for Firmware</h2>
-      <div class="export-area">
-        <button class="btn btn-secondary" onclick="exportJSON()" style="margin-bottom:12px;">Generate JSON</button>
-        <pre class="json-output" id="jsonOutput" aria-label="Exported JSON configuration"></pre>
-      </div>
-    </div>
+<section class="card instructions">
+<strong>How to use</strong>
+<ol>
+<li>Set your desired <strong>inhale:exhale ratio</strong> using the sliders or preset buttons (4:6, 4:7, 5:5, 1:2). Total cycle 8–14 s.</li>
+<li>Adjust <strong>haptic parameters</strong>: frequency (Hz), amplitude, and waveform envelope.</li>
+<li>Tap <strong>Start</strong>. The circle expands (inhale) and contracts (exhale). On mobile you'll feel vibrations: a short pulse at inhale start, continuous vibration during inhale, a double-pulse at the switch, and a different texture during exhale. Desktop plays soft audio tones.</li>
+<li>Enable <strong>HRV Feedback</strong> to simulate auto-adjustment: after each cycle the ratio nudges toward the target RMSSD proxy.</li>
+<li>When you stop, rate the session 1–5. Entries are saved to <code>localStorage</code> and can be exported as JSON.</li>
+</ol>
+<p style="margin-top:0.5rem"><em>Note: Vibration API requires a secure context (HTTPS or localhost) and user gesture. On iOS, add to Home Screen for full haptic support.</em></p>
+</section>
+</main>
+<footer>
+RHB Prototype — Research simulation only. No medical claims. Based on Bae 2021, Van Diest 2014, Meehan &amp; Shaffer 2024, Vaschillo 2002, Capdevila 2021, Suminska 2026, Nayak 2024, Estrada 2015.
+</footer>
+<script>
+(() => {
+const $ = (sel, ctx = document) => ctx.querySelector(sel);
+const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
 
-    <div class="card">
-      <h2>📖 How It Works</h2>
-      <div class="instructions">
-        <p><strong>Haptic pattern (per breath):</strong> Inhale start = single 50 ms pulse. Exhale start = two 50 ms pulses with 80 ms gap. Pattern repeats each cycle.</p>
-        <p><strong>Visual guide:</strong> Circle expands during inhale, contracts during exhale. Border color: teal = inhale, blue = exhale.</p>
-        <p><strong>Vibration API note:</strong> Browsers only support on/off timing, not frequency. The 180 Hz carrier is noted in JSON for firmware implementation.</p>
-        <ul>
-          <li>Set ratio &amp; rate, log <strong>Before</strong> calmness.</li>
-          <li>Tap <strong>Start</strong> — phone vibrates, circle animates for 2 minutes.</li>
-          <li>Tap <strong>Stop</strong> anytime to end early.</li>
-          <li>Log <strong>After</strong> calmness, then <strong>Export JSON</strong> for firmware.</li>
-        </ul>
-      </div>
-    </div>
+const inhaleEl = $('#inhale'), exhaleEl = $('#exhale'), cycleTotalEl = $('#cycleTotal'), bpmEl = $('#bpm'), ratioEl = $('#ratio');
+const vibFreqEl = $('#vibFreq'), vibAmpEl = $('#vibAmp'), waveformEl = $('#waveform');
+const canvas = $('#breathCanvas'), ctx = canvas.getContext('2d');
+const breathLabel = $('#breathLabel'), breathPhase = $('#breathPhase');
+const btnStart = $('#btnStart'), btnStop = $('#btnStop');
+const hrvModeEl = $('#hrvMode'), hrvStateEl = $('#hrvState'), hrvDetailEl = $('#hrvDetail'), hrvStatusEl = $('#hrvStatus');
+const targetRmssdEl = $('#targetRmssd'), adjustStepEl = $('#adjustStep');
+const logEntriesEl = $('#logEntries'), ratingGroupEl = $('#ratingGroup');
+const btnExport = $('#btnExport'), btnClear = $('#btnClear');
+const presetsEl = $('#presets');
 
-    <footer>
-      Prototype for research exploration. No medical claims. Based on Bae 2021, Van Diest 2014, Meehan &amp; Shaffer 2024, Vaschillo 2002, Capdevila 2021, Suminska 2026, Nayak 2024, Estrada 2015.
-    </footer>
-  </div>
+const presets = [
+{label:'4:6 (1.5×)', inhale:4, exhale:6},
+{label:'4:7 (1.75×)', inhale:4, exhale:7},
+{label:'5:5 (1×)', inhale:5, exhale:5},
+{label:'1:2 (2×)', inhale:4, exhale:8},
+{label:'3:7 (2.33×)', inhale:3, exhale:7},
+];
 
-  <script>
-    // State
-    let sessionActive = false;
-    let sessionStartTime = 0;
-    let sessionDuration = 120000; // 2 minutes
-    let animationFrameId = null;
-    let vibrationIntervalId = null;
-    let currentCycleStart = 0;
-    let inhaleDuration = 0;
-    let exhaleDuration = 0;
-    let totalCycleDuration = 0;
-    let isInhalePhase = true;
-    let phaseStartTime = 0;
+let rafId = null, startTime = 0, phase = 'idle', phaseStart = 0;
+let currentInhale = 4, currentExhale = 6;
+let audioCtx = null, osc = null, gainNode = null;
+let hrvEnabled = false, hrvCycleCount = 0;
+let sessionStart = 0, sessionParams = {};
+let selectedRating = null;
 
-    // DOM
-    const ratioSlider = document.getElementById('ratioSlider');
-    const ratioValue = document.getElementById('ratioValue');
-    const rateSlider = document.getElementById('rateSlider');
-    const rateValue = document.getElementById('rateValue');
-    const breathCircle = document.getElementById('breathCircle');
-    const phaseLabel = document.getElementById('phaseLabel');
-    const phaseTimer = document.getElementById('phaseTimer');
-    const startBtn = document.getElementById('startBtn');
-    const statusDot = document.getElementById('statusDot');
-    const statusText = document.getElementById('statusText');
-    const sessionTimer = document.getElementById('sessionTimer');
-    const calmBefore = document.getElementById('calmBefore');
-    const calmAfter = document.getElementById('calmAfter');
-    const beforeVal = document.getElementById('beforeVal');
-    const afterVal = document.getElementById('afterVal');
-    const jsonOutput = document.getElementById('jsonOutput');
-    const ratioPresets = document.getElementById('ratioPresets');
+function updateDerived() {
+  const inhale = parseFloat(inhaleEl.value);
+  const exhale = parseFloat(exhaleEl.value);
+  const total = inhale + exhale;
+  const bpm = 60 / total;
+  const ratio = exhale / inhale;
+  cycleTotalEl.value = total.toFixed(1);
+  bpmEl.value = bpm.toFixed(1);
+  ratioEl.value = ratio.toFixed(2);
+  currentInhale = inhale;
+  currentExhale = exhale;
+  updatePresetActive();
+}
 
-    // Preset ratios
-    const presets = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0];
-    presets.forEach(r => {
-      const btn = document.createElement('button');
-      btn.className = 'preset-btn' + (r === 1.5 ? ' active' : '');
-      btn.textContent = r.toFixed(2);
-      btn.onclick = () => setRatio(r);
-      ratioPresets.appendChild(btn);
+function updatePresetActive() {
+  $$('.preset', presetsEl).forEach(btn => {
+    const i = parseFloat(btn.dataset.inhale);
+    const e = parseFloat(btn.dataset.exhale);
+    if (Math.abs(i - currentInhale) < 0.01 && Math.abs(e - currentExhale) < 0.01) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+}
+
+function renderPresets() {
+  presetsEl.innerHTML = '';
+  presets.forEach(p => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'preset';
+    btn.textContent = p.label;
+    btn.dataset.inhale = p.inhale;
+    btn.dataset.exhale = p.exhale;
+    btn.addEventListener('click', () => {
+      inhaleEl.value = p.inhale;
+      exhaleEl.value = p.exhale;
+      updateDerived();
     });
+    presetsEl.appendChild(btn);
+  });
+  updatePresetActive();
+}
 
-    function setRatio(r) {
-      ratioSlider.value = r;
-      ratioValue.textContent = r.toFixed(2);
-      document.querySelectorAll('.preset-btn').forEach(b => {
-        b.classList.toggle('active', parseFloat(b.textContent) === r);
-      });
-      updateDerivedValues();
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const size = Math.min(320, canvas.clientWidth);
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  ctx.scale(dpr, dpr);
+}
+
+function drawBreath(progress, isInhale) {
+  const size = canvas.width / (window.devicePixelRatio || 1);
+  const center = size / 2;
+  const maxRadius = center * 0.85;
+  const minRadius = center * 0.25;
+  const radius = minRadius + (maxRadius - minRadius) * progress;
+  ctx.clearRect(0, 0, size, size);
+  ctx.beginPath();
+  ctx.arc(center, center, radius, 0, Math.PI * 2);
+  ctx.fillStyle = isInhale ? 'rgba(0, 212, 170, 0.15)' : 'rgba(0, 212, 170, 0.05)';
+  ctx.fill();
+  ctx.strokeStyle = isInhale ? '#00d4aa' : '#00d4aa88';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(center, center, radius - 2, 0, Math.PI * 2);
+  ctx.strokeStyle = isInhale ? '#00d4aa44' : '#00d4aa22';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+function loop(timestamp) {
+  if (!startTime) startTime = timestamp;
+  const elapsed = (timestamp - phaseStart) / 1000;
+  const inhaleDur = currentInhale;
+  const exhaleDur = currentExhale;
+  const totalDur = inhaleDur + exhaleDur;
+  let progress, isInhale;
+  if (phase === 'inhale') {
+    progress = Math.min(1, elapsed / inhaleDur);
+    isInhale = true;
+    if (elapsed >= inhaleDur) {
+      phase = 'exhale';
+      phaseStart = timestamp;
+      triggerHaptic('switch');
+      playTone('switch');
     }
-
-    function updateDerivedValues() {
-      const ratio = parseFloat(ratioSlider.value);
-      const rate = parseFloat(rateSlider.value);
-      totalCycleDuration = 60000 / rate; // ms
-      inhaleDuration = totalCycleDuration / (1 + ratio);
-      exhaleDuration = totalCycleDuration - inhaleDuration;
-      ratioValue.textContent = ratio.toFixed(2);
-      rateValue.textContent = rate.toFixed(1);
+  } else if (phase === 'exhale') {
+    progress = 1 - Math.min(1, elapsed / exhaleDur);
+    isInhale = false;
+    if (elapsed >= exhaleDur) {
+      phase = 'inhale';
+      phaseStart = timestamp;
+      hrvCycleCount++;
+      if (hrvEnabled) adjustRatio();
+      triggerHaptic('inhaleStart');
+      playTone('inhaleStart');
     }
+  }
+  drawBreath(progress, isInhale);
+  breathLabel.textContent = isInhale ? 'Inhale' : 'Exhale';
+  breathPhase.textContent = `${(isInhale ? inhaleDur - elapsed : exhaleDur - elapsed).toFixed(1)}s`;
+  rafId = requestAnimationFrame(loop);
+}
 
-    ratioSlider.addEventListener('input', updateDerivedValues);
-    rateSlider.addEventListener('input', updateDerivedValues);
-    updateDerivedValues();
+function triggerHaptic(type) {
+  if (!navigator.vibrate) return;
+  const amp = parseFloat(vibAmpEl.value);
+  const pattern = [];
+  if (type === 'inhaleStart') {
+    pattern.push(50 * amp);
+  } else if (type === 'switch') {
+    pattern.push(30 * amp, 50, 30 * amp);
+  } else if (type === 'exhale') {
+    pattern.push(100 * amp, 100, 100 * amp, 100, 100 * amp);
+  }
+  navigator.vibrate(pattern);
+}
 
-    calmBefore.addEventListener('input', () => beforeVal.textContent = calmBefore.value);
-    calmAfter.addEventListener('input', () => afterVal.textContent = calmAfter.value);
+function playTone(type) {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    gainNode = audioCtx.createGain();
+    gainNode.connect(audioCtx.destination);
+    gainNode.gain.value = 0.08;
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const freq = type === 'inhaleStart' ? 440 : type === 'switch' ? 523.25 : 349.23;
+  osc = audioCtx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  osc.connect(gainNode);
+  const dur = type === 'switch' ? 0.15 : 0.3;
+  gainNode.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  osc.start();
+  osc.stop(audioCtx.currentTime + dur);
+}
 
-    // Vibration pattern for one cycle
-    function getVibrationPattern() {
-      // [vibrate, sleep, vibrate, sleep, ...]
-      const inhalePulse = 50;
-      const exhalePulse = 50;
-      const exhaleGap = 80;
-      const inhaleOff = inhaleDuration - inhalePulse;
-      const exhaleOff = exhaleDuration - (exhalePulse * 2 + exhaleGap);
-      return [
-        inhalePulse, Math.max(0, inhaleOff),
-        exhalePulse, exhaleGap,
-        exhalePulse, Math.max(0, exhaleOff)
-      ];
-    }
+function adjustRatio() {
+  const target = parseFloat(targetRmssdEl.value);
+  const step = parseFloat(adjustStepEl.value);
+  const simulated = 30 + Math.random() * 40;
+  const diff = target - simulated;
+  if (Math.abs(diff) > 5) {
+    const newRatio = Math.max(1, Math.min(3, currentExhale / currentInhale + (diff > 0 ? step : -step)));
+    const total = currentInhale + currentExhale;
+    const newInhale = total / (1 + newRatio);
+    const newExhale = total - newInhale;
+    inhaleEl.value = Math.round(newInhale * 2) / 2;
+    exhaleEl.value = Math.round(newExhale * 2) / 2;
+    updateDerived();
+    hrvDetailEl.textContent = ` → adjusted ratio to ${newRatio.toFixed(2)}`;
+  } else {
+    hrvDetailEl.textContent = ` → stable`;
+  }
+}
 
-    function startVibration() {
-      if (!navigator.vibrate) {
-        console.warn('Vibration API not supported');
-        return;
-      }
-      const pattern = getVibrationPattern();
-      // Vibrate one cycle, then repeat via interval
-      function vibrateCycle() {
-        if (!sessionActive) return;
-        navigator.vibrate(pattern);
-      }
-      vibrateCycle();
-      vibrationIntervalId = setInterval(vibrateCycle, totalCycleDuration);
-    }
+function startSession() {
+  phase = 'inhale';
+  phaseStart = performance.now();
+  startTime = 0;
+  hrvCycleCount = 0;
+  hrvEnabled = hrvModeEl.checked;
+  sessionStart = Date.now();
+  sessionParams = {
+    inhale: currentInhale,
+    exhale: currentExhale,
+    vibFreq: vibFreqEl.value,
+    vibAmp: vibAmpEl.value,
+    waveform: waveformEl.value,
+    hrvEnabled,
+    targetRmssd: targetRmssdEl.value,
+    adjustStep: adjustStepEl.value,
+  };
+  btnStart.disabled = true;
+  btnStop.disabled = false;
+  inhaleEl.disabled = exhaleEl.disabled = true;
+  vibFreqEl.disabled = vibAmpEl.disabled = waveformEl.disabled = true;
+  hrvModeEl.disabled = targetRmssdEl.disabled = adjustStepEl.disabled = true;
+  $$('.preset', presetsEl).forEach(b => b.disabled = true);
+  hrvStatusEl.classList.toggle('active', hrvEnabled);
+  hrvStateEl.textContent = hrvEnabled ? 'Active' : 'Off';
+  hrvDetailEl.textContent = '';
+  breathLabel.textContent = 'Inhale';
+  breathPhase.textContent = `${currentInhale}s`;
+  triggerHaptic('inhaleStart');
+  playTone('inhaleStart');
+  rafId = requestAnimationFrame(loop);
+}
 
-    function stopVibration() {
-      if (vibrationIntervalId) {
-        clearInterval(vibrationIntervalId);
-        vibrationIntervalId = null;
-      }
-      if (navigator.vibrate) navigator.vibrate(0);
-    }
+function stopSession() {
+  cancelAnimationFrame(rafId);
+  rafId = null;
+  startTime = 0;
+  phase = 'idle';
+  if (osc) { osc.stop(); osc.disconnect(); osc = null; }
+  if (gainNode) { gainNode.disconnect(); gainNode = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  btnStart.disabled = false;
+  btnStop.disabled = true;
+  inhaleEl.disabled = exhaleEl.disabled = false;
+  vibFreqEl.disabled = vibAmpEl.disabled = waveformEl.disabled = false;
+  hrvModeEl.disabled = targetRmssdEl.disabled = adjustStepEl.disabled = false;
+  $$('.preset', presetsEl).forEach(b => b.disabled = false);
+  hrvStatusEl.classList.remove('active');
+  hrvStateEl.textContent = 'Off';
+  hrvDetailEl.textContent = '';
+  breathLabel.textContent = 'Ready';
+  breathPhase.textContent = '';
+  drawBreath(0, true);
+  ratingGroupEl.style.display = 'flex';
+  selectedRating = null;
+  $$('button', ratingGroupEl).forEach(b => b.classList.remove('active'));
+  const duration = Math.round((Date.now() - sessionStart) / 1000);
+  const entry = {
+    timestamp: new Date(sessionStart).toISOString(),
+    duration,
+    params: sessionParams,
+    cycles: hrvCycleCount,
+    rating: null
+  };
+  saveLogEntry(entry);
+  renderLog();
+}
 
-    function animateBreath(timestamp) {
-      if (!sessionActive) return;
+function saveLogEntry(entry) {
+  const logs = JSON.parse(localStorage.getItem('rhbLogs') || '[]');
+  logs.unshift(entry);
+  localStorage.setItem('rhbLogs', JSON.stringify(logs.slice(0, 50)));
+}
 
-      const elapsed = timestamp - sessionStartTime;
-      const sessionRemaining = Math.max(0, sessionDuration - elapsed);
-      
-      // Update session timer
-      const min = Math.floor(sessionRemaining / 60000);
-      const sec = Math.floor((sessionRemaining % 60000) / 1000);
-      sessionTimer.textContent = `${min.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}`;
+function updateLogEntryRating(rating) {
+  const logs = JSON.parse(localStorage.getItem('rhbLogs') || '[]');
+  if (logs.length > 0) {
+    logs[0].rating = rating;
+    localStorage.setItem('rhbLogs', JSON.stringify(logs));
+    renderLog();
+  }
+}
 
-      if (elapsed >= sessionDuration) {
-        endSession();
-        return;
-      }
+function renderLog() {
+  const logs = JSON.parse(localStorage.getItem('rhbLogs') || '[]');
+  if (logs.length === 0) {
+    logEntriesEl.textContent = 'No sessions recorded yet.';
+    return;
+  }
+  logEntriesEl.innerHTML = logs.map((l, i) => `
+    <div style="margin-bottom:0.5rem;padding:0.5rem;background:${i===0?'var(--accent-dim)':'transparent'};border-radius:6px;border:${i===0?'1px solid var(--accent)':'none'}">
+      <div>${new Date(l.timestamp).toLocaleString()}</div>
+      <div>${l.duration}s • ${l.cycles} cycles • ${l.params.inhale}:${l.params.exhale} • ${l.params.vibFreq}Hz ${l.params.waveform} • HRV: ${l.params.hrvEnabled ? 'on' : 'off'}</div>
+      <div>Rating: ${l.rating ? '★'.repeat(l.rating) + '☆'.repeat(5-l.rating) : '—'}</div>
+    </div>
+  `).join('');
+}
 
-      // Current cycle position
-      const cycleElapsed = (timestamp - currentCycleStart) % totalCycleDuration;
-      
-      if (cycleElapsed < inhaleDuration) {
-        // Inhale phase
-        if (!isInhalePhase) {
-          isInhalePhase = true;
-          phaseStartTime = timestamp;
-          breathCircle.classList.remove('exhale', 'hold');
-          breathCircle.classList.add('inhale');
-          phaseLabel.textContent = 'Inhale';
-          phaseLabel.className = 'phase-label inhale';
-        }
-        const progress = cycleElapsed / inhaleDuration;
-        const scale = 0.6 + 0.4 * easeInOutCubic(progress);
-        breathCircle.style.transform = `scale(${scale})`;
-        const phaseRemaining = (inhaleDuration - cycleElapsed) / 1000;
-        phaseTimer.textContent = phaseRemaining.toFixed(1);
-      } else {
-        // Exhale phase
-        if (isInhalePhase) {
-          isInhalePhase = false;
-          phaseStartTime = timestamp;
-          breathCircle.classList.remove('inhale');
-          breathCircle.classList.add('exhale');
-          phaseLabel.textContent = 'Exhale';
-          phaseLabel.className = 'phase-label exhale';
-        }
-        const exhaleElapsed = cycleElapsed - inhaleDuration;
-        const progress = exhaleElapsed / exhaleDuration;
-        const scale = 1.0 - 0.4 * easeInOutCubic(progress);
-        breathCircle.style.transform = `scale(${scale})`;
-        const phaseRemaining = (exhaleDuration - exhaleElapsed) / 1000;
-        phaseTimer.textContent = phaseRemaining.toFixed(1);
-      }
+function exportLog() {
+  const logs = JSON.parse(localStorage.getItem('rhbLogs') || '[]');
+  const blob = new Blob([JSON.stringify(logs, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `rhb-log-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-      animationFrameId = requestAnimationFrame(animateBreath);
-    }
+function clearLog() {
+  if (confirm('Clear all session logs?')) {
+    localStorage.removeItem('rhbLogs');
+    renderLog();
+  }
+}
 
-    function easeInOutCubic(t) {
-      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    }
+inhaleEl.addEventListener('input', updateDerived);
+exhaleEl.addEventListener('input', updateDerived);
+btnStart.addEventListener('click', startSession);
+btnStop.addEventListener('click', stopSession);
+hrvModeEl.addEventListener('change', () => {
+  hrvStatusEl.classList.toggle('active', hrvModeEl.checked);
+  hrvStateEl.textContent = hrvModeEl.checked ? 'Ready' : 'Off';
+});
+$$('button', ratingGroupEl).forEach(btn => {
+  btn.addEventListener('click', () => {
+    const r = parseInt(btn.dataset.rating);
+    selectedRating = r;
+    $$('button', ratingGroupEl).forEach(b => b.classList.toggle('active', parseInt(b.dataset.rating) <= r));
+    updateLogEntryRating(r);
+    ratingGroupEl.style.display = 'none';
+  });
+});
+btnExport.addEventListener('click', exportLog);
+btnClear.addEventListener('click', clearLog);
 
-    function toggleSession() {
-      if (sessionActive) {
-        endSession();
-      } else {
-        startSession();
-      }
-    }
+window.addEventListener('resize', resizeCanvas);
 
-    function startSession() {
-      sessionActive = true;
-      sessionStartTime = performance.now();
-      currentCycleStart = sessionStartTime;
-      isInhalePhase = true;
-      phaseStartTime = sessionStartTime;
-
-      startBtn.textContent = 'Stop Session';
-      startBtn.classList.remove('btn-primary');
-      startBtn.classList.add('btn-secondary');
-      statusDot.classList.add('active');
-      statusText.textContent = 'Running';
-      calmAfter.disabled = true;
-      ratioSlider.disabled = true;
-      rateSlider.disabled = true;
-
-      breathCircle.style.transform = 'scale(0.6)';
-      breathCircle.classList.remove('exhale', 'hold');
-      breathCircle.classList.add('inhale');
-      phaseLabel.textContent = 'Inhale';
-      phaseLabel.className = 'phase-label inhale';
-
-      startVibration();
-      animationFrameId = requestAnimationFrame(animateBreath);
-    }
-
-    function endSession() {
-      sessionActive = false;
-      if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
-        animationFrameId = null;
-      }
-      stopVibration();
-
-      startBtn.textContent = 'Start 2-min Session';
-      startBtn.classList.remove('btn-secondary');
-      startBtn.classList.add('btn-primary');
-      statusDot.classList.remove('active');
-      statusText.textContent = 'Complete';
-      calmAfter.disabled = false;
-      ratioSlider.disabled = false;
-      rateSlider.disabled = false;
-      sessionTimer.textContent = '02:00';
-      breathCircle.style.transform = 'scale(1)';
-      breathCircle.classList.remove('inhale', 'exhale', 'hold');
-      phaseLabel.textContent = 'Session Complete';
-      phaseLabel.className = 'phase-label';
-      phaseTimer.textContent = '—';
-    }
-
-    function exportJSON() {
-      const ratio = parseFloat(ratioSlider.value);
-      const rate = parseFloat(rateSlider.value);
-      const totalCycleMs = 60000 / rate;
-      const inhaleMs = totalCycleMs / (1 + ratio);
-      const exhaleMs = totalCycleMs - inhaleMs;
-      const pattern = getVibrationPattern();
-
-      const config = {
-        device: "RHB Band Prototype",
-        version: "1.0",
-        timestamp: new Date().toISOString(),
-        parameters: {
-          exhaleInhaleRatio: ratio,
-          breathRateBpm: rate,
-          totalCycleMs: Math.round(totalCycleMs),
-          inhaleMs: Math.round(inhaleMs),
-          exhaleMs: Math.round(exhaleMs),
-          inhalePulseMs: 50,
-          exhalePulseMs: 50,
-          exhaleGapMs: 80,
-          carrierFrequencyHz: 180,
-          sessionDurationMs: 120000
-        },
-        vibrationPatternOneCycleMs: pattern,
-        vibrationPatternDescription: "Alternating [vibrate, sleep] durations in ms for one breath cycle. Inhale: single 50ms pulse. Exhale: two 50ms pulses with 80ms gap. Repeat at cycle interval.",
-        calmness: {
-          before: parseInt(calmBefore.value),
-          after: parseInt(calmAfter.value)
-        },
-        notes: "Browser Vibration API does not support frequency control. Carrier frequency (180 Hz) is for firmware implementation on haptic driver (e.g., DRV2605L). Pattern assumes open-loop cueing; adherence sensing requires chest belt or phone-on-chest IMU."
-      };
-
-      jsonOutput.textContent = JSON.stringify(config, null, 2);
-
-      // Also offer download
-      const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `rhb-config-${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    // Prevent screen sleep during session
-    let wakeLock = null;
-    async function requestWakeLock() {
-      try {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
-      } catch (e) { console.log('Wake Lock not available:', e); }
-    }
-
-    function releaseWakeLock() {
-      if (wakeLock) {
-        wakeLock.release();
-        wakeLock = null;
-      }
-    }
-
-    const originalStart = startSession;
-    startSession = function() {
-      originalStart();
-      requestWakeLock();
-    };
-    const originalEnd = endSession;
-    endSession = function() {
-      originalEnd();
-      releaseWakeLock();
-    };
-
-    // Handle visibility change
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && sessionActive) {
-        // Keep vibration running but pause visual animation
-        cancelAnimationFrame(animationFrameId);
-      } else if (!document.hidden && sessionActive) {
-        animationFrameId = requestAnimationFrame(animateBreath);
-      }
-    });
-  </script>
+renderPresets();
+updateDerived();
+resizeCanvas();
+renderLog();
+})();
+</script>
 </body>
 </html>
