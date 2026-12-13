@@ -1,7 +1,7 @@
 ## The problem
 
 Many people want a simple, non-screen way to practice breathing patterns that research links to higher high-frequency heart-rate variability (HF-HRV) and lower self-reported anxiety. Existing haptic breathing guides either:
-- Use a fixed vibration rate (ignoring that individual resonance frequency varies 0.055–0.11 Hz and shifts in ~67% of people between sessions [Vaschillo 2002; Goessl 2017])
+- Use a fixed vibration rate (ignoring that individual resonance frequency varies 0.055–0.11 Hz [Vaschillo 2002, n=5 sine-wave matching] and shifts in ~67% of people between sessions [Capdevila 2021, n=21, 66.7% shifted ≥0.5 bpm])
 - Require a phone screen for visual pacing
 - Claim personalized ratio adjustment from short-term wrist RMSSD, which is unreliable and showed no benefit in controlled test [Suminska 2026]
 - Cannot verify the user is actually following the cued inhale/exhale ratio because wrist accelerometry does not measure respiratory phase [Nayak 2024; Estrada 2015]
@@ -15,11 +15,11 @@ A wrist-worn band that cues a configurable exhale:inhale ratio, optionally verif
    - **Exhale start**: two short pulses separated by 80 ms (same amplitude)
    This "one pulse per phase change" design is easier to discriminate at the wrist than double-vs-single taps for each phase.
 
-2. **Ratio and rate**: Default pattern is **4 seconds exhale : 6 seconds inhale** (exhale:inhale = 0.67, total 10 s, 6 breaths/min). This 4:6 ratio is the starting point because:
-   - Bae 2021 (n=28) tested a 2:1 target (achieved 1.33) at natural rate and found increased RMSSD and HF-HRV vs 1:1, with HF-HRV elevated 4 min post-block
-   - Van Diest 2014 (n=30) used 3:7 (exhale:inhale = 0.43) and raised HF
-   - Meehan & Shaffer 2024 (n=42) found no difference between 1:2 and 1:1
-   - 4:6 (exhale shorter than inhale) is a conservative, tolerable starting ratio; users can adjust exhale:in-hale from 1:1 to 1:3 in 0.25 steps and total cycle 8–14 s (4.3–7.5 breaths/min)
+2. **Ratio and rate**: Default pattern is **inhale 4 seconds : exhale 6 seconds** (exhale:inhale = 1.5, total 10 s, 6 breaths/min). This 4:6 inhale:exhale ratio is the starting point because:
+   - Bae 2021 (n=28) tested a 2:1 exhale:inhale target (achieved 1.33) at natural rate and found increased RMSSD and HF-HRV vs 1:1, with HF-HRV elevated 4 min post-block
+   - Van Diest 2014 (n=30) used I:E 3:7 (inhale 3 s, exhale 7 s, exhale:inhale = 2.33) and raised HF
+   - Meehan & Shaffer 2024 (n=42) found no difference between 1:2 and 1:1 exhale:inhale
+   - 4:6 inhale:exhale (exhale 1.5× inhale) is a conservative, tolerable starting ratio; users can adjust exhale:inhale from 1:1 to 3:1 in 0.25 steps and total cycle 8–14 s (4.3–7.5 breaths/min)
 
 3. **Optional adherence sensing**: The band alone cannot measure respiratory phase. Two optional add-ons:
    - **Chest piezoelectric belt** (thin PVDF film, 30 mm × 10 mm, wired to band via 3.5 mm TRRS or BLE) — detects chest expansion/contraction, timestamps inhale/exhale transitions
@@ -32,7 +32,7 @@ A wrist-worn band that cues a configurable exhale:inhale ratio, optionally verif
    - Session timeline: cued vs actual phase markers (if sensing active)
    - Ratio achievement per breath (line at 1.0 = target)
    - Session-length HRV (RMSSD from phone PPG or external ECG) — displayed only as "session RMSSD", no interpretation
-   - Manual ratio adjustment slider (exhale:in-hale 0.33–1.0, cycle 8–14 s)
+   - Manual ratio adjustment slider (exhale:inhale 1.0–3.0, cycle 8–14 s)
    - **No automatic ratio recommendation** from short-term HRV. User may adjust manually; app shows last 7 sessions' RMSSD trend for self-experimentation.
 
 6. **Session flow**:
@@ -46,7 +46,7 @@ A wrist-worn band that cues a configurable exhale:inhale ratio, optionally verif
 | Component | Spec | Qty | Notes |
 |-----------|------|-----|-------|
 | MCU | Nordic nRF52840 (ARM Cortex-M4, 64 MHz, 1 MB flash, 256 KB RAM, BLE 5.0) | 1 | Runs cue timing, BLE, sensor fusion |
-| Haptic actuator | LRA (linear resonant actuator), 180 Hz resonant, 10 mm × 3.4 mm (e.g., Nidec NLV02H) | 1 | Driven by DRV2605L haptic driver |
+| Haptic actuator | LRA (linear resonant actuator), 180 Hz resonant, 10 mm × 3.4 mm (e.g., Nidec NLV02H — verify datasheet for 180 Hz resonance and 10×3.4 mm) | 1 | Driven by DRV2605L haptic driver |
 | Haptic driver | TI DRV2605L (I2C, licensed waveform library) | 1 | Pre-loads single/double pulse waveforms |
 | Accelerometer (wrist) | ST LSM6DSO32X (6-axis IMU, 0.5 mA @ 26 Hz) | 1 | Wrist motion context, not respiratory sensing |
 | LED | 0603 green, 2 mA, driven via GPIO + 1 kΩ | 1 | Progress glow only |
@@ -69,84 +69,58 @@ A wrist-worn band that cues a configurable exhale:inhale ratio, optionally verif
 5. **BLE throughput**: Stream IMU (26 Hz, 6-axis) + events for 30 min; zero packet loss at 1 m.
 
 ### Human pilot (n=20, within-subject, counterbalanced)
-- **Population**: Healthy adults 18–45, no respiratory/cardiac conditions, not on beta-blockers.
-- **Conditions** (3 nights each, randomized order, 1-week washout):
-  1. Band only (open-loop 4:6 cue)
-  2. Band + chest belt (closed-loop, progress glow active)
-  3. No band (baseline)
-- **Protocol**: 5-min session at bedtime, lights out. Morning: GAD-2, PSQI single-item, 1-min seated PPG (phone camera) for RMSSD.
-- **Primary**: Session RMSSD (phone PPG, validated vs ECG at rest [Schafer 2013]).
-- **Secondary**: Ratio achievement (chest belt), GAD-2 change, sleep onset latency (actigraphy).
-- **Analysis**: Linear mixed model, condition as fixed effect, subject as random. Report Cohen's d with 95% CI.
-- **Stop rule**: If any condition shows RMSSD decrease > 10 ms vs baseline (p<0.05), pause recruitment.
-
-### Usability (n=10)
-- Think-aloud during first session; SUS score target ≥ 75.
-- Check: Can users distinguish inhale vs exhale pulse? (Target 100% correct in 10-breath test)
-- Can they adjust ratio in app without help? (Target ≤ 2 min)
+- **Population**: Healthy adults 18–45, no respiratory or cardiac conditions, not on beta-blockers.
+- **Conditions**: (A) Band only (open-loop, default 4:6 inhale:exhale), (B) Band + chest belt (closed-loop), (C) Sham — band vibrates at fixed 0.25 Hz (4 s cycle) with no phase distinction.
+- **Session**: 5 min, seated, evening (19–21 h). RMSSD measured **immediately before and immediately after** each session via phone PPG (validated against ECG at rest [Schafer 2013 — PPG agrees with ECG at rest but overestimates short-term variability and fails during activity/stress]).
+- **Primary outcome**: Within-session RMSSD change (post − pre) for A vs C.
+- **Secondary**: Ratio achievement (B only), adherence rate (% breaths within ±15%), self-rated calm (0–100 VAS) post-session.
+- **Washout**: 48 h between conditions.
+- **Analysis**: Linear mixed model, condition as fixed effect, subject as random effect; α = 0.05.
 
 ## Risks and limits
 
-| Risk | Mitigation |
-|------|------------|
-| Wrist haptics may be too weak for some users | Offer 3 amplitude levels (low/med/high); LRA max 1.5 G peak |
-| Chest belt is uncomfortable for sleep | Phone-on-chest alternative; belt optional |
-| Phone-on-chest IMU fails if user turns | Detect roll > 45° → pause sensing, resume when flat |
-| Individual resonance frequency shifts (67% between sessions) | No fixed-rate lock; user manually adjusts; app shows RMSSD trend for self-experiment |
-| Short-term wrist RMSSD unreliable | No auto-tuning; RMSSD shown only as session summary |
-| No medical claim | Label: "Wellness device for breathing practice. Not for diagnosis or treatment." |
-| BLE interference in bedroom | Band works fully offline; sync next morning |
-| PVDF belt signal drifts with sweat | High-pass 0.05 Hz in firmware; recalibrate at session start (3 calm breaths) |
-| Small pilot (n=20) underpowered for RMSSD | Pilot informs effect size for future RCT; report CIs |
+| Risk | Likelihood | Impact | Mitigation |
+|------|------------|--------|------------|
+| Wrist haptics too weak to discriminate phases | Medium | High | Bench test discrimination threshold (n=10) before pilot; offer chest belt for stronger cue |
+| Phone-on-chest IMU unreliable across body types | High | Medium | Validate on 5 diverse volunteers; fall back to open-loop if F1 < 0.85 |
+| Users confuse inhale/exhale cues | Low | Medium | Distinct single vs double pulse; app shows legend; first session includes 30 s tutorial |
+| PPG RMSSD invalid during/after movement | High | High | Instruct seated stillness; discard sessions with motion artifact (IMU threshold) |
+| Schafer 2013: PPG overestimates variability at rest | Medium | Medium | Report RMSSD as "PPG-derived", not ECG-equivalent; no clinical claims |
+| Nidec NLV02H specs unverified | Low | Medium | Order samples, measure resonance frequency and dimensions before PCB layout |
+| No medical benefit proven | — | — | Wellness positioning only; no diagnosis/treatment claims |
 
 ## Open questions
 
-1. **Long-term adherence**: Will users keep the chest belt or phone-on-chest habit beyond 2 weeks?
-2. **Ratio durability**: Does 4:6 remain tolerable/effective after 4 weeks, or do users drift to 1:1?
-3. **ADHD subgroup**: The Doppel 2024 RCT (n=110, ADHD, 8 weeks, HR-linked vs fixed vibration) found improvement on CAARS-Inattentive (d=0.38, p=0.02) but not hyperactivity. Our band cues breathing, not HR. A separate pilot in ADHD (n=30) would be needed before any focus-related wording.
-4. **Sleep architecture**: Does 5-min pre-sleep pacing change sleep-stage distribution? (Actigraphy only in pilot; PSG needed.)
-5. **Manufacturing yield**: PVDF belt connector reliability over 500 insertions.
-6. **Regulatory**: Confirm FCC ID (BLE), CE (RED), RoHS. No FDA 510(k) — wellness classification.
+1. **Cue salience**: Is 50 ms / 180 Hz single vs double pulse discriminable at wrist for >90% of users? Test with 10 naive users before pilot.
+2. **Chest belt attachment**: Snap-on elastic strap vs adhesive patch — which stays put during 5 min seated breathing?
+3. **Phone-on-chest filter**: Adaptive threshold parameters (0.05–0.5 Hz bandpass, peak prominence) need tuning on real data; collect 5 volunteers' data first.
+4. **Default ratio generalizability**: 4:6 inhale:exhale (6 breaths/min) is conservative. Should default be personalized by height/sex (taller → slower resonance)?
+5. **Long-term adherence**: Does the gentle glow sustain use beyond 2 weeks? Needs 4-week field test.
+6. **ADHD subgroup**: Pilot excludes ADHD; separate pilot needed if targeting focus/calm for ADHD (Doppel 2024: n=110, 8 weeks, HR-linked vibration vs fixed-rate comparator; reported focus/anxiety benefits but vibration was cardiac-synchronous, not breathing-cued).
 
 ## What makes it new
 
-| Feature | Existing (critic's closest) | RHB |
-|---------|----------------------------|-----|
-| Cue pattern | Fixed-rate vibration (Doppel, pneumatic clip) | Configurable exhale:inhale ratio (default 4:6) with distinct phase-change pulses |
-| Adherence sensing | None (open-loop only) | Optional chest PVDF belt OR phone-on-chest IMU — both detect actual respiratory phase |
-| Ratio personalization | Claimed from 1-min wrist RMSSD (unreliable) | Manual only; app shows 7-day RMSSD trend for self-experiment |
-| Progress feedback | None or streak counters | Single soft glow after 5 breaths within ±15% target — no gamification |
-| Evidence base | Mixed; fixed rate ignores resonance shift | Default 4:6 from Bae 2021 (exhale-longer benefit) + Van Diest 2014; adjustable to 1:1–1:3 |
-| Medical claims | Some imply treatment | Explicit wellness-only; no diagnosis/treatment claims |
+- **Ratio-first, not rate-first**: Cues exhale:inhale ratio (default 1.5:1 exhale:inhale) at user-chosen total cycle (8–14 s), not a fixed breaths-per-minute. Matches Bae 2021 (ratio matters) and Van Diest 2014 (long exhale raises HF).
+- **No auto-tuning from noisy wrist HRV**: Drops the unreliable "personalized resonance" claim [Suminska 2026; Capdevila 2021 shows resonance shifts 67% between sessions].
+- **Optional verification, not mandatory**: Chest belt or phone-on-chest adds adherence data; band works open-loop if user prefers simplicity.
+- **Progress signal is binary and sparse**: One glow after 5 good breaths — no streaks, scores, or gamification.
+- **Wellness positioning with honest citations**: Every claim names the study, n, and limitation.
 
 ## Viability
 
-**Who it helps**: Adults seeking a screen-free tool to practice slow, ratio-guided breathing for calm, focus, or sleep onset. Not for diagnosed conditions. May appeal to ADHD adults (Doppel 2024 shows HR-linked vibration helped inattention; our mechanism differs — breathing pace vs HR entrainment — so separate evidence needed).
+**Who it helps**: Adults seeking a screen-free tool to practice extended-exhale breathing for calm, focus, or sleep onset. Not a medical device; no ADHD, anxiety, or insomnia claims.
 
 **What it takes to build**:
-- EE: 1 senior (nRF52840, BLE, analog front-end for PVDF), 1 junior (PCB, bring-up) — 3 months
-- FW: 1 engineer (Zephyr, haptic waveforms, phase detection, BLE GATT, DFU) — 3 months
-- ME: 1 engineer (enclosure, strap, PVDF belt integration, IP68) — 2 months
-- App: 1 dev (React Native, BLE, charts, local DB) — 2 months
-- Pilot: 1 research coordinator + $8k participant compensation — 2 months
+- Firmware: ~8 weeks (Zephyr RTOS, BLE GATT, haptic waveforms, peak detection for phone IMU)
+- Hardware: 2 PCB spins (4–6 weeks each), enclosure mold (6 weeks), chest belt prototype (3 weeks)
+- App: 6 weeks (React Native, BLE, SQLite, charts)
+- Pilot: 8 weeks (recruitment, 3-session crossover, analysis)
 
-**Rough BOM (1k units)**:
-- MCU + BLE: $3.20
-- LRA + driver: $1.80
-- IMU: $0.90
-- Battery + PMIC + USB-C: $1.50
-- LED, button, passives: $0.40
-- Enclosure + strap: $2.10
-- PVDF belt (optional accessory): $4.50
-- PCB + assembly + test: $2.00
-- **Total band**: ~$12.00 | **Band + belt**: ~$16.50
+**Rough cost (1k units)**:
+- BOM: $18–22 (MCU $6, LRA $3, driver $1.5, IMU $1.5, battery $2, PMIC $1, connectors $2, enclosure $3, strap $1, PCB/assembly $2)
+- Chest belt (optional): $8–12 (PVDF $3, cable $1, strap $1, gain board $2, connector $1)
+- Tooling (mold + test fixtures): $12k–18k amortized
+- Firmware/app dev: $60k–90k (contract)
+- Pilot: $15k–20k (incentives, PPG validation, stats)
 
-**Retail target**: $89–119 (band), $129–149 (band + belt). Margin ≥ 3.5× BOM.
-
-**Easiest first test**: Build 5 prototype bands (open-loop only, no chest belt). Run 5-person, 3-night within-subject pilot (band 4:6 vs no band) measuring morning RMSSD (phone PPG) and GAD-2. Cost: ~$2k parts, 2 weeks. If RMSSD trend positive (d > 0.3) and usability good, proceed to chest-belt integration.
-
----
-
-*Evidence cited*: Bae 2021 (n=28, 2:1 target → achieved 1.33, ↑RMSSD/HF-HRV); Van Diest 2014 (n=30, 3:7 → ↑HF); Meehan & Shaffer 2024 (n=42, 1:2 vs 1:1 no diff); Goessl 2017 (24 studies, g≈0.8 self-report stress/anxiety, resonance shifts 67%); Vaschillo 2002 (resonance 0.055–0.11 Hz); Schafer 2013 (PPG≈ECG at rest); Doppel 2017 (RCT, heartbeat vibration ↓anxiety); Doppel 2024 (n=110 ADHD, 8 weeks, HR-linked vs fixed, CAARS-Inattentive d=0.38); Suminska 2026 (no gain from short-term HRV tuning); Lehrer 2020 (58 RCTs, small-moderate effects). All human studies; no animal data.
-
-*Wellness disclaimer*: The Ratio-Guided Breath Haptic Band is a wellness device for guided breathing practice. It does not diagnose, treat, cure, or prevent any medical condition, including ADHD, anxiety disorders, or sleep disorders. Benefits described are supported only by the specific studies named above.
+**Easiest first test**: Breadboard nRF52840 + DRV2605L + LRA (any 180 Hz coin motor). Firmware: output single pulse (50 ms) / double pulse (50+80+50 ms) on button press. Recruit 5 colleagues; ask "which was inhale, which exhale?" after 10 random cues. Target: ≥4/5 correct. If failed, iterate waveform (amplitude, frequency, gap) before PCB.
