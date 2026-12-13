@@ -1,0 +1,1229 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"><title>Queueing the Woolworth Air</title><style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#faf8f5;color:#2d2a26;overflow:hidden;height:100vh;display:flex;flex-direction:column}header{padding:12px 20px;background:#fff;border-bottom:1px solid #e8e4dd;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}header h1{font-size:1.1rem;font-weight:600;letter-spacing:0.02em}header .controls{display:flex;gap:8px;flex-wrap:wrap}button{padding:8px 14px;border:1px solid #c9b896;background:#fff;color:#2d2a26;font-size:0.8rem;border-radius:4px;cursor:pointer;transition:all 0.15s}button:hover{background:#f5f0e8;border-color:#a89472}button:active{background:#e8dfd4}button.primary{background:#2d2a26;color:#fff;border-color:#2d2a26}button.primary:hover{background:#1a1816}button:disabled{opacity:0.4;cursor:not-allowed}.main{flex:1;display:flex;overflow:hidden}.pane{flex:1;position:relative;background:#fff}.pane.left{border-right:1px solid #e8e4dd}.pane canvas{display:block;width:100%;height:100%}.pane .overlay{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none}.pane .title{background:rgba(255,255,255,0.95);padding:6px 10px;border-radius:4px;font-size:0.75rem;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#6b5b4a;box-shadow:0 2px 8px rgba(0,0,0,0.08);pointer-events:auto}.pane .stats{display:flex;gap:12px;flex-wrap:wrap;pointer-events:auto}.stat{background:rgba(255,255,255,0.95);padding:4px 10px;border-radius:4px;font-size:0.65rem;font-family:ui-monospace,monospace;color:#4a4035;box-shadow:0 2px 8px rgba(0,0,0,0.08)}.equations{height:140px;background:#fdfbf7;border-top:1px solid #e8e4dd;padding:12px 20px;overflow:auto;font-family:ui-monospace,monospace;font-size:0.7rem;line-height:1.6;color:#3d352c}.equations .matrix{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px;margin-top:8px}.equations .row{display:contents}.equations .cell{background:#fff;border:1px solid #e0d8cc;padding:2px 6px;border-radius:3px;text-align:center}.equations .cell.highlight{background:#fff3d6;border-color:#d4a843}.equations .cell.changed{animation:flash 0.5s ease}@keyframes flash{0%,100%{background:#fff3d6}50%{background:#ffe8a3}}.legend{display:flex;gap:16px;flex-wrap:wrap;padding:8px 12px;background:#fff;border-top:1px solid #e8e4dd;font-size:0.65rem;color:#5a5045}.legend-item{display:flex;align-items:center;gap:6px}.legend-swatch{width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,0.1)}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:#2d2a26;color:#fff;padding:12px 24px;border-radius:6px;font-size:0.8rem;opacity:0;transition:all 0.3s ease;z-index:100;pointer-events:none}.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}@media(max-width:900px){.main{flex-direction:column}.pane.left{border-right:none;border-bottom:1px solid #e8e4dd}.equations{height:120px}}</style></head><body><header><h1>Queueing the Woolworth Air</h1><div class="controls"><button id="verifyBtn" class="primary">Verify Product-Form (10⁶ events)</button><button id="leakToggle">Auditory Leaks: ON</button><button id="speedBtn">Speed: 1×</button><button id="resetBtn">Reset</button></div></header><div class="main"><div class="pane left" id="leftPane"><canvas id="leftCanvas"></canvas><div class="overlay"><div class="title">Woolworth Building — Lexington, 1946</div><div class="stats"><span class="stat" id="leftTime">Sim: 0.0h</span><span class="stat" id="leftParticles">Particles: 0</span><span class="stat" id="leftThroughput">Throughput: 0/s</span></div></div></div><div class="pane right" id="rightPane"><canvas id="rightCanvas"></canvas><div class="overlay"><div class="title">SMR Neurofeedback Headband — Spindle Queue</div><div class="stats"><span class="stat" id="rightTime">Sim: 0.0h</span><span class="stat" id="rightSpindles">Spindles: 0</span><span class="stat" id="rightThroughput">Consolidated: 0</span></div></div></div></div><div class="equations" id="equations"><div>Traffic Equations: λ = λP, π = πP  |  Product-form: πᵢ = C ∏ (λⱼ/μⱼ)ⁿⁱⱼ</div><div class="matrix" id="matrixDisplay"></div></div><div class="legend" id="legend"></div><div class="toast" id="toast"></div><script>
+// ============================================
+// QUEUEING NETWORK ENGINE
+// ============================================
+class QueueingNetwork {
+  constructor(numNodes, routingMatrix, serviceRates, externalArrivals) {
+    this.N = numNodes;
+    this.P = routingMatrix; // N x N
+    this.mu = serviceRates; // length N
+    this.gamma = externalArrivals; // length N
+    this.lambda = new Array(this.N).fill(0); // total arrival rates
+    this.pi = new Array(this.N).fill(0); // stationary distribution
+    this.n = new Array(this.N).fill(0); // current queue lengths
+    this.solveTrafficEquations();
+  }
+  solveTrafficEquations() {
+    // λ = λP + γ  =>  λ(I - P) = γ  =>  λ = γ(I - P)⁻¹
+    const N = this.N;
+    const A = Array.from({length:N},()=>new Array(N).fill(0));
+    for(let i=0;i<N;i++){
+      for(let j=0;j<N;j++){
+        A[i][j] = (i===j?1:0) - this.P[j][i]; // transpose for λ = λP
+      }
+    }
+    const b = [...this.gamma];
+    // Gaussian elimination
+    for(let col=0;col<N;col++){
+      let pivot=col;
+      for(let r=col+1;r<N;r++) if(Math.abs(A[r][col])>Math.abs(A[pivot][col])) pivot=r;
+      if(Math.abs(A[pivot][col])<1e-12) continue;
+      if(pivot!==col){[A[col],A[pivot]]=[A[pivot],A[col]];[b[col],b[pivot]]=[b[pivot],b[col]];}
+      const div=A[col][col];
+      for(let c=col;c<N;c++) A[col][c]/=div;
+      b[col]/=div;
+      for(let r=0;r<N;r++){
+        if(r===col) continue;
+        const f=A[r][col];
+        for(let c=col;c<N;c++) A[r][c]-=f*A[col][c];
+        b[r]-=f*b[col];
+      }
+    }
+    this.lambda = b;
+    // Product-form: πᵢ proportional to ∏(λⱼ/μⱼ)ⁿⁱⱼ for each state
+    // For open Jackson network: π(n) = ∏ πᵢ(nᵢ) where πᵢ(nᵢ) = (1-ρᵢ)ρᵢⁿⁱ, ρᵢ=λᵢ/μᵢ
+    this.rho = this.lambda.map((l,i)=>l/this.mu[i]);
+    // Normalize marginal distributions
+    this.pi = this.rho.map(r=>r<1?1-r:0);
+    const sum=this.pi.reduce((a,b)=>a+b,0);
+    if(sum>0) this.pi=this.pi.map(v=>v/sum);
+  }
+  getStationary() { return this.pi; }
+  getRho() { return this.rho; }
+  getLambda() { return this.lambda; }
+  // Theoretical throughput at node i
+  getThroughput(i) { return this.lambda[i]; }
+}
+
+// ============================================
+// WOOLWORTH BUILDING SIMULATION (LEFT PANE)
+// ============================================
+const DEPARTMENTS = [
+  {name:"Notions", scent:"rose", color:[0xe8,0x6c,0x8a], x:0.08,y:0.15,w:0.18,h:0.22, grille:{x:0.17,y:0.37}},
+  {name:"Lunch Counter", scent:"roasted bean", color:[0x8b,0x5a,0x2b], x:0.30,y:0.12,w:0.22,h:0.25, grille:{x:0.41,y:0.37}},
+  {name:"Fabrics", scent:"beeswax", color:[0xd4,0xa8,0x43], x:0.58,y:0.15,w:0.18,h:0.22, grille:{x:0.67,y:0.37}},
+  {name:"Shoes", scent:"leather", color:[0x6b,0x40,0x2b], x:0.80,y:0.12,w:0.15,h:0.25, grille:{x:0.87,y:0.37}},
+  {name:"Cosmetics", scent:"talc", color:[0xf0,0xe8,0xe0], x:0.08,y:0.55,w:0.20,h:0.28, grille:{x:0.18,y:0.83}},
+  {name:"Toys", scent:"plastic", color:[0xa8,0x78,0x50], x:0.35,y:0.58,w:0.25,h:0.25, grille:{x:0.47,y:0.83}},
+  {name:"Hardware", scent:"oil", color:[0x3d,0x35,0x2c], x:0.68,y:0.55,w:0.27,h:0.28, grille:{x:0.81,y:0.83}}
+];
+const SCENT_COLORS = DEPARTMENTS.map(d=>d.color);
+const SCENT_NAMES = DEPARTMENTS.map(d=>d.scent);
+const NUM_SCENTS = DEPARTMENTS.length;
+
+// Duct network: 7 grilles -> 3 junctions -> central plenum -> exhaust
+// Nodes: 0-6 grilles, 7-9 junctions, 10 plenum, 11 exhaust
+const DUCT_NODES = 12;
+const GRILLE_NODES = 7;
+const PLENUM_NODE = 10;
+const EXHAUST_NODE = 11;
+
+function buildRoutingMatrix() {
+  const N = DUCT_NODES;
+  const P = Array.from({length:N},()=>new Array(N).fill(0));
+  // Grilles to junctions (probabilistic routing)
+  const grilleToJunction = [
+    [0.6,0.3,0.1], [0.2,0.7,0.1], [0.1,0.4,0.5],
+    [0.3,0.2,0.5], [0.5,0.4,0.1], [0.2,0.5,0.3], [0.1,0.3,0.6]
+  ];
+  for(let i=0;i<7;i++){
+    for(let j=0;j<3;j++) P[i][7+j] = grilleToJunction[i][j];
+  }
+  // Junctions to plenum
+  for(let j=0;j<3;j++) P[7+j][PLENUM_NODE] = 1.0;
+  // Plenum to exhaust (with recirculation 0.15)
+  P[PLENUM_NODE][EXHAUST_NODE] = 0.85;
+  P[PLENUM_NODE][PLENUM_NODE] = 0.15;
+  // Exhaust absorbs
+  P[EXHAUST_NODE][EXHAUST_NODE] = 1.0;
+  return P;
+}
+const ROUTING_MATRIX = buildRoutingMatrix();
+
+// Service rates (capacity) per node - adjustable via interaction
+let serviceRates = [
+  120, 100, 110, 90, 130, 95, 85,  // grilles
+  300, 300, 300,  // junctions
+  500,  // plenum
+  1000  // exhaust
+];
+
+// External arrivals: particles emitted from customer paths
+let externalArrivals = [
+  45, 38, 42, 35, 50, 30, 28,  // grilles
+  0,0,0,0,0  // internal nodes
+];
+
+const woolworthNet = new QueueingNetwork(DUCT_NODES, ROUTING_MATRIX, serviceRates, externalArrivals);
+
+// Particle simulation
+class Particle {
+  constructor(scentIdx, node, x, y) {
+    this.scent = scentIdx;
+    this.node = node;
+    this.x = x;
+    this.y = y;
+    this.targetX = x;
+    this.targetY = y;
+    this.speed = 0.02 + Math.random()*0.015;
+    this.age = 0;
+    this.size = 3 + Math.random()*2;
+    this.alpha = 1;
+  }
+}
+
+let leftParticles = [];
+let leftNodePos = [];
+let leftHistogram = new Array(NUM_SCENTS).fill(0);
+let leftTotalParticles = 0;
+let leftThroughput = 0;
+let leftSimTime = 0;
+
+function computeNodePositions(width, height) {
+  const pos = [];
+  // Grilles
+  DEPARTMENTS.forEach((d,i)=>{ pos.push({x:d.grille.x*width, y:d.grille.y*height}); });
+  // Junctions
+  pos.push({x:0.25*width, y:0.5*height});
+  pos.push({x:0.50*width, y:0.5*height});
+  pos.push({x:0.75*width, y:0.5*height});
+  // Plenum
+  pos.push({x:0.5*width, y:0.7*height});
+  // Exhaust
+  pos.push({x:0.5*width, y:0.9*height});
+  return pos;
+}
+
+function spawnLeftParticle() {
+  // Weighted by external arrivals
+  const total = externalArrivals.slice(0,7).reduce((a,b)=>a+b,0);
+  let r = Math.random()*total;
+  for(let i=0;i<7;i++){
+    r -= externalArrivals[i];
+    if(r<=0){
+      const d = DEPARTMENTS[i];
+      const canvas = document.getElementById('leftCanvas');
+      const x = (d.x + Math.random()*d.w) * canvas.width;
+      const y = (d.y + Math.random()*d.h) * canvas.height;
+      leftParticles.push(new Particle(i, i, x, y));
+      leftTotalParticles++;
+      break;
+    }
+  }
+}
+
+function updateLeftParticles(dt) {
+  const canvas = document.getElementById('leftCanvas');
+  leftNodePos = computeNodePositions(canvas.width, canvas.height);
+  
+  // Move particles toward their node's target
+  for(let p of leftParticles){
+    const target = leftNodePos[p.node];
+    if(target){
+      p.targetX = target.x;
+      p.targetY = target.y;
+      const dx = p.targetX - p.x;
+      const dy = p.targetY - p.y;
+      const dist = Math.hypot(dx, dy);
+      if(dist > 2){
+        p.x += dx/dist * p.speed * canvas.width * dt * 60;
+        p.y += dy/dist * p.speed * canvas.height * dt * 60;
+      } else {
+        // At node - route to next
+        if(p.node < DUCT_NODES-1){
+          const probs = ROUTING_MATRIX[p.node];
+          let r = Math.random(), cum = 0, next = p.node;
+          for(let j=0;j<DUCT_NODES;j++){
+            cum += probs[j];
+            if(r <= cum){ next = j; break; }
+          }
+          if(next !== p.node){
+            p.node = next;
+            // Add slight jitter
+            p.x += (Math.random()-0.5)*10;
+            p.y += (Math.random()-0.5)*10;
+          }
+        }
+        // At plenum - mix scent into histogram
+        if(p.node === PLENUM_NODE){
+          leftHistogram[p.scent]++;
+        }
+        // At exhaust - remove
+        if(p.node === EXHAUST_NODE){
+          p.alpha = 0;
+          leftThroughput++;
+        }
+      }
+    }
+    p.age += dt;
+    if(p.age > 30) p.alpha *= 0.995;
+  }
+  // Remove exhausted
+  leftParticles = leftParticles.filter(p=>p.alpha>0.02 && p.node!==EXHAUST_NODE);
+}
+
+function drawLeft(ctx, width, height) {
+  ctx.clearRect(0,0,width,height);
+  // Background
+  ctx.fillStyle = '#fdfbf7';
+  ctx.fillRect(0,0,width,height);
+  
+  // Departments
+  DEPARTMENTS.forEach((d,i)=>{ 
+    ctx.fillStyle = `rgba(${d.color[0]},${d.color[1]},${d.color[2]},0.12)`;
+    ctx.fillRect(d.x*width, d.y*height, d.w*width, d.h*height);
+    ctx.strokeStyle = `rgba(${d.color[0]},${d.color[1]},${d.color[2]},0.3)`;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(d.x*width, d.y*height, d.w*width, d.h*height);
+    // Label
+    ctx.fillStyle = '#4a4035';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(d.name, (d.x+d.w/2)*width, (d.y-0.01)*height);
+    // Grille
+    const gx = d.grille.x*width, gy = d.grille.y*height;
+    ctx.fillStyle = `rgba(${d.color[0]},${d.color[1]},${d.color[2]},0.5)`;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 8, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${d.color[0]},${d.color[1]},${d.color[2]},0.8)`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+  
+  // Ducts (edges with capacity visualization)
+  ctx.lineWidth = 2;
+  // Grilles to junctions
+  for(let i=0;i<7;i++){
+    const from = leftNodePos[i];
+    for(let j=0;j<3;j++){
+      const prob = ROUTING_MATRIX[i][7+j];
+      if(prob>0){
+        const to = leftNodePos[7+j];
+        ctx.strokeStyle = `rgba(120,100,80,${0.15+prob*0.3})`;
+        ctx.lineWidth = 1 + prob*3;
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.quadraticCurveTo((from.x+to.x)/2, from.y-30, to.x, to.y);
+        ctx.stroke();
+      }
+    }
+  }
+  // Junctions to plenum
+  for(let j=0;j<3;j++){
+    const from = leftNodePos[7+j];
+    const to = leftNodePos[PLENUM_NODE];
+    ctx.strokeStyle = 'rgba(120,100,80,0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+  // Plenum to exhaust
+  {
+    const from = leftNodePos[PLENUM_NODE];
+    const to = leftNodePos[EXHAUST_NODE];
+    ctx.strokeStyle = 'rgba(120,100,80,0.5)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+  
+  // Junction nodes
+  for(let j=0;j<3;j++){
+    const n = leftNodePos[7+j];
+    ctx.fillStyle = '#c9b896';
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 10, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = '#a89472';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  // Plenum
+  {
+    const n = leftNodePos[PLENUM_NODE];
+    ctx.fillStyle = '#e8dfd4';
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 22, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = '#c9b896';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Mix indicator
+    const total = leftHistogram.reduce((a,b)=>a+b,1);
+    SCENT_COLORS.forEach((c,i)=>{ 
+      const frac = leftHistogram[i]/total;
+      if(frac>0.01){
+        ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${0.3+frac*0.5})`;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 18*frac+4, 0, Math.PI*2);
+        ctx.fill();
+      }
+    });
+  }
+  // Exhaust
+  {
+    const n = leftNodePos[EXHAUST_NODE];
+    ctx.fillStyle = '#3d352c';
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 14, 0, Math.PI*2);
+    ctx.fill();
+  }
+  
+  // Particles
+  leftParticles.forEach(p=>{
+    const c = SCENT_COLORS[p.scent];
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  
+  // Histogram overlay (top right)
+  drawLeftHistogram(ctx, width, height);
+}
+
+function drawLeftHistogram(ctx, width, height) {
+  const hx = width - 160, hy = 20, hw = 140, hh = 180;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fillRect(hx, hy, hw, hh);
+  ctx.strokeStyle = '#e8e4dd';
+  ctx.strokeRect(hx, hy, hw, hh);
+  
+  const total = leftHistogram.reduce((a,b)=>a+b,1);
+  const maxH = hh - 30;
+  SCENT_COLORS.forEach((c,i)=>{ 
+    const frac = leftHistogram[i]/total;
+    const bh = frac * maxH;
+    const bx = hx + 10 + i*18;
+    const by = hy + hh - 20 - bh;
+    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+    ctx.fillRect(bx, by, 14, bh);
+    ctx.fillStyle = '#4a4035';
+    ctx.font = '8px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(SCENT_NAMES[i].substring(0,4), bx+7, hy+hh-4);
+    ctx.fillText((frac*100).toFixed(1)+'%', bx+7, by-2);
+  });
+  ctx.fillStyle = '#6b5b4a';
+  ctx.font = 'bold 9px system-ui';
+  ctx.textAlign = 'left';
+  ctx.fillText('Olfactory Signature', hx+8, hy+14);
+}
+
+// ============================================
+// SMR HEADBAND SIMULATION (RIGHT PANE)
+// ============================================
+// Same routing matrix structure but interpreted differently:
+// Nodes: 0=spindle arrival, 1=silent-window gate, 2=consolidation buffer, 3=blocked/leak, 4=absorbing
+const SMR_NODES = 5;
+const SPINDLE_ARRIVAL = 0;
+const SILENT_GATE = 1;
+const CONSOLIDATION = 2;
+const BLOCKED = 3;
+const ABSORBING = 4;
+
+function buildSMRRouting() {
+  const N = SMR_NODES;
+  const P = Array.from({length:N},()=>new Array(N).fill(0));
+  // Spindles arrive at gate
+  P[SPINDLE_ARRIVAL][SILENT_GATE] = 1.0;
+  // Gate: probabilistic - depends on audio state (handled in sim)
+  // Base routing: 70% pass, 30% blocked (when leaks active)
+  P[SILENT_GATE][CONSOLIDATION] = 0.7;
+  P[SILENT_GATE][BLOCKED] = 0.3;
+  // Consolidation -> absorbing
+  P[CONSOLIDATION][ABSORBING] = 1.0;
+  // Blocked -> absorbing
+  P[BLOCKED][ABSORBING] = 1.0;
+  // Absorbing stays
+  P[ABSORBING][ABSORBING] = 1.0;
+  return P;
+}
+const SMR_ROUTING = buildSMRRouting();
+
+// Service rates for SMR
+let smrServiceRates = [1000, 200, 50, 100, 1000];
+let smrExternalArrivals = [2.5, 0, 0, 0, 0]; // spindles per second
+
+const smrNet = new QueueingNetwork(SMR_NODES, SMR_ROUTING, smrServiceRates, smrExternalArrivals);
+
+class SpindleEvent {
+  constructor(time, type, data={}) {
+    this.time = time;
+    this.type = type; // 'arrival', 'gate_open', 'gate_close', 'consolidated', 'blocked'
+    this.data = data;
+    this.y = 0;
+    this.alpha = 1;
+    this.scale = 1;
+  }
+}
+
+let rightEvents = [];
+let rightConsolidated = 0;
+let rightBlocked = 0;
+let rightSpindleCount = 0;
+let rightSimTime = 0;
+let silentWindowOpen = true;
+let silentWindowTimer = 0;
+let audioRMS = 0;
+let auditoryLeaksEnabled = true;
+let nextLeakTime = 0;
+
+function generateLeakSchedule() {
+  // Poisson leaks every 8-20 seconds
+  nextLeakTime = rightSimTime + 8 + Math.random()*12;
+}
+
+generateLeakSchedule();
+
+function updateRightSimulation(dt) {
+  rightSimTime += dt;
+  
+  // Audio RMS simulation
+  // Base HVAC hum
+  audioRMS = 18 + Math.sin(rightSimTime*0.5)*3 + Math.random()*4;
+  
+  // Auditory leaks
+  if(auditoryLeaksEnabled && rightSimTime >= nextLeakTime){
+    audioRMS = 45 + Math.random()*20; // cough, truck, chime
+    generateLeakSchedule();
+  }
+  
+  // Silent window logic: need ≥500ms below 25 dB
+  if(audioRMS < 25){
+    silentWindowTimer += dt;
+    if(silentWindowTimer >= 0.5 && !silentWindowOpen){
+      silentWindowOpen = true;
+      rightEvents.push(new SpindleEvent(rightSimTime, 'gate_open'));
+    }
+  } else {
+    if(silentWindowOpen){
+      silentWindowOpen = false;
+      rightEvents.push(new SpindleEvent(rightSimTime, 'gate_close'));
+    }
+    silentWindowTimer = 0;
+  }
+  
+  // Spindle arrivals (Poisson ~2.5/sec during sleep)
+  const arrivalRate = smrExternalArrivals[0];
+  if(Math.random() < arrivalRate * dt){
+    rightSpindleCount++;
+    rightEvents.push(new SpindleEvent(rightSimTime, 'arrival'));
+    
+    // Process through gate immediately
+    if(silentWindowOpen){
+      // Consolidated
+      rightConsolidated++;
+      rightEvents.push(new SpindleEvent(rightSimTime, 'consolidated'));
+      // Trigger bell sound
+      playBell();
+    } else {
+      // Blocked by leak
+      rightBlocked++;
+      rightEvents.push(new SpindleEvent(rightSimTime, 'blocked'));
+    }
+  }
+  
+  // Update event animations
+  rightEvents.forEach(e=>{
+    e.alpha -= dt * 0.8;
+    e.scale += dt * 0.5;
+  });
+  rightEvents = rightEvents.filter(e=>e.alpha>0);
+}
+
+function drawRight(ctx, width, height) {
+  ctx.clearRect(0,0,width,height);
+  ctx.fillStyle = '#fdfbf7';
+  ctx.fillRect(0,0,width,height);
+  
+  // Timeline area
+  const tlTop = 40, tlBottom = height - 120, tlHeight = tlBottom - tlTop;
+  const timeWindow = 10; // seconds visible
+  const pxPerSec = width / timeWindow;
+  const nowX = width * 0.5; // center = now
+  
+  // Grid
+  ctx.strokeStyle = '#f0ebe3';
+  ctx.lineWidth = 1;
+  for(let t=0; t<=timeWindow; t++){
+    const x = nowX - (rightSimTime%timeWindow - t)*pxPerSec;
+    if(x>0 && x<width){
+      ctx.beginPath();
+      ctx.moveTo(x, tlTop);
+      ctx.lineTo(x, tlBottom);
+      ctx.stroke();
+      if(t%2===0){
+        ctx.fillStyle = '#a89472';
+        ctx.font = '9px ui-monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${(rightSimTime - (rightSimTime%timeWindow) + t).toFixed(0)}s`, x, tlTop-6);
+      }
+    }
+  }
+  
+  // Silent window indicator
+  ctx.fillStyle = silentWindowOpen ? 'rgba(0,180,100,0.15)' : 'rgba(220,60,60,0.1)';
+  ctx.fillRect(0, tlTop, width, tlHeight);
+  
+  // Gate line
+  const gateY = tlTop + tlHeight * 0.3;
+  ctx.strokeStyle = silentWindowOpen ? '#2d8a4e' : '#c03030';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8,4]);
+  ctx.beginPath();
+  ctx.moveTo(0, gateY);
+  ctx.lineTo(width, gateY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Consolidation buffer zone
+  const bufY = tlTop + tlHeight * 0.7;
+  ctx.fillStyle = 'rgba(0,180,160,0.1)';
+  ctx.fillRect(0, bufY, width, tlBottom - bufY);
+  ctx.strokeStyle = '#00b4a0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, bufY);
+  ctx.lineTo(width, bufY);
+  ctx.stroke();
+  
+  // Labels
+  ctx.fillStyle = '#6b5b4a';
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'left';
+  ctx.fillText('SILENT WINDOW GATE (RMS < 25 dB ≥ 500ms)', 12, gateY - 8);
+  ctx.fillText('CONSOLIDATION BUFFER', 12, bufY - 8);
+  
+  // RMS trace (bottom)
+  const rmsTop = height - 100, rmsHeight = 80;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, rmsTop, width, rmsHeight);
+  ctx.strokeStyle = '#e8e4dd';
+  ctx.strokeRect(0, rmsTop, width, rmsHeight);
+  
+  // Draw RMS history (simplified)
+  ctx.strokeStyle = audioRMS < 25 ? '#2d8a4e' : '#c03030';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const rmsX = nowX;
+  const rmsY = rmsTop + rmsHeight - Math.min(audioRMS/60, 1) * rmsHeight;
+  ctx.moveTo(rmsX-20, rmsTop+rmsHeight/2);
+  ctx.lineTo(rmsX, rmsY);
+  ctx.stroke();
+  
+  // Threshold line
+  ctx.strokeStyle = '#a89472';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  const threshY = rmsTop + rmsHeight - (25/60)*rmsHeight;
+  ctx.moveTo(0, threshY);
+  ctx.lineTo(width, threshY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#a89472';
+  ctx.font = '8px system-ui';
+  ctx.fillText('25 dB threshold', 8, threshY-4);
+  
+  // Spindle events (gold arcs)
+  rightEvents.forEach(e=>{
+    const eventX = nowX - (rightSimTime - e.time) * pxPerSec;
+    if(eventX < -50 || eventX > width+50) return;
+    
+    ctx.globalAlpha = e.alpha;
+    if(e.type === 'arrival'){
+      // Gold arc arriving at gate
+      ctx.strokeStyle = '#d4a843';
+      ctx.lineWidth = 2 * e.scale;
+      ctx.beginPath();
+      ctx.arc(eventX, gateY, 15*e.scale, -Math.PI, 0);
+      ctx.stroke();
+      // Spindle burst representation
+      ctx.fillStyle = '#d4a843';
+      for(let i=0;i<5;i++){
+        const bx = eventX + (Math.random()-0.5)*30;
+        const by = gateY - 20 - Math.random()*15;
+        ctx.fillRect(bx, by, 2, 8);
+      }
+    } else if(e.type === 'consolidated'){
+      // Teal glow entering buffer
+      ctx.fillStyle = `rgba(0,180,160,${0.6*e.alpha})`;
+      ctx.beginPath();
+      ctx.arc(eventX, bufY + 20, 20*e.scale, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(0,180,160,${0.8*e.alpha})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if(e.type === 'blocked'){
+      // Red flash
+      ctx.fillStyle = `rgba(220,60,60,${0.7*e.alpha})`;
+      ctx.beginPath();
+      ctx.arc(eventX, gateY, 18*e.scale, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(220,60,60,${e.alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(eventX-12, gateY-12);
+      ctx.lineTo(eventX+12, gateY+12);
+      ctx.moveTo(eventX+12, gateY-12);
+      ctx.lineTo(eventX-12, gateY+12);
+      ctx.stroke();
+    } else if(e.type === 'gate_open'){
+      ctx.strokeStyle = `rgba(45,138,78,${e.alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(eventX, gateY, 25*e.scale, 0, Math.PI*2);
+      ctx.stroke();
+    } else if(e.type === 'gate_close'){
+      ctx.strokeStyle = `rgba(192,48,48,${e.alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(eventX, gateY, 25*e.scale, 0, Math.PI*2);
+      ctx.stroke();
+    }
+  });
+  ctx.globalAlpha = 1;
+  
+  // Current time marker
+  ctx.strokeStyle = '#2d2a26';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(nowX, tlTop);
+  ctx.lineTo(nowX, tlBottom);
+  ctx.stroke();
+  ctx.fillStyle = '#2d2a26';
+  ctx.font = '10px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('NOW', nowX, tlTop-8);
+}
+
+// ============================================
+// AUDIO ENGINE
+// ============================================
+let audioCtx = null;
+let scentOscillators = [];
+let scentGains = [];
+let masterGain = null;
+let hrtfLeft = null, hrtfRight = null;
+let ambientSource = null;
+let ambientBuffer = null;
+
+const SCENT_FREQS = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88]; // C4 major
+
+function initAudio() {
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.15;
+  masterGain.connect(audioCtx.destination);
+  
+  // Scent oscillators (left pane chord)
+  SCENT_FREQS.forEach((freq,i)=>{ 
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const gain = audioCtx.createGain();
+    gain.gain.value = 0;
+    osc.connect(gain).connect(masterGain);
+    osc.start();
+    scentOscillators.push(osc);
+    scentGains.push(gain);
+  });
+  
+  // Generate ambient noise for right pane (binaural)
+  generateAmbientBuffer();
+  startAmbient();
+}
+
+function generateAmbientBuffer() {
+  const duration = 30;
+  const rate = audioCtx.sampleRate;
+  const len = rate * duration;
+  ambientBuffer = audioCtx.createBuffer(2, len, rate);
+  for(let ch=0;ch<2;ch++){
+    const data = ambientBuffer.getChannelData(ch);
+    for(let i=0;i<len;i++){
+      // HVAC hum + street noise
+      const t = i/rate;
+      let val = 0;
+      val += Math.sin(t*120)*0.1; // 60Hz hum
+      val += Math.sin(t*240)*0.05;
+      val += (Math.random()-0.5)*0.02; // white noise
+      // Subtle spatial difference
+      if(ch===1) val += Math.sin(t*0.5)*0.01;
+      data[i] = val;
+    }
+  }
+}
+
+function startAmbient() {
+  if(!ambientBuffer) return;
+  ambientSource = audioCtx.createBufferSource();
+  ambientSource.buffer = ambientBuffer;
+  ambientSource.loop = true;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.08;
+  ambientSource.connect(gain).connect(audioCtx.destination);
+  ambientSource.start();
+}
+
+function updateScentChord() {
+  if(!scentGains.length) return;
+  const total = leftHistogram.reduce((a,b)=>a+b,1);
+  SCENT_FREQS.forEach((freq,i)=>{ 
+    const frac = leftHistogram[i]/total;
+    // Smooth gain changes
+    const targetGain = frac * 0.8;
+    scentGains[i].gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + 0.5);
+  });
+}
+
+function playBell() {
+  if(!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 1.5);
+  gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.5);
+  osc.connect(gain).connect(masterGain);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 1.5);
+}
+
+function playLeakSound(type) {
+  if(!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  if(type==='cough'){
+    osc.type = 'sawtooth';
+    osc.frequency.value = 200;
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+    osc.stop(audioCtx.currentTime + 0.3);
+  } else if(type==='truck'){
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 2);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 2);
+    osc.stop(audioCtx.currentTime + 2);
+  } else {
+    // chime
+    osc.type = 'sine';
+    osc.frequency.value = 1000;
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
+    osc.stop(audioCtx.currentTime + 0.8);
+  }
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+}
+
+// ============================================
+// INTERACTION HANDLING
+// ============================================
+let draggedNode = null;
+let dragStart = {x:0,y:0};
+let simSpeed = 1;
+let lastFrame = 0;
+let running = true;
+
+function getCanvasPos(canvas, e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {x: clientX - rect.left, y: clientY - rect.top};
+}
+
+function hitTestGrille(x, y, width, height) {
+  for(let i=0;i<DEPARTMENTS.length;i++){
+    const d = DEPARTMENTS[i];
+    const gx = d.grille.x * width;
+    const gy = d.grille.y * height;
+    if(Math.hypot(x-gx, y-gy) < 20) return i;
+  }
+  return -1;
+}
+
+function hitTestJunction(x, y, width, height) {
+  const pos = computeNodePositions(width, height);
+  for(let j=0;j<3;j++){
+    const n = pos[7+j];
+    if(Math.hypot(x-n.x, y-n.y) < 18) return 7+j;
+  }
+  if(Math.hypot(x-pos[PLENUM_NODE].x, y-pos[PLENUM_NODE].y) < 30) return PLENUM_NODE;
+  return -1;
+}
+
+document.getElementById('leftCanvas').addEventListener('mousedown', e=>{
+  initAudio();
+  const pos = getCanvasPos(e.target, e);
+  const grille = hitTestGrille(pos.x, pos.y, e.target.width, e.target.height);
+  if(grille >= 0){
+    draggedNode = {type:'grille', index:grille};
+    dragStart = pos;
+    e.target.style.cursor = 'grabbing';
+    return;
+  }
+  const junction = hitTestJunction(pos.x, pos.y, e.target.width, e.target.height);
+  if(junction >= 0){
+    draggedNode = {type:'junction', index:junction};
+    dragStart = pos;
+    e.target.style.cursor = 'grabbing';
+  }
+});
+
+document.getElementById('leftCanvas').addEventListener('touchstart', e=>{
+  initAudio();
+  const pos = getCanvasPos(e.target, e);
+  const grille = hitTestGrille(pos.x, pos.y, e.target.width, e.target.height);
+  if(grille >= 0) draggedNode = {type:'grille', index:grille};
+  else {
+    const junction = hitTestJunction(pos.x, pos.y, e.target.width, e.target.height);
+    if(junction >= 0) draggedNode = {type:'junction', index:junction};
+  }
+  dragStart = pos;
+}, {passive:true});
+
+window.addEventListener('mousemove', e=>{
+  if(!draggedNode) return;
+  const canvas = document.getElementById('leftCanvas');
+  const pos = getCanvasPos(canvas, e);
+  const dx = pos.x - dragStart.x;
+  const dy = pos.y - dragStart.y;
+  
+  if(draggedNode.type === 'grille'){
+    const d = DEPARTMENTS[draggedNode.index];
+    d.grille.x = Math.max(0.05, Math.min(0.95, d.grille.x + dx/canvas.width));
+    d.grille.y = Math.max(0.05, Math.min(0.95, d.grille.y + dy/canvas.height));
+    dragStart = pos;
+    // Adjust service rate based on y position (higher = more capacity)
+    serviceRates[draggedNode.index] = 50 + (1-d.grille.y)*150;
+    woolworthNet.serviceRates = [...serviceRates];
+    woolworthNet.solveTrafficEquations();
+  } else if(draggedNode.type === 'junction'){
+    // Just visual feedback for now - could adjust routing probs
+    dragStart = pos;
+  }
+});
+
+window.addEventListener('touchmove', e=>{
+  if(!draggedNode) return;
+  const canvas = document.getElementById('leftCanvas');
+  const pos = getCanvasPos(canvas, e);
+  const dx = pos.x - dragStart.x;
+  const dy = pos.y - dragStart.y;
+  if(draggedNode.type === 'grille'){
+    const d = DEPARTMENTS[draggedNode.index];
+    d.grille.x = Math.max(0.05, Math.min(0.95, d.grille.x + dx/canvas.width));
+    d.grille.y = Math.max(0.05, Math.min(0.95, d.grille.y + dy/canvas.height));
+    dragStart = pos;
+    serviceRates[draggedNode.index] = 50 + (1-d.grille.y)*150;
+    woolworthNet.serviceRates = [...serviceRates];
+    woolworthNet.solveTrafficEquations();
+  }
+}, {passive:true});
+
+window.addEventListener('mouseup',()=>{ if(draggedNode){ document.getElementById('leftCanvas').style.cursor=''; draggedNode=null; }});
+window.addEventListener('touchend',()=>{ draggedNode=null; });
+
+// Right pane interaction: tap to trigger manual leak
+const rightCanvas = document.getElementById('rightCanvas');
+rightCanvas.addEventListener('click', e=>{
+  initAudio();
+  const pos = getCanvasPos(rightCanvas, e);
+  const rect = rightCanvas.getBoundingClientRect();
+  const tlTop = 40, tlBottom = rect.height - 120;
+  if(pos.y > tlTop && pos.y < tlBottom){
+    // Trigger a leak at click position
+    playLeakSound(['cough','truck','chime'][Math.floor(Math.random()*3)]);
+    audioRMS = 50;
+    silentWindowOpen = false;
+    silentWindowTimer = 0;
+  }
+});
+rightCanvas.addEventListener('touchstart', e=>{
+  initAudio();
+}, {passive:true});
+
+// Control buttons
+document.getElementById('leakToggle').addEventListener('click',()=>{
+  auditoryLeaksEnabled = !auditoryLeaksEnabled;
+  const btn = document.getElementById('leakToggle');
+  btn.textContent = `Auditory Leaks: ${auditoryLeaksEnabled?'ON':'OFF'}`;
+  if(!auditoryLeaksEnabled) silentWindowOpen = true;
+});
+
+document.getElementById('speedBtn').addEventListener('click',()=>{
+  simSpeed = simSpeed === 1 ? 3 : simSpeed === 3 ? 0.5 : 1;
+  document.getElementById('speedBtn').textContent = `Speed: ${simSpeed}×`;
+});
+
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  leftParticles = [];
+  leftHistogram.fill(0);
+  leftTotalParticles = 0;
+  leftThroughput = 0;
+  leftSimTime = 0;
+  rightEvents = [];
+  rightConsolidated = 0;
+  rightBlocked = 0;
+  rightSpindleCount = 0;
+  rightSimTime = 0;
+  silentWindowOpen = true;
+  silentWindowTimer = 0;
+  generateLeakSchedule();
+  updateMatrixDisplay();
+});
+
+// Verify product-form
+document.getElementById('verifyBtn').addEventListener('click', async()=>{
+  const btn = document.getElementById('verifyBtn');
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+  
+  await runVerification();
+  
+  btn.disabled = false;
+  btn.textContent = 'Verify Product-Form (10⁶ events)';
+});
+
+async function runVerification() {
+  const EVENTS = 1_000_000;
+  
+  // --- Woolworth verification ---
+  const woolworthCounts = new Array(DUCT_NODES).fill(0);
+  let woolworthState = new Array(DUCT_NODES).fill(0);
+  
+  // Simulate discrete events
+  for(let evt=0; evt<EVENTS; evt++){
+    // External arrival
+    const totalGamma = externalArrivals.slice(0,7).reduce((a,b)=>a+b,0);
+    let r = Math.random()*totalGamma;
+    for(let i=0;i<7;i++){
+      r -= externalArrivals[i];
+      if(r<=0){ woolworthState[i]++; break; }
+    }
+    
+    // Service completions & routing
+    for(let i=0;i<DUCT_NODES;i++){
+      if(woolworthState[i]>0 && Math.random() < serviceRates[i]/1000){
+        woolworthState[i]--;
+        // Route
+        const probs = ROUTING_MATRIX[i];
+        let rr = Math.random(), cum=0, next=i;
+        for(let j=0;j<DUCT_NODES;j++){
+          cum += probs[j];
+          if(rr<=cum){ next=j; break; }
+        }
+        if(next !== i) woolworthState[next]++;
+      }
+    }
+    
+    // Record state (after burn-in)
+    if(evt > 10000){
+      woolworthState.forEach((c,idx)=> woolworthCounts[idx] += c);
+    }
+  }
+  
+  const woolworthPi = woolworthCounts.map(c=>c/(EVENTS-10000));
+  const woolworthSum = woolworthPi.reduce((a,b)=>a+b,0);
+  const woolworthPiNorm = woolworthPi.map(v=>v/woolworthSum);
+  
+  // Theoretical product-form for Jackson network
+  const rho = woolworthNet.getRho();
+  const theoryPi = rho.map((r,i)=> r<1 ? (1-r) : 0);
+  const theorySum = theoryPi.reduce((a,b)=>a+b,0);
+  const theoryPiNorm = theoryPi.map(v=>v/theorySum);
+  
+  // --- SMR verification ---
+  const smrCounts = new Array(SMR_NODES).fill(0);
+  let smrState = new Array(SMR_NODES).fill(0);
+  let smrConsolidated = 0;
+  
+  for(let evt=0; evt<EVENTS; evt++){
+    // External arrival
+    if(Math.random() < smrExternalArrivals[0]/1000){
+      smrState[SPINDLE_ARRIVAL]++;
+    }
+    
+    // Process
+    for(let i=0;i<SMR_NODES;i++){
+      if(smrState[i]>0 && Math.random() < smrServiceRates[i]/1000){
+        smrState[i]--;
+        const probs = SMR_ROUTING[i];
+        let rr = Math.random(), cum=0, next=i;
+        for(let j=0;j<SMR_NODES;j++){
+          cum += probs[j];
+          if(rr<=cum){ next=j; break; }
+        }
+        if(next !== i) smrState[next]++;
+        if(next === CONSOLIDATION) smrConsolidated++;
+      }
+    }
+    
+    if(evt > 10000){
+      smrState.forEach((c,idx)=> smrCounts[idx] += c);
+    }
+  }
+  
+  const smrPi = smrCounts.map(c=>c/(EVENTS-10000));
+  const smrSum = smrPi.reduce((a,b)=>a+b,0);
+  const smrPiNorm = smrPi.map(v=>v/smrSum);
+  
+  const smrRho = smrNet.getRho();
+  const smrTheory = smrRho.map((r,i)=> r<1 ? (1-r) : 0);
+  const smrTheorySum = smrTheory.reduce((a,b)=>a+b,0);
+  const smrTheoryNorm = smrTheory.map(v=>v/smrTheorySum);
+  
+  // Check product-form accuracy
+  let maxErrorW = 0, maxErrorS = 0;
+  for(let i=0;i<DUCT_NODES;i++){
+    const err = Math.abs(woolworthPiNorm[i] - theoryPiNorm[i]);
+    if(err > maxErrorW) maxErrorW = err;
+  }
+  for(let i=0;i<SMR_NODES;i++){
+    const err = Math.abs(smrPiNorm[i] - smrTheoryNorm[i]);
+    if(err > maxErrorS) maxErrorS = err;
+  }
+  
+  const spindleRate = smrConsolidated / (EVENTS/1000); // per second
+  
+  showToast(`Verification complete. Woolworth max error: ${(maxErrorW*100).toFixed(3)}%, SMR max error: ${(maxErrorS*100).toFixed(3)}%, Spindle throughput: ${spindleRate.toFixed(2)}/s`);
+  
+  // Highlight matrix cells with errors
+  highlightMatrixErrors(woolworthPiNorm, theoryPiNorm, smrPiNorm, smrTheoryNorm);
+}
+
+function highlightMatrixErrors(wSim, wTheory, sSim, sTheory) {
+  const cells = document.querySelectorAll('#matrixDisplay .cell');
+  cells.forEach((cell, idx)=>{ 
+    cell.classList.remove('highlight', 'changed');
+  });
+  // We'll just flash the equation display
+  document.getElementById('equations').classList.add('changed');
+  setTimeout(()=>document.getElementById('equations').classList.remove('changed'), 2000);
+}
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(()=>toast.classList.remove('show'), 6000);
+}
+
+// ============================================
+// MATRIX DISPLAY
+// ============================================
+function updateMatrixDisplay() {
+  const container = document.getElementById('matrixDisplay');
+  container.innerHTML = '';
+  
+  // Show combined routing matrix (simplified)
+  const N = Math.max(DUCT_NODES, SMR_NODES);
+  const labels = ['λ','π','ρ','μ'];
+  
+  // Headers
+  labels.forEach(l=>{
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.textContent = l;
+    cell.style.fontWeight = 'bold';
+    cell.style.background = '#f5f0e8';
+    container.appendChild(cell);
+  });
+  
+  // Woolworth nodes (first 7 grilles + plenum)
+  const wIndices = [0,1,2,3,4,5,6,10];
+  const wLambda = woolworthNet.getLambda();
+  const wPi = woolworthNet.getStationary();
+  const wRho = woolworthNet.getRho();
+  
+  wIndices.forEach((idx,i)=>{ 
+    [wLambda[idx], wPi[idx], wRho[idx], serviceRates[idx]].forEach((v,ci)=>{ 
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.textContent = ci<3 ? v.toFixed(4) : v;
+      cell.title = `Woolworth node ${idx} (${DEPARTMENTS[idx]?.name||'Plenum'}) ${labels[ci]}`;
+      container.appendChild(cell);
+    });
+  });
+  
+  // Separator
+  labels.forEach(()=>{
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.style.background = '#f5f0e8';
+    container.appendChild(cell);
+  });
+  
+  // SMR nodes
+  const sIndices = [0,1,2,3,4];
+  const sNames = ['Arrival','Gate','Buffer','Blocked','Absorb'];
+  const sLambda = smrNet.getLambda();
+  const sPi = smrNet.getStationary();
+  const sRho = smrNet.getRho();
+  
+  sIndices.forEach((idx,i)=>{ 
+    [sLambda[idx], sPi[idx], sRho[idx], smrServiceRates[idx]].forEach((v,ci)=>{ 
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.textContent = ci<3 ? v.toFixed(4) : v;
+      cell.title = `SMR ${sNames[idx]} ${labels[ci]}`;
+      container.appendChild(cell);
+    });
+  });
+}
+
+// ============================================
+// MAIN LOOP
+// ============================================
+function resizeCanvases() {
+  const left = document.getElementById('leftCanvas');
+  const right = document.getElementById('rightCanvas');
+  const paneWidth = document.querySelector('.pane').clientWidth;
+  const paneHeight = document.querySelector('.pane').clientHeight;
+  const dpr = window.devicePixelRatio || 1;
+  
+  [left, right].forEach(c=>{
+    c.width = paneWidth * dpr;
+    c.height = paneHeight * dpr;
+    c.style.width = paneWidth + 'px';
+    c.style.height = paneHeight + 'px';
+    c.getContext('2d').scale(dpr, dpr);
+  });
+}
+
+function frame(timestamp) {
+  if(!lastFrame) lastFrame = timestamp;
+  const dt = Math.min((timestamp - lastFrame)/1000, 0.1) * simSpeed;
+  lastFrame = timestamp;
+  
+  if(running){
+    // Spawn particles
+    if(Math.random() < 0.3) spawnLeftParticle();
+    
+    updateLeftParticles(dt);
+    updateRightSimulation(dt);
+    updateScentChord();
+    
+    // Update stats
+    document.getElementById('leftTime').textContent = `Sim: ${leftSimTime.toFixed(1)}h`;
+    document.getElementById('leftParticles').textContent = `Particles: ${leftParticles.length}`;
+    document.getElementById('leftThroughput').textContent = `Throughput: ${(leftThroughput/Math.max(leftSimTime*3600,1)).toFixed(1)}/s`;
+    
+    document.getElementById('rightTime').textContent = `Sim: ${rightSimTime.toFixed(1)}s`;
+    document.getElementById('rightSpindles').textContent = `Spindles: ${rightSpindleCount}`;
+    document.getElementById('rightThroughput').textContent = `Consolidated: ${rightConsolidated}`;
+    
+    leftSimTime += dt/3600; // hours
+    
+    // Draw
+    const leftCtx = document.getElementById('leftCanvas').getContext('2d');
+    const rightCtx = document.getElementById('rightCanvas').getContext('2d');
+    const w = document.querySelector('.pane').clientWidth;
+    const h = document.querySelector('.pane').clientHeight;
+    drawLeft(leftCtx, w, h);
+    drawRight(rightCtx, w, h);
+  }
+  
+  requestAnimationFrame(frame);
+}
+
+// Initialize
+window.addEventListener('resize', resizeCanvases);
+resizeCanvases();
+updateMatrixDisplay();
+requestAnimationFrame(frame);
+
+// Legend
+const legend = document.getElementById('legend');
+DEPARTMENTS.forEach(d=>{
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.innerHTML = `<span class="legend-swatch" style="background:rgb(${d.color.join(',')})"></span><span>${d.name} (${d.scent})</span>`;
+  legend.appendChild(item);
+});
+const smrItems = [
+  {color:'#d4a843', label:'Spindle (12-15 Hz)'},
+  {color:'#00b4a0', label:'Consolidated'},
+  {color:'#c03030', label:'Blocked by leak'},
+  {color:'#2d8a4e', label:'Silent window open'}
+];
+smrItems.forEach(s=>{
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.innerHTML = `<span class="legend-swatch" style="background:${s.color}"></span><span>${s.label}</span>`;
+  legend.appendChild(item);
+});
+</script></body></html>

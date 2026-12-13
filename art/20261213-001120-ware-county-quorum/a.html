@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ware County Quorum</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1814;
+    color: #e8e4d9;
+    font-family: 'Georgia', serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+  }
+  #title {
+    margin: 2rem 0 0.5rem;
+    font-size: clamp(1.5rem, 4vw, 2.5rem);
+    font-weight: 400;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #d4c9b0;
+  }
+  #subtitle {
+    font-size: clamp(0.75rem, 1.5vw, 1rem);
+    color: #8b7d6b;
+    letter-spacing: 0.1em;
+    margin-bottom: 1.5rem;
+  }
+  #canvas-wrap {
+    position: relative;
+    width: 90vw;
+    max-width: 900px;
+    aspect-ratio: 4/3;
+    background: #0d0c0a;
+    border: 1px solid #2a2620;
+    border-radius: 4px;
+    box-shadow: 0 0 40px rgba(0,0,0,0.6), inset 0 0 60px rgba(0,0,0,0.4);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    margin: 1.5rem 0 2rem;
+    padding: 0 1rem;
+  }
+  #playBtn {
+    padding: 1rem 3rem;
+    font-size: 1.1rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    background: transparent;
+    border: 2px solid #5a5245;
+    color: #c9b89f;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-family: inherit;
+  }
+  #playBtn:hover:not(:disabled) { border-color: #c9b89f; color: #fff; background: rgba(201,184,159,0.1); }
+  #playBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #playBtn.running { border-color: #8b3a2e; color: #c96a5a; }
+  #info {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2rem;
+    font-size: 0.8rem;
+    color: #6b6355;
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+  .info-item { display: flex; flex-direction: column; gap: 0.2rem; }
+  .info-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.15em; color: #4a4438; }
+  .info-value { font-family: 'Courier New', monospace; color: #9a8f7a; }
+  #legend {
+    display: flex;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-top: 0.5rem;
+    font-size: 0.7rem;
+    color: #5a5245;
+    flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; }
+  .legend-swatch { width: 14px; height: 14px; border-radius: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <h1 id="title">Ware County Quorum</h1>
+  <p id="subtitle">Density thresholds — bacterial signaling and human settlement, 1824–2020</p>
+  <div id="canvas-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+  <div id="controls">
+    <button id="playBtn">Play</button>
+    <div id="info">
+      <div class="info-item"><span class="info-label">Direction</span><span class="info-value" id="dirVal">—</span></div>
+      <div class="info-item"><span class="info-label">Time</span><span class="info-value" id="timeVal">0:00 / 36:15</span></div>
+      <div class="info-item"><span class="info-label">Population</span><span class="info-value" id="popVal">0</span></div>
+      <div class="info-item"><span class="info-label">Active Voices</span><span class="info-value" id="voiceVal">0</span></div>
+    </div>
+    <div id="legend">
+      <div class="legend-item"><span class="legend-swatch" style="background:#8b3a2e"></span>Waycross (1873)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#a67c52"></span>Satilla River towns</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#6b8e5a"></span>Rail junctions</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#5a7a8e"></span>Periphery settlements</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#3a352e"></span>Unincorporated density</div>
+    </div>
+  </div>
+<script>
+// Ware County Quorum — Generative 8-channel spatial audio + Voronoi visualization
+// Population trajectory mapped to quorum-sensing sine colony (50–500 Hz)
+// Coin flip at t=0 locks direction: growth (forward) or decay (backward)
+// 36:15 duration, no envelopes, spectral crowding only
+
+const DURATION = 36 * 60 + 15; // 2175 seconds
+const FINAL_POP = 36251;
+const FREQ_MIN = 50;
+const FREQ_MAX = 500;
+const QUORUM_BAND_CENTER = 275; // Hz — dense signaling region
+const QUORUM_BAND_WIDTH = 120;
+const CHANNELS = 8;
+
+// Historical settlement data: [name, year, x, y, color, channelRegion]
+// Coordinates normalized 0-1 across Ware County ~908 sq mi bounding box
+const SETTLEMENTS = [
+  ["Waycross", 1873, 0.52, 0.48, "#8b3a2e", 0],
+  ["Satilla", 1880, 0.48, 0.38, "#a67c52", 1],
+  ["Manor", 1885, 0.58, 0.42, "#a67c52", 2],
+  ["Braganza", 1890, 0.42, 0.55, "#6b8e5a", 3],
+  ["Deenwood", 1895, 0.62, 0.52, "#6b8e5a", 4],
+  ["Waresboro", 1824, 0.45, 0.45, "#5a7a8e", 5],
+  ["Millwood", 1900, 0.38, 0.62, "#5a7a8e", 6],
+  ["Axson", 1905, 0.68, 0.35, "#5a7a8e", 7],
+  ["Campbell", 1910, 0.32, 0.48, "#3a352e", 0],
+  ["Dixon", 1915, 0.72, 0.58, "#3a352e", 1],
+  ["Kettle Creek", 1920, 0.28, 0.32, "#3a352e", 2],
+  ["Okefenokee Edge", 1925, 0.35, 0.72, "#3a352e", 3],
+];
+
+// Census population milestones (year, population)
+const CENSUS = [
+  [1824, 200], [1830, 1200], [1840, 2100], [1850, 3800], [1860, 4500],
+  [1870, 5200], [1880, 6800], [1890, 11200], [1900, 17500], [1910, 24300],
+  [1920, 27800], [1930, 29100], [1940, 30200], [1950, 31500], [1960, 32100],
+  [1970, 33200], [1980, 34500], [1990, 35200], [2000, 35800], [2010, 36100], [2020, 36251]
+];
+
+// Interpolate population for any year
+function popAtYear(year) {
+  for (let i = 0; i < CENSUS.length - 1; i++) {
+    if (year >= CENSUS[i][0] && year <= CENSUS[i+1][0]) {
+      const t = (year - CENSUS[i][0]) / (CENSUS[i+1][0] - CENSUS[i][0]);
+      return Math.round(CENSUS[i][1] + t * (CENSUS[i+1][1] - CENSUS[i][1]));
+    }
+  }
+  return year < 1824 ? 0 : FINAL_POP;
+}
+
+// Year at given progress (0-1) along trajectory
+function yearAtProgress(p) {
+  const start = 1824, end = 2020;
+  return start + p * (end - start);
+}
+
+// Population at progress
+function popAtProgress(p) {
+  return popAtYear(yearAtProgress(p));
+}
+
+// --- Audio Engine ---
+let audioCtx = null;
+let masterGain = null;
+let channelGains = [];
+let oscillators = []; // { osc, gain, freq, channel, siteIndex, active }
+let animationId = null;
+let startTime = 0;
+let direction = 1; // 1 = growth, -1 = decay
+let coinFlipped = false;
+let currentProgress = 0;
+let targetOscCount = 0;
+
+// Voronoi sites (settlement points)
+let voronoiSites = [];
+let voronoiCells = [];
+let canvas, ctx;
+let width, height;
+let dpr = window.devicePixelRatio || 1;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  
+  // Create 8-channel merger for spatial output
+  const merger = audioCtx.createChannelMerger(CHANNELS);
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.12; // Constant amplitude, no envelope
+  
+  channelGains = [];
+  for (let i = 0; i < CHANNELS; i++) {
+    const g = audioCtx.createGain();
+    g.gain.value = 1;
+    g.connect(merger, 0, i);
+    channelGains.push(g);
+  }
+  merger.connect(masterGain).connect(audioCtx.destination);
+}
+
+function freqForIndex(index, total) {
+  // Map index to frequency: crowd toward quorum band as density increases
+  // Early: sparse across 50-500 Hz. Late: dense near 275±60 Hz
+  const density = total / FINAL_POP;
+  const bandPull = Math.pow(density, 0.7); // Nonlinear crowding
+  
+  if (total <= 1) return FREQ_MIN + (index / Math.max(1, total-1)) * (FREQ_MAX - FREQ_MIN);
+  
+  const baseSpread = FREQ_MAX - FREQ_MIN;
+  const quorumMin = QUORUM_BAND_CENTER - QUORUM_BAND_WIDTH/2;
+  const quorumMax = QUORUM_BAND_CENTER + QUORUM_BAND_WIDTH/2;
+  
+  // Position in full range
+  const t = index / Math.max(1, total - 1);
+  const fullFreq = FREQ_MIN + t * baseSpread;
+  
+  // Position in quorum band
+  const quorumFreq = quorumMin + t * QUORUM_BAND_WIDTH;
+  
+  return fullFreq * (1 - bandPull) + quorumFreq * bandPull;
+}
+
+function createOscillator(freq, channel, siteIndex) {
+  const osc = audioCtx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 1;
+  osc.connect(gain).connect(channelGains[channel]);
+  osc.start();
+  return { osc, gain, freq, channel, siteIndex, active: true };
+}
+
+function updateOscillatorCount(target) {
+  const current = oscillators.filter(o => o.active).length;
+  if (target === current) return;
+  
+  if (target > current) {
+    // Add oscillators — assign to sites proportionally
+    const toAdd = target - current;
+    for (let i = 0; i < toAdd; i++) {
+      const siteIdx = Math.floor(Math.random() * voronoiSites.length);
+      const site = voronoiSites[siteIdx];
+      const channel = site.channel;
+      const newIndex = oscillators.filter(o => o.active).length + i;
+      const freq = freqForIndex(newIndex, target);
+      const o = createOscillator(freq, channel, siteIdx);
+      oscillators.push(o);
+    }
+  } else {
+    // Remove oscillators — oldest first (or random)
+    const toRemove = current - target;
+    let removed = 0;
+    for (const o of oscillators) {
+      if (o.active && removed < toRemove) {
+        o.osc.stop();
+        o.active = false;
+        removed++;
+      }
+    }
+  }
+  
+  // Reassign frequencies for spectral crowding (all active oscillators)
+  const active = oscillators.filter(o => o.active);
+  active.forEach((o, idx) => {
+    o.freq = freqForIndex(idx, active.length);
+    o.osc.frequency.setTargetAtTime(o.freq, audioCtx.currentTime, 0.5);
+  });
+}
+
+function coinFlip() {
+  return Math.random() < 0.5 ? 1 : -1;
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function updateUI() {
+  document.getElementById('timeVal').textContent = `${formatTime(currentProgress * DURATION)} / 36:15`;
+  const currentPop = direction === 1 
+    ? popAtProgress(currentProgress)
+    : popAtProgress(1 - currentProgress);
+  document.getElementById('popVal').textContent = currentPop.toLocaleString();
+  document.getElementById('voiceVal').textContent = oscillators.filter(o => o.active).length;
+  document.getElementById('dirVal').textContent = direction === 1 ? 'Growth → Quorum' : 'Decay ← Quorum';
+}
+
+// --- Voronoi Visualization ---
+function computeVoronoi(sites, w, h) {
+  // Simple Voronoi via pixel sampling (good enough for visualization)
+  const cells = [];
+  const cellMap = new Uint16Array(w * h);
+  
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let minD = Infinity, minIdx = -1;
+      for (let i = 0; i < sites.length; i++) {
+        const dx = x - sites[i].px;
+        const dy = y - sites[i].py;
+        const d = dx*dx + dy*dy;
+        if (d < minD) { minD = d; minIdx = i; }
+      }
+      cellMap[y * w + x] = minIdx;
+    }
+  }
+  
+  // Build cell polygons (marching squares on cellMap)
+  for (let i = 0; i < sites.length; i++) {
+    const pts = [];
+    // Simple boundary extraction
+    for (let y = 0; y < h-1; y++) {
+      for (let x = 0; x < w-1; x++) {
+        const c = cellMap[y*w+x];
+        const r = cellMap[y*w+x+1];
+        const b = cellMap[(y+1)*w+x];
+        const br = cellMap[(y+1)*w+x+1];
+        if (c === i && (r !== i || b !== i || br !== i)) {
+          pts.push({x, y});
+        }
+      }
+    }
+    // Simplify: convex hull of boundary points
+    cells[i] = convexHull(pts);
+  }
+  return cells;
+}
+
+function convexHull(points) {
+  if (points.length < 3) return points;
+  // Monotone chain
+  const pts = [...points].sort((a,b) => a.x - b.x || a.y - b.y);
+  const cross = (o,a,b) => (a.x-o.x)*(b.y-o.y) - (a.y-o.y)*(b.x-o.x);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length-2], lower[lower.length-1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length-1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length-2], upper[upper.length-1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+
+function initVisual() {
+  canvas = document.getElementById('canvas');
+  ctx = canvas.getContext('2d');
+  resize();
+  window.addEventListener('resize', resize);
+  
+  // Convert settlement coords to pixels
+  voronoiSites = SETTLEMENTS.map(([name, year, nx, ny, color, channel]) => ({
+    name, year, nx, ny, color, channel,
+    px: 0, py: 0, active: false, activationTime: (year - 1824) / (2020 - 1824)
+  }));
+  
+  computeVoronoi(voronoiSites, width, height);
+  draw();
+}
+
+function resize() {
+  const wrap = document.getElementById('canvas-wrap');
+  const rect = wrap.getBoundingClientRect();
+  width = Math.floor(rect.width * dpr);
+  height = Math.floor(rect.height * dpr);
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = rect.height + 'px';
+  ctx.scale(dpr, dpr);
+  
+  const cssW = rect.width, cssH = rect.height;
+  voronoiSites.forEach(s => {
+    s.px = s.nx * cssW;
+    s.py = s.ny * cssH;
+  });
+  voronoiCells = computeVoronoi(voronoiSites, cssW, cssH);
+  draw();
+}
+
+function draw() {
+  const cssW = canvas.width / dpr;
+  const cssH = canvas.height / dpr;
+  
+  ctx.fillStyle = '#0d0c0a';
+  ctx.fillRect(0, 0, cssW, cssH);
+  
+  // Draw Voronoi cells with activation state
+  voronoiSites.forEach((site, i) => {
+    const cell = voronoiCells[i];
+    if (!cell || cell.length < 3) return;
+    
+    const active = site.active;
+    const progress = currentProgress;
+    const siteProgress = site.activationTime;
+    
+    // Cell fill based on population density in this region
+    let alpha = 0.08;
+    if (active) {
+      const density = direction === 1 
+        ? Math.min(1, progress / siteProgress) 
+        : Math.max(0, 1 - progress / siteProgress);
+      alpha = 0.15 + 0.35 * density;
+    }
+    
+    ctx.beginPath();
+    ctx.moveTo(cell[0].x, cell[0].y);
+    for (let j = 1; j < cell.length; j++) ctx.lineTo(cell[j].x, cell[j].y);
+    ctx.closePath();
+    
+    const col = hexToRgb(site.color);
+    ctx.fillStyle = `rgba(${col.r},${col.g},${col.b},${alpha})`;
+    ctx.fill();
+    
+    // Cell border
+    ctx.strokeStyle = `rgba(${col.r},${col.g},${col.b},${active ? 0.4 : 0.15})`;
+    ctx.lineWidth = active ? 1.5 : 0.5;
+    ctx.stroke();
+  });
+  
+  // Draw settlement points
+  voronoiSites.forEach(site => {
+    if (!site.active) return;
+    const col = hexToRgb(site.color);
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 300 + site.px);
+    ctx.beginPath();
+    ctx.arc(site.px, site.py, 3 + 2 * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${col.r},${col.g},${col.b},${0.6 + 0.4 * pulse})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,255,255,${0.3 * pulse})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+  
+  // Frequency spectrum bars at bottom (8 channels)
+  const barW = cssW / CHANNELS;
+  const activeOscs = oscillators.filter(o => o.active);
+  const channelCounts = new Array(CHANNELS).fill(0);
+  activeOscs.forEach(o => channelCounts[o.channel]++);
+  const maxCount = Math.max(...channelCounts, 1);
+  
+  for (let c = 0; c < CHANNELS; c++) {
+    const h = (channelCounts[c] / maxCount) * 60;
+    const x = c * barW;
+    const y = cssH - h;
+    const site = voronoiSites.find(s => s.channel === c);
+    const col = site ? hexToRgb(site.color) : {r:100,g:100,b:100};
+    ctx.fillStyle = `rgba(${col.r},${col.g},${col.b},0.6)`;
+    ctx.fillRect(x + 2, y, barW - 4, h);
+  }
+  
+  // Progress line
+  const progX = currentProgress * cssW;
+  ctx.strokeStyle = 'rgba(200,180,140,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(progX, 0);
+  ctx.lineTo(progX, cssH);
+  ctx.stroke();
+}
+
+function hexToRgb(hex) {
+  const m = hex.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i);
+  return m ? { r: parseInt(m[1],16), g: parseInt(m[2],16), b: parseInt(m[3],16) } : {r:0,g:0,b:0};
+}
+
+function animationLoop(timestamp) {
+  if (!startTime) startTime = timestamp;
+  const elapsed = (timestamp - startTime) / 1000;
+  currentProgress = Math.min(1, elapsed / DURATION);
+  
+  // Activate settlements as progress passes their activation time
+  voronoiSites.forEach(site => {
+    if (!site.active && currentProgress >= site.activationTime) {
+      site.active = true;
+    }
+  });
+  
+  // Target oscillator count based on population
+  const currentPop = direction === 1 
+    ? popAtProgress(currentProgress)
+    : popAtProgress(1 - currentProgress);
+  
+  // Scale: 1 oscillator per ~50 people at peak, but min 1 per active site
+  const baseCount = Math.max(voronoiSites.filter(s => s.active).length, Math.round(currentPop / 50));
+  targetOscCount = Math.min(baseCount, 800); // Cap for performance
+  
+  updateOscillatorCount(targetOscCount);
+  updateUI();
+  draw();
+  
+  if (currentProgress < 1) {
+    animationId = requestAnimationFrame(animationLoop);
+  } else {
+    stop();
+  }
+}
+
+function start() {
+  if (audioCtx?.state === 'suspended') audioCtx.resume();
+  
+  if (!coinFlipped) {
+    direction = coinFlip();
+    coinFlipped = true;
+  }
+  
+  currentProgress = 0;
+  startTime = 0;
+  
+  // Reset oscillators
+  oscillators.forEach(o => { if (o.active) { o.osc.stop(); o.active = false; } });
+  oscillators = [];
+  
+  // Reset site activation
+  voronoiSites.forEach(s => s.active = false);
+  
+  // Initial population at t=0
+  const initPop = direction === 1 ? popAtProgress(0) : popAtProgress(1);
+  targetOscCount = Math.max(1, Math.round(initPop / 50));
+  updateOscillatorCount(targetOscCount);
+  
+  document.getElementById('playBtn').textContent = 'Running…';
+  document.getElementById('playBtn').disabled = true;
+  document.getElementById('playBtn').classList.add('running');
+  
+  animationId = requestAnimationFrame(animationLoop);
+}
+
+function stop() {
+  cancelAnimationFrame(animationId);
+  animationId = null;
+  oscillators.forEach(o => { if (o.active) { o.osc.stop(); o.active = false; } });
+  document.getElementById('playBtn').textContent = 'Replay';
+  document.getElementById('playBtn').disabled = false;
+  document.getElementById('playBtn').classList.remove('running');
+  coinFlipped = false; // New coin flip on replay
+}
+
+// --- Init ---
+function init() {
+  initVisual();
+  document.getElementById('playBtn').addEventListener('click', () => {
+    initAudio();
+    start();
+  });
+  
+  // Initial UI
+  updateUI();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+</script>
+</body>
+</html>
