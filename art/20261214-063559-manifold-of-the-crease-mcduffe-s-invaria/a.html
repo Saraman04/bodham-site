@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manifold of the Crease: McDuffe's Invariant</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #03050a; 
+    min-height: 100vh; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center; 
+    justify-content: center; 
+    font-family: 'Segoe UI', system-ui, sans-serif; 
+    color: #e8eef4; 
+    overflow: hidden;
+  }
+  #canvas-container { position: relative; }
+  canvas { display: block; }
+  .legend {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .legend-text {
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9ab0c8;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+    max-width: 600px;
+  }
+  .legend-title {
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: #5a7a9a;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .color-bar {
+    height: 6px;
+    width: 280px;
+    margin: 10px auto 0;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #081020, #0a2a4a, #1a5a7a, #3a8a9a, #6ac8b8, #c4d86c, #f0e05c, #fff8e0);
+    box-shadow: 0 0 12px rgba(100,200,180,0.3);
+  }
+  .color-labels {
+    display: flex;
+    justify-content: space-between;
+    width: 280px;
+    margin: 4px auto 0;
+    font-size: 9px;
+    color: #6a8aa8;
+    letter-spacing: 0.05em;
+  }
+  .info-panel {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(5,10,20,0.85);
+    border: 1px solid #1a3a5a;
+    border-radius: 8px;
+    padding: 16px 20px;
+    pointer-events: none;
+    z-index: 10;
+    backdrop-filter: blur(8px);
+    min-width: 220px;
+  }
+  .info-row { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; }
+  .info-label { color: #6a8aa8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .info-value { color: #d0e8f8; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .info-value.peak { color: #fff8c0; text-shadow: 0 0 8px rgba(255,240,180,0.5); }
+  .sankey-tooltip {
+    position: absolute;
+    pointer-events: none;
+    z-index: 20;
+    background: rgba(3,8,15,0.95);
+    border: 1px solid #2a5a7a;
+    border-radius: 10px;
+    padding: 14px;
+    min-width: 260px;
+    max-width: 320px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(100,200,180,0.1) inset;
+    backdrop-filter: blur(12px);
+    opacity: 0;
+    transform: translate(-50%, -12px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .sankey-tooltip.visible { opacity: 1; transform: translate(-50%, -8px); }
+  .sankey-title { font-size: 11px; color: #6ac8b8; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px; font-weight: 600; }
+  .sankey-canvas { display: block; }
+  .audio-toggle {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 15;
+    background: rgba(5,10,20,0.85);
+    border: 1px solid #1a3a5a;
+    border-radius: 50%;
+    width: 48px;
+    height: 48px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+    transition: all 0.2s ease;
+  }
+  .audio-toggle:hover { border-color: #3a7a9a; background: rgba(10,20,35,0.9); }
+  .audio-toggle svg { width: 22px; height: 22px; stroke: #9ab0c8; fill: none; stroke-width: 2; }
+  .audio-toggle.muted svg { stroke: #5a6a7a; }
+  .line-change-indicator {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 5;
+  }
+  .line-change-indicator.active { opacity: 1; }
+  .line-change-text {
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #f0c060;
+    text-shadow: 0 0 20px rgba(240,192,96,0.6), 0 0 40px rgba(240,192,96,0.3);
+    animation: pulseText 1.5s ease-in-out infinite;
+  }
+  @keyframes pulseText { 0%,100% { opacity: 0.7; } 50% { opacity: 1; } }
+  @media (max-width: 768px) {
+    .info-panel { top: 10px; left: 10px; right: 10px; min-width: auto; padding: 12px; }
+    .audio-toggle { top: 10px; right: 10px; }
+    .legend { bottom: 10px; }
+    .color-bar { width: 100%; max-width: 280px; }
+    .color-labels { width: 100%; max-width: 280px; }
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <canvas id="main"></canvas>
+  
+  <div class="info-panel" id="infoPanel">
+    <div class="info-row"><span class="info-label">Integrated Φ</span><span class="info-value peak" id="phiValue">0.000</span></div>
+    <div class="info-row"><span class="info-label">Line Cohesion</span><span class="info-value" id="cohesionValue">0%</span></div>
+    <div class="info-row"><span class="info-label">Next Change</span><span class="info-value" id="nextChange">45.0s</span></div>
+    <div class="info-row"><span class="info-label">Active Unit</span><span class="info-value" id="unitId">L1</span></div>
+  </div>
+  
+  <button class="audio-toggle" id="audioToggle" aria-label="Toggle audio" title="Toggle drone">
+    <svg id="audioIcon" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+  </button>
+  
+  <div class="line-change-indicator" id="lineChangeIndicator">
+    <div class="line-change-text">LINE CHANGE — MANIFOLD RE-SUTURING</div>
+  </div>
+  
+  <div class="legend">
+    <div class="legend-title">Causal Density Φ</div>
+    <div class="color-bar"></div>
+    <div class="color-labels"><span>∅ void</span><span>∂ boundary</span><span>⟡ peak</span></div>
+    <p class="legend-text" style="margin-top:14px;">This is not a map of the ice. It is a map of what binds the players.</p>
+  </div>
+  
+  <div class="sankey-tooltip" id="sankeyTooltip">
+    <div class="sankey-title">Cause-Effect Repertoire</div>
+    <canvas class="sankey-canvas" id="sankeyCanvas" width="280" height="140"></canvas>
+  </div>
+</div>
+
+<script>
+// ============ CONFIGURATION ============
+const CONFIG = {
+  width: Math.min(window.innerWidth, 1200),
+  height: Math.min(window.innerHeight, 800),
+  goaliePos: { x: 0.5, y: 0.88 }, // crease position (normalized)
+  benchPos: { x: 0.92, y: 0.5 },  // bench entry point
+  numSkaters: 5,
+  lineChangeInterval: 45000, // ms
+  lineChangeDuration: 4000,  // ms transition
+  contourLevels: 18,
+  fieldResolution: 64, // grid for Φ calculation
+  skaterOrbitRanges: {
+    forward: { rMin: 0.18, rMax: 0.35, speed: 0.0008 },
+    defense: { rMin: 0.12, rMax: 0.22, speed: 0.0005 }
+  },
+  colors: {
+    bg: '#03050a',
+    contourLow: '#0a1a3a',
+    contourMid: '#1a5a7a',
+    contourHigh: '#3ac8a8',
+    contourPeak: '#fff8e0',
+    skater: '#6ad8c8',
+    skaterGlow: '#2ac8a8',
+    goalie: '#f0d060',
+    goalieGlow: '#f8e080',
+    bench: '#4a6a8a'
+  }
+};
+
+// ============ STATE ============
+let canvas, ctx, sankeyCanvas, sankeyCtx;
+let width, height;
+let skaters = [];
+let goalie = null;
+let time = 0;
+let lastLineChange = 0;
+let lineChangeProgress = 0;
+let isLineChanging = false;
+let lineChangeDirection = 1; // 1 = exiting, -1 = entering
+let exitingSkaters = [];
+let enteringSkaters = [];
+let unitNumber = 1;
+let cohesion = 0;
+let peakPhi = 0;
+let audioCtx = null;
+let audioEnabled = false;
+let droneOsc = null;
+let droneGain = null;
+let harmonicOscs = [];
+let lastPhiForAudio = 0;
+let mouseX = -1, mouseY = -1;
+let hoverPhi = 0;
+let hoverSankeyData = null;
+let animationId = 0;
+
+// ============ SKATER CLASS ============
+class Skater {
+  constructor(id, role, angle, radius, speed, phase, isEntering = false, isExiting = false) {
+    this.id = id;
+    this.role = role; // 'forward' or 'defense'
+    this.baseAngle = angle;
+    this.angle = angle;
+    this.radius = radius;
+    this.speed = speed;
+    this.phase = phase;
+    this.isEntering = isEntering;
+    this.isExiting = isExiting;
+    this.enterProgress = isEntering ? 0 : 1;
+    this.exitProgress = 0;
+    this.pulsePhase = Math.random() * Math.PI * 2;
+    this.savePulse = 0;
+    this.color = role === 'forward' ? '#6ad8c8' : '#8ad0e8';
+    this.glowColor = role === 'forward' ? '#2ac8a8' : '#4ab0d8';
+    this.size = role === 'forward' ? 8 : 7;
+    this.phiContribution = role === 'forward' ? 1.0 : 0.7;
+  }
+
+  getPosition() {
+    const cx = width * CONFIG.goaliePos.x;
+    const cy = height * CONFIG.goaliePos.y;
+    const dx = Math.cos(this.angle) * this.radius * Math.min(width, height) * 0.45;
+    const dy = Math.sin(this.angle) * this.radius * Math.min(width, height) * 0.45;
+    
+    if (this.isEntering) {
+      const benchX = width * CONFIG.benchPos.x;
+      const benchY = height * CONFIG.benchPos.y;
+      const ease = this.easeInOutCubic(this.enterProgress);
+      return {
+        x: benchX + (cx + dx - benchX) * ease,
+        y: benchY + (cy + dy - benchY) * ease
+      };
+    }
+    if (this.isExiting) {
+      const benchX = width * CONFIG.benchPos.x;
+      const benchY = height * CONFIG.benchPos.y;
+      const ease = this.easeInOutCubic(this.exitProgress);
+      return {
+        x: cx + dx + (benchX - (cx + dx)) * ease,
+        y: cy + dy + (benchY - (cy + dy)) * ease
+      };
+    }
+    return { x: cx + dx, y: cy + dy };
+  }
+
+  easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+  update(dt) {
+    this.pulsePhase += dt * 0.003;
+    if (this.savePulse > 0) this.savePulse = Math.max(0, this.savePulse - dt * 0.008);
+    
+    if (this.isEntering) {
+      this.enterProgress = Math.min(1, this.enterProgress + dt / CONFIG.lineChangeDuration);
+      if (this.enterProgress >= 1) {
+        this.isEntering = false;
+        this.enterProgress = 1;
+      }
+    } else if (this.isExiting) {
+      this.exitProgress = Math.min(1, this.exitProgress + dt / CONFIG.lineChangeDuration);
+    } else {
+      // Orbital motion with slight perturbation
+      this.angle += this.speed * dt * (0.9 + 0.2 * Math.sin(time * 0.0003 + this.phase));
+      // Radius breathing
+      const range = CONFIG.skaterOrbitRanges[this.role];
+      this.radius = range.rMin + (range.rMax - range.rMin) * 0.5 * (1 + Math.sin(time * 0.0005 + this.phase * 2));
+    }
+  }
+
+  getAlpha() {
+    if (this.isEntering) return this.enterProgress;
+    if (this.isExiting) return 1 - this.exitProgress;
+    return 1;
+  }
+
+  getPhiContribution() {
+    return this.phiContribution * this.getAlpha() * (0.85 + 0.15 * Math.sin(this.pulsePhase));
+  }
+}
+
+// ============ GOALIE CLASS ============
+class Goalie {
+  constructor() {
+    this.pulsePhase = 0;
+    this.savePulse = 0;
+    this.saveTimer = 0;
+    this.basePhi = 2.5;
+  }
+
+  getPosition() {
+    return { x: width * CONFIG.goaliePos.x, y: height * CONFIG.goaliePos.y };
+  }
+
+  update(dt) {
+    this.pulsePhase += dt * 0.002;
+    if (this.savePulse > 0) this.savePulse = Math.max(0, this.savePulse - dt * 0.005);
+    
+    // Random save events
+    this.saveTimer += dt;
+    if (this.saveTimer > 3000 + Math.random() * 7000) {
+      this.saveTimer = 0;
+      this.savePulse = 1;
+      triggerSaveSound();
+    }
+  }
+
+  getPhiContribution() {
+    return this.basePhi * (1 + 0.3 * Math.sin(this.pulsePhase)) * (1 + this.savePulse * 2);
+  }
+}
+
+// ============ Φ FIELD CALCULATION ============
+function computePhiField() {
+  const res = CONFIG.fieldResolution;
+  const field = new Float32Array(res * res);
+  const goaliePos = goalie.getPosition();
+  
+  // Precompute player positions and contributions
+  const players = [];
+  const gx = goaliePos.x / width;
+  const gy = goaliePos.y / height;
+  players.push({ x: gx, y: gy, phi: goalie.getPhiContribution(), sigma: 0.18 });
+  
+  for (const s of skaters) {
+    const pos = s.getPosition();
+    players.push({
+      x: pos.x / width,
+      y: pos.y / height,
+      phi: s.getPhiContribution(),
+      sigma: s.role === 'forward' ? 0.12 : 0.1
+    });
+  }
+  
+  // Compute field with integration effect (non-linear combination)
+  for (let i = 0; i < res; i++) {
+    const y = (i + 0.5) / res;
+    for (let j = 0; j < res; j++) {
+      const x = (j + 0.5) / res;
+      let sumPhi = 0;
+      let maxPhi = 0;
+      
+      for (const p of players) {
+        const dx = x - p.x;
+        const dy = y - p.y;
+        const dist2 = dx * dx + dy * dy;
+        const sigma2 = p.sigma * p.sigma;
+        const gaussian = Math.exp(-dist2 / (2 * sigma2));
+        const contrib = p.phi * gaussian;
+        sumPhi += contrib;
+        maxPhi = Math.max(maxPhi, contrib);
+      }
+      
+      // Integration: Φ is not just sum, but has synergistic component
+      // IIT-inspired: integrated information > sum of parts when cause-effect repertoires overlap
+      const synergy = sumPhi > 1.5 ? Math.pow(sumPhi - 1.5, 1.3) * 0.4 : 0;
+      field[i * res + j] = sumPhi + synergy;
+    }
+  }
+  
+  return field;
+}
+
+// ============ MARCHING SQUARES CONTOURS ============
+function marchSquares(field, level) {
+  const res = CONFIG.fieldResolution;
+  const contours = [];
+  const cellW = width / res;
+  const cellH = height / res;
+  
+  for (let i = 0; i < res - 1; i++) {
+    for (let j = 0; j < res - 1; j++) {
+      const v0 = field[i * res + j];
+      const v1 = field[i * res + j + 1];
+      const v2 = field[(i + 1) * res + j + 1];
+      const v3 = field[(i + 1) * res + j];
+      
+      const vals = [v0, v1, v2, v3];
+      let caseId = 0;
+      if (v0 > level) caseId |= 1;
+      if (v1 > level) caseId |= 2;
+      if (v2 > level) caseId |= 4;
+      if (v3 > level) caseId |= 8;
+      
+      if (caseId === 0 || caseId === 15) continue;
+      
+      // Interpolate edge crossings
+      const lerp = (a, b, va, vb) => a + (b - a) * (level - va) / (vb - va);
+      
+      let pts = [];
+      switch (caseId) {
+        case 1: pts = [{x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}, {x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}]; break;
+        case 2: pts = [{x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}]; break;
+        case 3: pts = [{x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}, {x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}]; break;
+        case 4: pts = [{x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 5: pts = [{x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}, {x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 6: pts = [{x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 7: pts = [{x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 8: pts = [{x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}, {x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}]; break;
+        case 9: pts = [{x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 10: pts = [{x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}, {x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}, {x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}]; break;
+        case 11: pts = [{x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}, {x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}]; break;
+        case 12: pts = [{x: lerp(j*cellW, (j+1)*cellW, v3, v2), y: (i+1)*cellH}, {x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}]; break;
+        case 13: pts = [{x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}, {x: j*cellW, y: lerp(i*cellH, (i+1)*cellH, v0, v3)}]; break;
+        case 14: pts = [{x: lerp(j*cellW, (j+1)*cellW, v0, v1), y: i*cellH}, {x: (j+1)*cellW, y: lerp(i*cellH, (i+1)*cellH, v1, v2)}]; break;
+      }
+      if (pts.length >= 2) {
+        contours.push(pts);
+      }
+    }
+  }
+  return contours;
+}
+
+// ============ COLOR MAPPING ============
+function getContourColor(level, maxLevel) {
+  const t = level / maxLevel;
+  if (t < 0.15) return CONFIG.colors.contourLow;
+  if (t < 0.35) return CONFIG.colors.contourMid;
+  if (t < 0.6) return '#2a8a9a';
+  if (t < 0.8) return CONFIG.colors.contourHigh;
+  return CONFIG.colors.contourPeak;
+}
+
+function getContourWidth(level, maxLevel) {
+  const t = level / maxLevel;
+  return 0.5 + t * 2.5;
+}
+
+function getContourAlpha(level, maxLevel) {
+  const t = level / maxLevel;
+  return 0.25 + t * 0.6;
+}
+
+// ============ RENDERING ============
+function render() {
+  // Clear
+  ctx.fillStyle = CONFIG.colors.bg;
+  ctx.fillRect(0, 0, width, height);
+  
+  // Compute Φ field
+  const field = computePhiField();
+  
+  // Find peak Φ for normalization
+  let maxPhi = 0;
+  for (let i = 0; i < field.length; i++) {
+    if (field[i] > maxPhi) maxPhi = field[i];
+  }
+  peakPhi = maxPhi;
+  
+  // Render contours from low to high (back to front)
+  const levels = CONFIG.contourLevels;
+  for (let l = 1; l <= levels; l++) {
+    const level = (maxPhi * l) / (levels + 1);
+    const contours = marchSquares(field, level);
+    
+    ctx.strokeStyle = getContourColor(level, maxPhi);
+    ctx.lineWidth = getContourWidth(level, maxPhi);
+    ctx.globalAlpha = getContourAlpha(level, maxPhi) * (isLineChanging ? (0.7 + 0.3 * Math.sin(time * 0.02)) : 1);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    for (const contour of contours) {
+      if (contour.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(contour[0].x, contour[0].y);
+      for (let i = 1; i < contour.length; i++) {
+        ctx.lineTo(contour[i].x, contour[i].y);
+      }
+      ctx.stroke();
+    }
+  }
+  
+  // Render goalie (fixed point)
+  const gPos = goalie.getPosition();
+  const gPhi = goalie.getPhiContribution();
+  const gPulse = 1 + 0.15 * Math.sin(goalie.pulsePhase) + goalie.savePulse * 0.8;
+  
+  // Goalie glow
+  const gGlow = ctx.createRadialGradient(gPos.x, gPos.y, 0, gPos.x, gPos.y, 60 * gPulse);
+  gGlow.addColorStop(0, `rgba(248,224,128,${0.3 * gPulse})`);
+  gGlow.addColorStop(0.5, `rgba(240,208,96,${0.1 * gPulse})`);
+  gGlow.addColorStop(1, 'rgba(240,208,96,0)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = gGlow;
+  ctx.beginPath();
+  ctx.arc(gPos.x, gPos.y, 60 * gPulse, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Goalie core
+  ctx.fillStyle = CONFIG.colors.goalie;
+  ctx.beginPath();
+  ctx.arc(gPos.x, gPos.y, 10 * gPulse, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Goalie label
+  ctx.font = '11px Segoe UI, system-ui';
+  ctx.fillStyle = '#f0e0a0';
+  ctx.textAlign = 'center';
+  ctx.fillText('McDuffe', gPos.x, gPos.y - 28);
+  
+  // Render skaters
+  for (const s of skaters) {
+    const pos = s.getPosition();
+    const alpha = s.getAlpha();
+    if (alpha < 0.01) continue;
+    
+    const pulse = 1 + 0.1 * Math.sin(s.pulsePhase) + s.savePulse * 0.5;
+    const size = s.size * pulse * alpha;
+    
+    // Skater glow
+    const glow = ctx.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 35 * pulse);
+    glow.addColorStop(0, hexToRgba(s.glowColor, 0.25 * alpha));
+    glow.addColorStop(1, hexToRgba(s.glowColor, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 35 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Skater core
+    ctx.fillStyle = hexToRgba(s.color, alpha);
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, size, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Role indicator
+    ctx.font = '9px Segoe UI, system-ui';
+    ctx.fillStyle = hexToRgba('#8ac8d8', alpha * 0.8);
+    ctx.textAlign = 'center';
+    ctx.fillText(s.role[0].toUpperCase(), pos.x, pos.y + 3);
+  }
+  
+  // Bench indicator during line change
+  if (isLineChanging) {
+    const benchX = width * CONFIG.benchPos.x;
+    const benchY = height * CONFIG.benchPos.y;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.01);
+    ctx.strokeStyle = `rgba(74,106,138,${0.5 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 4]);
+    ctx.lineDashOffset = -time * 0.05;
+    ctx.beginPath();
+    ctx.arc(benchX, benchY, 40 + 10 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    ctx.font = '10px Segoe UI, system-ui';
+    ctx.fillStyle = `rgba(74,106,138,${0.7 * pulse})`;
+    ctx.textAlign = 'center';
+    ctx.fillText('BENCH', benchX, benchY - 50);
+  }
+  
+  // Hover sankey tooltip
+  if (mouseX >= 0 && hoverSankeyData) {
+    renderSankey(hoverSankeyData);
+  }
+  
+  // Update info panel
+  updateInfoPanel();
+}
+
+function hexToRgba(hex, alpha) {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function updateInfoPanel() {
+  document.getElementById('phiValue').textContent = peakPhi.toFixed(3);
+  document.getElementById('cohesionValue').textContent = Math.round(cohesion * 100) + '%';
+  const nextChange = Math.max(0, (CONFIG.lineChangeInterval - (time - lastLineChange)) / 1000);
+  document.getElementById('nextChange').textContent = nextChange.toFixed(1) + 's';
+  document.getElementById('unitId').textContent = 'L' + unitNumber;
+}
+
+// ============ SANKEY TOOLTIP ============
+function renderSankey(data) {
+  const c = sankeyCanvas;
+  const ctx = sankeyCtx;
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  
+  const past = data.past;
+  const present = data.present;
+  const future = data.future;
+  
+  const layerX = [w * 0.15, w * 0.5, w * 0.85];
+  const layers = [past, present, future];
+  const colors = ['#4a8a9a', '#2ac8a8', '#6ad8c8'];
+  
+  // Draw flows
+  for (let li = 0; li < 2; li++) {
+    const src = layers[li];
+    const dst = layers[li + 1];
+    const x0 = layerX[li];
+    const x1 = layerX[li + 1];
+    
+    for (let si = 0; si < src.length; si++) {
+      for (let di = 0; di < dst.length; di++) {
+        const flow = src[si].flows[di] || 0;
+        if (flow < 0.05) continue;
+        
+        const y0 = (si + 0.5) * h / src.length;
+        const y1 = (di + 0.5) * h / dst.length;
+        
+        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, hexToRgba(colors[li], flow * 0.6));
+        grad.addColorStop(1, hexToRgba(colors[li + 1], flow * 0.6));
+        
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(1, flow * 8);
+        ctx.globalAlpha = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.bezierCurveTo((x0 + x1) * 0.5, y0, (x0 + x1) * 0.5, y1, x1, y1);
+        ctx.stroke();
+      }
+    }
+  }
+  
+  // Draw nodes
+  for (let li = 0; li < 3; li++) {
+    const layer = layers[li];
+    const x = layerX[li];
+    for (let i = 0; i < layer.length; i++) {
+      const y = (i + 0.5) * h / layer.length;
+      const node = layer[i];
+      ctx.fillStyle = colors[li];
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8f0f8';
+      ctx.font = '8px Segoe UI, system-ui';
+      ctx.textAlign = li === 0 ? 'right' : li === 2 ? 'left' : 'center';
+      ctx.fillText(node.label, x + (li === 0 ? -10 : li === 2 ? 10 : 0), y + 3);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function generateSankeyData(mx, my) {
+  // Generate cause-effect repertoire based on position relative to players
+  const res = CONFIG.fieldResolution;
+  const gx = Math.floor(mx / width * res);
+  const gy = Math.floor(my / height * res);
+  
+  // Determine which player's repertoire dominates
+  let dominantPlayer = 'goalie';
+  let maxInfluence = 0;
+  
+  const goaliePos = goalie.getPosition();
+  const gdx = mx - goaliePos.x;
+  const gdy = my - goaliePos.y;
+  const gDist2 = (gdx * gdx + gdy * gdy) / (width * height);
+  maxInfluence = goalie.getPhiContribution() * Math.exp(-gDist2 / 0.02);
+  
+  for (const s of skaters) {
+    const pos = s.getPosition();
+    const dx = mx - pos.x;
+    const dy = my - pos.y;
+    const dist2 = (dx * dx + dy * dy) / (width * height);
+    const inf = s.getPhiContribution() * Math.exp(-dist2 / 0.015);
+    if (inf > maxInfluence) {
+      maxInfluence = inf;
+      dominantPlayer = s.role + s.id;
+    }
+  }
+  
+  // Generate repertoire structure
+  const pastStates = ['P₁', 'P₂', 'P₃', 'P₄'].map((l, i) => ({
+    label: l,
+    flows: [0.6, 0.2, 0.1, 0.1].map(v => v * (0.7 + 0.3 * Math.random()))
+  }));
+  const presentStates = ['Σ'].map((l, i) => ({
+    label: l,
+    flows: [0.5, 0.3, 0.2].map(v => v * (0.8 + 0.2 * Math.random()))
+  }));
+  const futureStates = ['F₁', 'F₂', 'F₃'].map((l, i) => ({
+    label: l,
+    flows: []
+  }));
+  
+  return { past: pastStates, present: presentStates, future: futureStates };
+}
+
+// ============ LINE CHANGES ============
+function triggerLineChange() {
+  isLineChanging = true;
+  lineChangeProgress = 0;
+  lineChangeDirection = 1;
+  
+  // Select 2-3 skaters to exit
+  const numExiting = 2 + Math.floor(Math.random() * 2);
+  const indices = [...Array(skaters.length).keys()].sort(() => Math.random() - 0.5).slice(0, numExiting);
+  
+  exitingSkaters = indices.map(i => skaters[i]).filter(s => !s.isExiting && !s.isEntering);
+  for (const s of exitingSkaters) {
+    s.isExiting = true;
+    s.exitProgress = 0;
+  }
+  
+  // Create entering skaters
+  enteringSkaters = [];
+  for (let i = 0; i < exitingSkaters.length; i++) {
+    const role = Math.random() < 0.6 ? 'forward' : 'defense';
+    const range = CONFIG.skaterOrbitRanges[role];
+    const newSkater = new Skater(
+      Date.now() + i,
+      role,
+      Math.random() * Math.PI * 2,
+      range.rMin + Math.random() * (range.rMax - range.rMin),
+      range.speed * (0.8 + 0.4 * Math.random()),
+      Math.random() * Math.PI * 2,
+      true
+    );
+    enteringSkaters.push(newSkater);
+    skaters.push(newSkater);
+  }
+  
+  // Show indicator
+  document.getElementById('lineChangeIndicator').classList.add('active');
+  
+  // Play dissonance
+  playLineChangeSound(true);
+}
+
+function completeLineChange() {
+  // Remove exited skaters
+  skaters = skaters.filter(s => !s.isExiting || s.exitProgress < 1);
+  
+  // Finalize entering skaters
+  for (const s of enteringSkaters) {
+    s.isEntering = false;
+    s.enterProgress = 1;
+  }
+  
+  exitingSkaters = [];
+  enteringSkaters = [];
+  isLineChanging = false;
+  lineChangeDirection = -1;
+  
+  document.getElementById('lineChangeIndicator').classList.remove('active');
+  
+  // Play resolution
+  playLineChangeSound(false);
+  
+  // Increment unit number
+  unitNumber = (unitNumber % 4) + 1;
+  lastLineChange = time;
+}
+
+// ============ AUDIO ============
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  // Master gain
+  droneGain = audioCtx.createGain();
+  droneGain.gain.value = 0.15;
+  droneGain.connect(audioCtx.destination);
+  
+  // Fundamental drone
+  droneOsc = audioCtx.createOscillator();
+  droneOsc.type = 'sine';
+  droneOsc.frequency.value = 55; // A1
+  droneOsc.connect(droneGain);
+  droneOsc.start();
+  
+  // Harmonics (initially silent)
+  for (let i = 2; i <= 8; i++) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 55 * i;
+    gain.gain.value = 0;
+    osc.connect(gain);
+    gain.connect(droneGain);
+    osc.start();
+    harmonicOscs.push({ osc, gain, harmonic: i });
+  }
+  
+  // Sub-harmonic for depth
+  const subOsc = audioCtx.createOscillator();
+  const subGain = audioCtx.createGain();
+  subOsc.type = 'sine';
+  subOsc.frequency.value = 27.5; // A0
+  subGain.gain.value = 0.05;
+  subOsc.connect(subGain);
+  subGain.connect(droneGain);
+  subOsc.start();
+  
+  audioEnabled = true;
+  document.getElementById('audioToggle').classList.remove('muted');
+}
+
+function updateAudio(phi) {
+  if (!audioEnabled || !audioCtx) return;
+  
+  const targetPhi = Math.min(phi, 8);
+  const normalized = targetPhi / 8;
+  
+  // Fundamental amplitude
+  droneGain.gain.setTargetAtTime(0.08 + normalized * 0.12, audioCtx.currentTime, 0.5);
+  
+  // Harmonic complexity based on Φ
+  harmonicOscs.forEach((h, i) => {
+    const harmonicIndex = i + 2;
+    // Higher harmonics emerge as Φ increases
+    const threshold = (harmonicIndex - 1) / 8;
+    let targetGain = 0;
+    if (normalized > threshold) {
+      targetGain = (normalized - threshold) * (1 / (1 + harmonicIndex * 0.3)) * 0.15;
+      // Add some richness variation
+      targetGain *= 0.7 + 0.3 * Math.sin(time * 0.001 * harmonicIndex);
+    }
+    h.gain.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.3);
+    
+    // Slight detuning for organic feel
+    h.osc.frequency.setTargetAtTime(55 * harmonicIndex * (1 + 0.001 * Math.sin(time * 0.0007 * harmonicIndex)), audioCtx.currentTime, 1);
+  });
+  
+  lastPhiForAudio = phi;
+}
+
+function playLineChangeSound(isStart) {
+  if (!audioEnabled || !audioCtx) return;
+  
+  const now = audioCtx.currentTime;
+  
+  if (isStart) {
+    // Dissonant cluster
+    for (let i = 0; i < 4; i++) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 55 * (1.5 + i * 0.3 + Math.random() * 0.1);
+      gain.gain.value = 0;
+      osc.connect(gain);
+      gain.connect(droneGain);
+      osc.start(now);
+      
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.08, now + 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+      osc.stop(now + 3);
+    }
+    // Pitch drop on fundamental
+    droneOsc.frequency.setTargetAtTime(50, now, 0.1);
+    setTimeout(() => droneOsc.frequency.setTargetAtTime(55, now + 0.5, 1), 100);
+  } else {
+    // Resolution - consonant chord
+    const chord = [1, 1.25, 1.5, 2]; // Major triad + octave
+    chord.forEach((ratio, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 55 * ratio;
+      gain.gain.value = 0;
+      osc.connect(gain);
+      gain.connect(droneGain);
+      osc.start(now);
+      
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.1, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 3);
+      osc.stop(now + 3.5);
+    });
+    // Fundamental returns with warmth
+    droneOsc.frequency.setTargetAtTime(55, now, 0.5);
+  }
+}
+
+function triggerSaveSound() {
+  if (!audioEnabled || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = 220;
+  gain.gain.value = 0;
+  osc.connect(gain);
+  gain.connect(droneGain);
+  osc.start(now);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.06, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+  osc.stop(now + 1);
+}
+
+function toggleAudio() {
+  if (!audioEnabled) {
+    initAudio();
+  } else {
+    if (audioCtx.state === 'running') {
+      audioCtx.suspend();
+      document.getElementById('audioToggle').classList.add('muted');
+    } else {
+      audioCtx.resume();
+      document.getElementById('audioToggle').classList.remove('muted');
+    }
+  }
+}
+
+// ============ INITIALIZATION ============
+function initSkaters() {
+  skaters = [];
+  // 3 forwards, 2 defense
+  const roles = ['forward', 'forward', 'forward', 'defense', 'defense'];
+  roles.forEach((role, i) => {
+    const range = CONFIG.skaterOrbitRanges[role];
+    const angle = (i / roles.length) * Math.PI * 2 + Math.random() * 0.5;
+    const radius = range.rMin + Math.random() * (range.rMax - range.rMin);
+    const speed = range.speed * (0.8 + 0.4 * Math.random());
+    skaters.push(new Skater(i, role, angle, radius, speed, Math.random() * Math.PI * 2));
+  });
+}
+
+function init() {
+  canvas = document.getElementById('main');
+  sankeyCanvas = document.getElementById('sankeyCanvas');
+  ctx = canvas.getContext('2d');
+  sankeyCtx = sankeyCanvas.getContext('2d');
+  
+  resize();
+  window.addEventListener('resize', resize);
+  
+  goalie = new Goalie();
+  initSkaters();
+  lastLineChange = 0;
+  
+  // Mouse tracking
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouseX = e.clientX - rect.left;
+    mouseY = e.clientY - rect.top;
+    hoverSankeyData = generateSankeyData(mouseX, mouseY);
+    document.getElementById('sankeyTooltip').classList.add('visible');
+    document.getElementById('sankeyTooltip').style.left = mouseX + 'px';
+    document.getElementById('sankeyTooltip').style.top = (mouseY - 160) + 'px';
+  });
+  
+  canvas.addEventListener('mouseleave', () => {
+    mouseX = -1;
+    mouseY = -1;
+    hoverSankeyData = null;
+    document.getElementById('sankeyTooltip').classList.remove('visible');
+  });
+  
+  // Touch support
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches[0];
+    mouseX = touch.clientX - rect.left;
+    mouseY = touch.clientY - rect.top;
+    hoverSankeyData = generateSankeyData(mouseX, mouseY);
+    document.getElementById('sankeyTooltip').classList.add('visible');
+    document.getElementById('sankeyTooltip').style.left = mouseX + 'px';
+    document.getElementById('sankeyTooltip').style.top = (mouseY - 160) + 'px';
+  }, { passive: false });
+  
+  canvas.addEventListener('touchend', () => {
+    mouseX = -1;
+    mouseY = -1;
+    hoverSankeyData = null;
+    document.getElementById('sankeyTooltip').classList.remove('visible');
+  });
+  
+  // Audio toggle
+  document.getElementById('audioToggle').addEventListener('click', toggleAudio);
+  
+  // Start loop
+  time = performance.now();
+  animate();
+}
+
+function resize() {
+  CONFIG.width = Math.min(window.innerWidth, 1200);
+  CONFIG.height = Math.min(window.innerHeight, 800);
+  width = CONFIG.width;
+  height = CONFIG.height;
+  canvas.width = width * devicePixelRatio;
+  canvas.height = height * devicePixelRatio;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+}
+
+function animate(now) {
+  const dt = now - time;
+  time = now;
+  
+  // Update entities
+  goalie.update(dt);
+  for (const s of skaters) s.update(dt);
+  
+  // Calculate cohesion (how integrated the unit is)
+  let totalPhi = 0;
+  for (const s of skaters) totalPhi += s.getPhiContribution();
+  cohesion = Math.min(1, totalPhi / 5);
+  
+  // Line change logic
+  if (!isLineChanging && time - lastLineChange > CONFIG.lineChangeInterval) {
+    triggerLineChange();
+  }
+  
+  if (isLineChanging) {
+    lineChangeProgress += dt;
+    if (lineChangeProgress > CONFIG.lineChangeDuration * 1.5) {
+      completeLineChange();
+    }
+  }
+  
+  // Render
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  render();
+  
+  // Audio
+  if (audioEnabled) updateAudio(peakPhi);
+  
+  animationId = requestAnimationFrame(animate);
+}
+
+// Start
+init();
+</script>
+</body>
+</html>
