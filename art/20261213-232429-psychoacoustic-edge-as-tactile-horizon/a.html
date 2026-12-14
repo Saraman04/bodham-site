@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Psychoacoustic Edge as Tactile Horizon</title>
+<style>
+  :root {
+    --margin-mm: 24;
+    --inner-margin-mm: 8;
+    --dpi: 96;
+    --mm-per-px: 0.264583333;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #3a3a3a;
+    overflow: hidden;
+    touch-action: none;
+    font-family: system-ui, sans-serif;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #canvas {
+    background: #2d2d2d;
+    display: block;
+    cursor: none;
+  }
+  #status {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #888;
+    font-size: 11px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #status.visible { opacity: 1; }
+  @media (pointer: coarse) {
+    #canvas { cursor: auto; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="status"></div>
+<script>
+// ===== CONFIGURATION =====
+const CONFIG = {
+  marginMM: 24,
+  innerMarginMM: 8,
+  probeFreq: 1000,
+  probeLevelDB: 40,
+  maskerCenterFreq: 1000,
+  maskerBWFraction: 1/3,
+  maxMaskerDepthDB: -60,
+  tactileFreq: 200,
+  tactileMaxAmp: 0.8, // μm
+  tactileJND: 0.4, // μm
+  dMaxMM: 12,
+  dcmK: 1.2,
+  dcmD0: 6,
+  sessionDurationMs: 180000,
+  sampleRate: 48000,
+  logIntervalMs: 16.67 // ~60Hz
+};
+
+// ===== MARQUET-STYLE NUDE SVG PATH (simplified Nu au divan contour) =====
+// Normalized coordinates (0-1), will be scaled to fit
+const MARQUET_PATH = "M0.15,0.45 C0.12,0.38 0.18,0.28 0.28,0.22 C0.38,0.16 0.52,0.14 0.62,0.18 C0.72,0.22 0.78,0.32 0.75,0.42 C0.72,0.52 0.65,0.62 0.55,0.68 C0.45,0.74 0.32,0.75 0.22,0.72 C0.15,0.68 0.12,0.6 0.15,0.52 C0.18,0.45 0.18,0.45 0.15,0.45 Z M0.35,0.35 C0.38,0.32 0.45,0.3 0.52,0.32 C0.58,0.34 0.6,0.38 0.58,0.42 C0.56,0.46 0.5,0.48 0.42,0.46 C0.38,0.44 0.35,0.4 0.35,0.35 Z M0.58,0.35 C0.61,0.32 0.68,0.3 0.75,0.32 C0.81,0.34 0.83,0.38 0.81,0.42 C0.79,0.46 0.73,0.48 0.65,0.46 C0.61,0.44 0.58,0.4 0.58,0.35 Z";
+
+// ===== STATE =====
+let audioCtx = null;
+let probeOsc = null;
+let probeGain = null;
+let maskerNode = null;
+let maskerGain = null;
+let analyser = null;
+let animationId = null;
+let startTime = 0;
+let lastLogTime = 0;
+let logs = [];
+let sessionActive = false;
+let soundGoneReported = false;
+let vibeGoneReported = false;
+let currentPass = 0;
+let passThresholds = [];
+let stylusPos = { x: -1, y: -1 };
+let nearestPoint = null;
+let distanceMM = 999;
+let canvasRect = null;
+let pathPoints = [];
+let pathLength = 0;
+let canvasWidth = 0;
+let canvasHeight = 0;
+let mmPerPx = 0;
+let gamepadIndex = -1;
+let hapticActuator = null;
+
+const canvas = document.getElementById('canvas');
+const statusEl = document.getElementById('status');
+
+// ===== UTILITIES =====
+function mmToPx(mm) { return mm / mmPerPx; }
+function pxToMm(px) { return px * mmPerPx; }
+function setStatus(msg) { statusEl.textContent = msg; statusEl.classList.add('visible'); }
+function clearStatus() { statusEl.classList.remove('visible'); }
+
+// ===== PATH PROCESSING =====
+function parseSVGPath(d) {
+  const commands = d.match(/[MLHVCSQTAZ][^MLHVCSQTAZ]*/gi) || [];
+  let x = 0, y = 0;
+  const points = [];
+  for (const cmd of commands) {
+    const type = cmd[0].toUpperCase();
+    const vals = cmd.slice(1).trim().split(/[,\s]+/).filter(v => v).map(parseFloat);
+    let i = 0;
+    if (type === 'M') {
+      x = vals[i++]; y = vals[i++];
+      points.push({ x, y, move: true });
+      while (i < vals.length) { x = vals[i++]; y = vals[i++]; points.push({ x, y, move: false }); }
+    } else if (type === 'C') {
+      while (i + 5 < vals.length) {
+        const x1 = vals[i++], y1 = vals[i++];
+        const x2 = vals[i++], y2 = vals[i++];
+        const x3 = vals[i++], y3 = vals[i++];
+        for (let t = 0; t <= 1; t += 0.01) {
+          const mt = 1 - t;
+          const px = mt*mt*mt*x + 3*mt*mt*t*x1 + 3*mt*t*t*x2 + t*t*t*x3;
+          const py = mt*mt*mt*y + 3*mt*mt*t*y1 + 3*mt*t*t*y2 + t*t*t*y3;
+          points.push({ x: px, y: py, move: false });
+        }
+        x = x3; y = y3;
+      }
+    } else if (type === 'Z') {
+      // close path - already handled by last point connecting to first
+    }
+  }
+  return points;
+}
+
+function computePathLength(points) {
+  let len = 0;
+  for (let i = 1; i < points.length; i++) {
+    const dx = points[i].x - points[i-1].x;
+    const dy = points[i].y - points[i-1].y;
+    len += Math.hypot(dx, dy);
+  }
+  return len;
+}
+
+function findNearestPoint(px, py) {
+  let minDist = Infinity;
+  let nearest = null;
+  for (const pt of pathPoints) {
+    const dx = pt.x - px;
+    const dy = pt.y - py;
+    const d = dx*dx + dy*dy;
+    if (d < minDist) { minDist = d; nearest = pt; }
+  }
+  return { point: nearest, dist: Math.sqrt(minDist) };
+}
+
+// ===== AUDIO: ITU-T H.870 MASKING THRESHOLD APPROXIMATION =====
+// Simplified: masking threshold rises as probe approaches masker frequency
+// At d=0: masker level = probe threshold (0 dB SPL effective)
+// At d>=12mm: masker = -60 dB (inaudible)
+function computeMaskerGainDB(d) {
+  if (d >= CONFIG.dMaxMM) return -100; // effectively off
+  if (d <= 0) return CONFIG.probeLevelDB; // masker equals probe level
+  // H.870-like curve: exponential rise as distance decreases
+  // Normalized distance 0-1, map to dB
+  const norm = 1 - d / CONFIG.dMaxMM;
+  // Steep curve near threshold
+  const db = CONFIG.probeLevelDB * Math.pow(norm, 1.5) - 60 * (1 - Math.pow(norm, 1.5));
+  return Math.max(-100, Math.min(CONFIG.probeLevelDB, db));
+}
+
+function dbToGain(db) { return Math.pow(10, db / 20); }
+
+// ===== AUDIO SETUP =====
+async function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: CONFIG.sampleRate });
+  
+  // Probe tone: 1kHz sine at 40 dB SPL (calibrated to 0 dBFS = 100 dB SPL approx)
+  // 40 dB SPL = -60 dBFS relative to 100 dB SPL reference
+  probeOsc = audioCtx.createOscillator();
+  probeOsc.type = 'sine';
+  probeOsc.frequency.value = CONFIG.probeFreq;
+  
+  probeGain = audioCtx.createGain();
+  probeGain.gain.value = dbToGain(-60); // 40 dB SPL
+  
+  // Masker: bandpass filtered noise (1/3 octave at 1kHz)
+  const bufferSize = 2 * audioCtx.sampleRate;
+  const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const noiseData = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) noiseData[i] = Math.random() * 2 - 1;
+  
+  const noiseSource = audioCtx.createBufferSource();
+  noiseSource.buffer = noiseBuffer;
+  noiseSource.loop = true;
+  
+  // Bandpass filter for 1/3 octave at 1kHz
+  const bpFilter = audioCtx.createBiquadFilter();
+  bpFilter.type = 'bandpass';
+  bpFilter.frequency.value = CONFIG.maskerCenterFreq;
+  bpFilter.Q.value = 1 / (Math.pow(2, 1/6) - Math.pow(2, -1/6)); // 1/3 octave Q ≈ 4.3
+  
+  maskerGain = audioCtx.createGain();
+  maskerGain.gain.value = 0;
+  
+  // Mixer
+  const mixer = audioCtx.createGain();
+  mixer.gain.value = 0.5;
+  
+  probeOsc.connect(probeGain).connect(mixer);
+  noiseSource.connect(bpFilter).connect(maskerGain).connect(mixer);
+  mixer.connect(audioCtx.destination);
+  
+  probeOsc.start();
+  noiseSource.start();
+  
+  // Analyser for monitoring
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  mixer.connect(analyser);
+}
+
+// ===== HAPTIC (Gamepad API vibration as fallback) =====
+async function initHaptic() {
+  // Try Gamepad Haptic Actuators (WebHID would be better but needs user gesture + specific hardware)
+  window.addEventListener('gamepadconnected', (e) => {
+    gamepadIndex = e.gamepad.index;
+    if (e.gamepad.hapticActuators && e.gamepad.hapticActuators.length > 0) {
+      hapticActuator = e.gamepad.hapticActuators[0];
+      setStatus('Gamepad haptic connected');
+      setTimeout(clearStatus, 2000);
+    }
+  });
+  
+  // Poll for gamepad
+  function pollGamepad() {
+    const gp = navigator.getGamepads()[gamepadIndex];
+    if (gp && gp.hapticActuators && gp.hapticActuators[0]) {
+      hapticActuator = gp.hapticActuators[0];
+    }
+    requestAnimationFrame(pollGamepad);
+  }
+  pollGamepad();
+}
+
+function setHapticAmplitude(amp) {
+  // amp: 0 to 1 (where 1 = 0.8 μm)
+  if (hapticActuator) {
+    // Gamepad vibration: 0-1 magnitude
+    hapticActuator.pulse(amp, 100).catch(() => {});
+  }
+  // Visual fallback: subtle indicator (not visible per spec, but for debugging)
+}
+
+// ===== DCM SIMULATION (Two-node: S1 <-> PPC) =====
+function computeDCM(d) {
+  const feedforward = 1 / (1 + Math.exp(-CONFIG.dcmK * (d - CONFIG.dcmD0)));
+  const feedback = 1 - feedforward;
+  return { feedforward, feedback };
+}
+
+// ===== MAIN LOOP =====
+function updateLoop(timestamp) {
+  if (!sessionActive) return;
+  
+  const elapsed = timestamp - startTime;
+  if (elapsed >= CONFIG.sessionDurationMs) {
+    endSession();
+    return;
+  }
+  
+  // Compute distance if stylus is active
+  if (stylusPos.x >= 0 && nearestPoint) {
+    distanceMM = pxToMm(nearestPoint.dist);
+  } else {
+    distanceMM = 999;
+  }
+  
+  // Clamp
+  const d = Math.max(0, Math.min(CONFIG.dMaxMM, distanceMM));
+  
+  // Audio masker
+  const maskerDB = computeMaskerGainDB(d);
+  
+  // Tactile amplitude (linear 1.0 at 12mm -> 0.0 at 0mm)
+  let tactileAmp = d / CONFIG.dMaxMM; // 0-1
+  
+  // DCM modulation
+  const { feedforward, feedback } = computeDCM(d);
+  
+  // Feedback sharpens edge: multiply masker depth and tactile amp by feedback gain
+  const modulatedMaskerDB = maskerDB + 20 * Math.log10(Math.max(0.001, feedback));
+  const modulatedTactileAmp = tactileAmp * feedback;
+  
+  // Apply to audio
+  if (maskerGain) {
+    maskerGain.gain.value = dbToGain(Math.max(-100, modulatedMaskerDB));
+  }
+  
+  // Apply to haptic
+  setHapticAmplitude(modulatedTactileAmp);
+  
+  // Log at ~60Hz
+  if (timestamp - lastLogTime >= CONFIG.logIntervalMs) {
+    logs.push({
+      t: elapsed,
+      d: distanceMM,
+      maskerDB: modulatedMaskerDB,
+      tactileAmp: modulatedTactileAmp,
+      feedforward,
+      feedback,
+      soundGone: soundGoneReported,
+      vibeGone: vibeGoneReported
+    });
+    lastLogTime = timestamp;
+  }
+  
+  // Render
+  render();
+  
+  animationId = requestAnimationFrame(updateLoop);
+}
+
+// ===== RENDERING =====
+function render() {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  
+  // Clear with matte grey
+  ctx.fillStyle = '#2d2d2d';
+  ctx.fillRect(0, 0, w, h);
+  
+  // Draw margin boundary (invisible per spec, but we enforce by not drawing in margin)
+  const marginPx = mmToPx(CONFIG.marginMM);
+  
+  // Draw the path
+  ctx.save();
+  ctx.translate(w/2, h/2);
+  const scale = Math.min(
+    (w/2 - marginPx - mmToPx(CONFIG.innerMarginMM)) / (pathBounds.maxX - pathBounds.minX),
+    (h/2 - marginPx - mmToPx(CONFIG.innerMarginMM)) / (pathBounds.maxY - pathBounds.minY)
+  );
+  ctx.scale(scale, scale);
+  ctx.translate(-(pathBounds.maxX + pathBounds.minX)/2, -(pathBounds.maxY + pathBounds.minY)/2);
+  
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1 / scale; // 1 pixel in screen space
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  
+  ctx.beginPath();
+  let first = true;
+  for (const pt of pathPoints) {
+    if (pt.move || first) {
+      ctx.moveTo(pt.x, pt.y);
+      first = false;
+    } else {
+      ctx.lineTo(pt.x, pt.y);
+    }
+  }
+  ctx.closePath();
+  ctx.stroke();
+  
+  ctx.restore();
+  
+  // No cursor, no UI
+}
+
+let pathBounds = { minX: 0, maxX: 1, minY: 0, maxY: 1 };
+function computePathBounds(points) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const pt of points) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  pathBounds = { minX, maxX, minY, maxY };
+}
+
+// ===== INPUT HANDLING =====
+function handlePointerMove(e) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  
+  // Convert to path coordinate space
+  const marginPx = mmToPx(CONFIG.marginMM);
+  const scale = Math.min(
+    (canvas.width/2 - marginPx - mmToPx(CONFIG.innerMarginMM)) / (pathBounds.maxX - pathBounds.minX),
+    (canvas.height/2 - marginPx - mmToPx(CONFIG.innerMarginMM)) / (pathBounds.maxY - pathBounds.minY)
+  );
+  const px = (x - canvas.width/2) / scale + (pathBounds.maxX + pathBounds.minX)/2;
+  const py = (y - canvas.height/2) / scale + (pathBounds.maxY + pathBounds.minY)/2;
+  
+  stylusPos = { x: px, y: py };
+  const result = findNearestPoint(px, py);
+  nearestPoint = result;
+}
+
+function handlePointerDown(e) {
+  if (!sessionActive) startSession();
+  handlePointerMove(e);
+}
+
+function handleKeyDown(e) {
+  // Foot pedal simulation: Space = sound gone, Shift = vibration gone, Enter = next pass
+  if (!sessionActive) return;
+  if (e.code === 'Space' && !soundGoneReported) {
+    soundGoneReported = true;
+    passThresholds.push({ type: 'sound', d: distanceMM, t: performance.now() - startTime });
+    setStatus(`Sound gone at ${distanceMM.toFixed(1)} mm`);
+  } else if (e.code === 'ShiftLeft' && !vibeGoneReported) {
+    vibeGoneReported = true;
+    passThresholds.push({ type: 'vibration', d: distanceMM, t: performance.now() - startTime });
+    setStatus(`Vibration gone at ${distanceMM.toFixed(1)} mm`);
+  } else if (e.code === 'Enter') {
+    nextPass();
+  }
+}
+
+function handleGamepadButton(btnIndex, pressed) {
+  if (!sessionActive || !pressed) return;
+  // Button 0 (A) = sound gone, Button 1 (B) = vibration gone, Button 9 (Start) = next pass
+  if (btnIndex === 0 && !soundGoneReported) {
+    soundGoneReported = true;
+    passThresholds.push({ type: 'sound', d: distanceMM, t: performance.now() - startTime });
+    setStatus(`Sound gone at ${distanceMM.toFixed(1)} mm`);
+  } else if (btnIndex === 1 && !vibeGoneReported) {
+    vibeGoneReported = true;
+    passThresholds.push({ type: 'vibration', d: distanceMM, t: performance.now() - startTime });
+    setStatus(`Vibration gone at ${distanceMM.toFixed(1)} mm`);
+  } else if (btnIndex === 9) {
+    nextPass();
+  }
+}
+
+function pollGamepadButtons() {
+  const gp = navigator.getGamepads()[gamepadIndex];
+  if (gp) {
+    gp.buttons.forEach((btn, i) => {
+      if (btn.pressed && !btn._wasPressed) handleGamepadButton(i, true);
+      btn._wasPressed = btn.pressed;
+    });
+  }
+  requestAnimationFrame(pollGamepadButtons);
+}
+
+// ===== SESSION MANAGEMENT =====
+function startSession() {
+  if (sessionActive) return;
+  initAudio().then(() => {
+    sessionActive = true;
+    startTime = performance.now();
+    lastLogTime = startTime;
+    logs = [];
+    passThresholds = [];
+    currentPass = 0;
+    soundGoneReported = false;
+    vibeGoneReported = false;
+    animationId = requestAnimationFrame(updateLoop);
+    setStatus('Session started — trace the contour. Space: sound gone, Shift: vibration gone, Enter: next pass');
+    setTimeout(clearStatus, 5000);
+  });
+}
+
+function nextPass() {
+  currentPass++;
+  soundGoneReported = false;
+  vibeGoneReported = false;
+  setStatus(`Pass ${currentPass + 1} — continue tracing`);
+  setTimeout(clearStatus, 2000);
+}
+
+function endSession() {
+  sessionActive = false;
+  cancelAnimationFrame(animationId);
+  
+  // Stop audio
+  if (probeOsc) { probeOsc.stop(); probeOsc.disconnect(); }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  
+  // Generate report
+  generateReport();
+}
+
+function generateReport() {
+  let text = 'Psychoacoustic Edge as Tactile Horizon — Session Log\n';
+  text += `Date: ${new Date().toISOString()}\n`;
+  text += `Duration: ${CONFIG.sessionDurationMs/1000}s\n`;
+  text += `Probe: ${CONFIG.probeFreq}Hz @ ${CONFIG.probeLevelDB}dB SPL\n`;
+  text += `Masker: ${CONFIG.maskerCenterFreq}Hz, 1/3 octave\n`;
+  text += `Tactile: ${CONFIG.tactileFreq}Hz, max ${CONFIG.tactileMaxAmp}μm\n`;
+  text += `DCM: k=${CONFIG.dcmK}, d0=${CONFIG.dcmD0}mm\n`;
+  text += `\n--- Continuous Log (t_ms, d_mm, masker_dB, tactile_amp, feedforward, feedback) ---\n`;
+  
+  for (const log of logs) {
+    text += `${log.t.toFixed(0)}, ${log.d.toFixed(3)}, ${log.maskerDB.toFixed(2)}, ${log.tactileAmp.toFixed(4)}, ${log.feedforward.toFixed(4)}, ${log.feedback.toFixed(4)}\n`;
+  }
+  
+  text += `\n--- Reported Thresholds per Pass ---\n`;
+  const byPass = {};
+  for (const th of passThresholds) {
+    const pass = Math.floor(th.t / (CONFIG.sessionDurationMs / 10)) || 0; // rough grouping
+    if (!byPass[pass]) byPass[pass] = {};
+    byPass[pass][th.type] = th.d;
+  }
+  for (const [pass, ths] of Object.entries(byPass)) {
+    text += `Pass ${parseInt(pass)+1}: sound_gone_mm=${ths.sound?.toFixed(1) || 'NR'}, vibration_gone_mm=${ths.vibration?.toFixed(1) || 'NR'}\n`;
+  }
+  
+  // Download
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `psychoacoustic_edge_log_${Date.now()}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  
+  setStatus('Session complete. Log downloaded.');
+  setTimeout(clearStatus, 5000);
+}
+
+// ===== INITIALIZATION =====
+function init() {
+  // Parse path
+  pathPoints = parseSVGPath(MARQUET_PATH);
+  computePathBounds(pathPoints);
+  pathLength = computePathLength(pathPoints);
+  
+  // Canvas sizing: enforce 24mm margin
+  const dpi = 96;
+  mmPerPx = 25.4 / dpi;
+  
+  // Make canvas as large as possible while keeping margins
+  const viewportW = window.innerWidth;
+  const viewportH = window.innerHeight;
+  const marginPx = mmToPx(CONFIG.marginMM);
+  const innerMarginPx = mmToPx(CONFIG.innerMarginMM);
+  
+  // Path aspect ratio
+  const pathW = pathBounds.maxX - pathBounds.minX;
+  const pathH = pathBounds.maxY - pathBounds.minY;
+  const pathAspect = pathW / pathH;
+  
+  // Available space inside margins
+  const availW = viewportW - 2 * marginPx;
+  const availH = viewportH - 2 * marginPx;
+  
+  let cw, ch;
+  if (availW / availH > pathAspect) {
+    ch = availH;
+    cw = ch * pathAspect;
+  } else {
+    cw = availW;
+    ch = cw / pathAspect;
+  }
+  
+  // Ensure inner margin fits
+  const scale = Math.min(cw / pathW, ch / pathH);
+  const scaledPathW = pathW * scale;
+  const scaledPathH = pathH * scale;
+  
+  canvas.width = Math.floor(cw + 2 * marginPx);
+  canvas.height = Math.floor(ch + 2 * marginPx);
+  canvas.style.width = canvas.width + 'px';
+  canvas.style.height = canvas.height + 'px';
+  
+  // Event listeners
+  canvas.addEventListener('pointermove', handlePointerMove);
+  canvas.addEventListener('pointerdown', handlePointerDown);
+  canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handlePointerMove(e.touches[0]); }, { passive: false });
+  canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handlePointerDown(e.touches[0]); }, { passive: false });
+  window.addEventListener('keydown', handleKeyDown);
+  
+  initHaptic();
+  pollGamepadButtons();
+  
+  // Initial render
+  render();
+  setStatus('Ready. Click/tap or press any key to begin. Use stylus/finger to trace the line.');
+}
+
+// Start
+init();
+
+// Handle resize
+window.addEventListener('resize', () => {
+  const oldW = canvas.width, oldH = canvas.height;
+  init(); // re-init completely (simple approach)
+});
+</script>
+</body>
+</html>
