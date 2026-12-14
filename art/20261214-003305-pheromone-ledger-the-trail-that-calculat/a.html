@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Pheromone Ledger</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{overflow:hidden;background:#0a0a0c;font-family:system-ui,sans-serif;color:#e8e8e8;touch-action:none}
+  #stage{position:fixed;inset:0}
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:10}
+  .panel{pointer-events:auto;background:rgba(12,12,16,0.92);border:1px solid #2a2a32;border-radius:10px;padding:14px 16px;font-size:12px;line-height:1.5}
+  .panel label{display:flex;align-items:center;gap:10px;margin:10px 0;color:#bbb}
+  .panel input[type=range]{flex:1;accent:#d4a843;height:4px}
+  .panel .val{font-variant-numeric:tabular-nums;min-width:3.5ch;color:#d4a843}
+  .budget{position:fixed;right:16px;top:16px;width:220px;text-align:right}
+  .budget-bar{height:8px;background:#1a1a22;border-radius:4px;overflow:hidden;border:1px solid #2a2a32}
+  .budget-fill{height:100%;background:linear-gradient(90deg,#d4a843,#ffd06b);transition:width 0.1s}
+  .budget-label{font-size:11px;margin-bottom:4px;color:#888;letter-spacing:.5px}
+  .graphs{position:fixed;left:16px;bottom:16px;width:300px;height:180px}
+  .graph-canvas{width:100%;height:100%;display:block}
+  .toggle{position:fixed;right:16px;bottom:16px}
+  .btn{pointer-events:auto;background:rgba(20,20,26,0.95);border:1px solid #2a2a32;color:#d4a843;padding:10px 14px;border-radius:8px;font-size:12px;cursor:pointer;transition:all .15s}
+  .btn:hover,.btn.active{background:#d4a843;color:#0a0a0c}
+  .legend{position:fixed;left:16px;top:16px;font-size:11px;color:#666;line-height:1.8;pointer-events:none}
+  .legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .hint{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);font-size:12px;color:#555;pointer-events:none;text-align:center;max-width:80%}
+  @media (max-width:600px){
+    .budget{right:8px;top:8px;width:160px}
+    .graphs{left:8px;bottom:8px;width:220px;height:130px}
+    .toggle{right:8px;bottom:8px}
+    .panel{font-size:11px;padding:10px 12px}
+    .legend{left:8px;top:8px}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="ui">
+  <div class="panel budget" id="budgetPanel">
+    <div class="budget-label">PHEROMONE BUDGET</div>
+    <div class="budget-bar"><div class="budget-fill" id="budgetFill" style="width:100%"></div></div>
+    <div style="margin-top:6px;font-size:11px;color:#888">Evaporation: <span class="val" id="evapVal">0.05</span>/s</div>
+    <div style="font-size:11px;color:#888">Recruit threshold: <span class="val" id="threshVal">0.12</span></div>
+  </div>
+  <div class="panel" style="position:fixed;right:16px;top:140px;min-width:200px">
+    <label>Evaporation rate (k)<input type="range" id="evapSlider" min="0.01" max="0.15" step="0.005" value="0.05"><span class="val" id="evapVal2">0.05</span></label>
+    <label>Recruit threshold<input type="range" id="threshSlider" min="0.02" max="0.3" step="0.01" value="0.12"><span class="val" id="threshVal2">0.12</span></label>
+  </div>
+  <canvas class="graph-canvas" id="graphCanvas"></canvas>
+  <div class="toggle"><button class="btn" id="lensBtn">Human lens: OFF</button></div>
+  <div class="legend">
+    <span style="background:#d4a843;box-shadow:0 0 6px #d4a843"></span>Your trail<br>
+    <span style="background:#88c0d0;box-shadow:0 0 6px #88c0d0"></span>Recruit trails<br>
+    <span style="background:#ff6b6b;box-shadow:0 0 6px #ff6b6b"></span>Food return<br>
+    <span style="background:#666;border:1px dashed #888"></span>Nest / Food
+  </div>
+  <div class="hint">Drag to lay trail • Adjust sliders to find the ridge</div>
+</div>
+<script>
+// ===== CONFIG =====
+const CONFIG = {
+  gridSize: 4,
+  diffusionRate: 0.18,
+  baseEvaporation: 0.05,
+  recruitThreshold: 0.12,
+  maxPheromone: 100,
+  depositAmount: 3.5,
+  depositCost: 1,
+  foodReward: 5,
+  antSpeed: 1.8,
+  antTurnRate: 0.35,
+  senseRadius: 18,
+  senseAngle: Math.PI/3,
+  spawnInterval: 900,
+  maxAnts: 45,
+  trailWidth: 2.5,
+  graphHistory: 300,
+  tickInterval: 1000/60
+};
+
+// ===== STATE =====
+let width, height, dpr;
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const graphCanvas = document.getElementById('graphCanvas');
+const gctx = graphCanvas.getContext('2d');
+
+let pheromoneGrid, pheromoneNext;
+let gridW, gridH;
+let ants = [];
+let playerAnt = null;
+let foodSource = {x:0,y:0,r:18};
+let nest = {x:0,y:0,r:14};
+let budget = 200;
+let maxBudget = 300;
+let totalFoodReturned = 0;
+let totalPheromoneSpent = 0;
+let evaporationRate = CONFIG.baseEvaporation;
+let recruitThreshold = CONFIG.recruitThreshold;
+let humanLens = false;
+let dragging = false;
+let lastDepositTime = 0;
+let depositionPoints = [];
+
+// Graph data
+const persistenceHistory = [];
+const efficiencyHistory = [];
+let frameCount = 0;
+
+// Audio
+let audioCtx = null;
+let tickOsc = null;
+let tickGain = null;
+let lastTickTime = 0;
+
+// ===== INIT =====
+function resize() {
+  dpr = Math.min(window.devicePixelRatio, 2);
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.scale(dpr, dpr);
+  
+  graphCanvas.width = 300 * dpr;
+  graphCanvas.height = 180 * dpr;
+  graphCanvas.style.width = '300px';
+  graphCanvas.style.height = '180px';
+  gctx.scale(dpr, dpr);
+  
+  gridW = Math.ceil(width / CONFIG.gridSize);
+  gridH = Math.ceil(height / CONFIG.gridSize);
+  pheromoneGrid = new Float32Array(gridW * gridH);
+  pheromoneNext = new Float32Array(gridW * gridH);
+  
+  nest.x = width / 2;
+  nest.y = height - 40;
+  foodSource.x = width - 60;
+  foodSource.y = 60;
+  
+  if (!playerAnt) {
+    playerAnt = {x: nest.x, y: nest.y, vx: 0, vy: 0, carrying: false, trailHead: true};
+  }
+}
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  tickGain = audioCtx.createGain();
+  tickGain.gain.value = 0;
+  tickGain.connect(audioCtx.destination);
+  tickOsc = audioCtx.createOscillator();
+  tickOsc.type = 'square';
+  tickOsc.frequency.value = 8;
+  tickOsc.connect(tickGain);
+  tickOsc.start();
+}
+
+function playTick() {
+  if (!audioCtx || audioCtx.state === 'suspended') return;
+  const now = audioCtx.currentTime;
+  if (now - lastTickTime < 1/8) return;
+  lastTickTime = now;
+  tickGain.gain.setValueAtTime(0.08, now);
+  tickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+}
+
+function playChime() {
+  if (!audioCtx || audioCtx.state === 'suspended') return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 880;
+  gain.gain.value = 0;
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  const now = audioCtx.currentTime;
+  gain.gain.setValueAtTime(0.15, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  osc.frequency.exponentialRampToValueAtTime(1320, now + 0.3);
+  osc.start(now);
+  osc.stop(now + 0.5);
+}
+
+// ===== GRID HELPERS =====
+function idx(x, y) { return y * gridW + x; }
+function inBounds(x, y) { return x >= 0 && x < gridW && y >= 0 && y < gridH; }
+function getPheromone(x, y) {
+  const gx = Math.floor(x / CONFIG.gridSize);
+  const gy = Math.floor(y / CONFIG.gridSize);
+  if (!inBounds(gx, gy)) return 0;
+  return pheromoneGrid[idx(gx, gy)];
+}
+function addPheromone(x, y, amount) {
+  const gx = Math.floor(x / CONFIG.gridSize);
+  const gy = Math.floor(y / CONFIG.gridSize);
+  if (!inBounds(gx, gy)) return;
+  const i = idx(gx, gy);
+  pheromoneGrid[i] = Math.min(CONFIG.maxPheromone, pheromoneGrid[i] + amount);
+}
+function getGradient(x, y) {
+  const h = CONFIG.gridSize * 2;
+  const c = getPheromone(x, y);
+  const l = getPheromone(x - h, y);
+  const r = getPheromone(x + h, y);
+  const u = getPheromone(x, y - h);
+  const d = getPheromone(x, y + h);
+  return {x: (r - l) * 0.5, y: (d - u) * 0.5, mag: Math.hypot(r - l, d - u) * 0.5};
+}
+
+// ===== PHEROMONE SIMULATION =====
+function stepPheromone(dt) {
+  const D = CONFIG.diffusionRate * dt;
+  const k = evaporationRate * dt;
+  
+  for (let y = 1; y < gridH - 1; y++) {
+    for (let x = 1; x < gridW - 1; x++) {
+      const i = idx(x, y);
+      const c = pheromoneGrid[i];
+      if (c < 0.01) { pheromoneNext[i] = 0; continue; }
+      const laplacian = 
+        pheromoneGrid[idx(x-1,y)] +
+        pheromoneGrid[idx(x+1,y)] +
+        pheromoneGrid[idx(x,y-1)] +
+        pheromoneGrid[idx(x,y+1)] -
+        4 * c;
+      pheromoneNext[i] = Math.max(0, c + D * laplacian - k * c);
+    }
+  }
+  // boundaries
+  for (let x = 0; x < gridW; x++) {
+    pheromoneNext[idx(x,0)] = pheromoneGrid[idx(x,0)];
+    pheromoneNext[idx(x,gridH-1)] = pheromoneGrid[idx(x,gridH-1)];
+  }
+  for (let y = 0; y < gridH; y++) {
+    pheromoneNext[idx(0,y)] = pheromoneGrid[idx(0,y)];
+    pheromoneNext[idx(gridW-1,y)] = pheromoneGrid[idx(gridW-1,y)];
+  }
+  [pheromoneGrid, pheromoneNext] = [pheromoneNext, pheromoneGrid];
+  
+  // Add deposition points
+  for (const pt of depositionPoints) {
+    addPheromone(pt.x, pt.y, pt.amount);
+  }
+  depositionPoints = [];
+}
+
+function totalPheromoneMass() {
+  let sum = 0;
+  for (let i = 0; i < pheromoneGrid.length; i++) sum += pheromoneGrid[i];
+  return sum * (CONFIG.gridSize * CONFIG.gridSize);
+}
+
+// ===== ANT AGENTS =====
+function spawnAnt() {
+  if (ants.length >= CONFIG.maxAnts) return;
+  const angle = (Math.random() - 0.5) * 0.6 - Math.PI/2;
+  ants.push({
+    x: nest.x + (Math.random()-0.5)*8,
+    y: nest.y + (Math.random()-0.5)*8,
+    vx: Math.cos(angle) * CONFIG.antSpeed,
+    vy: Math.sin(angle) * CONFIG.antSpeed,
+    state: 'search', // search, follow, return
+    targetFood: false,
+    age: 0,
+    id: Math.random()
+  });
+}
+
+function updateAnt(ant, dt) {
+  ant.age += dt;
+  
+  if (ant.state === 'search') {
+    // Wander with slight bias toward food direction
+    const toFood = {x: foodSource.x - ant.x, y: foodSource.y - ant.y};
+    const distFood = Math.hypot(toFood.x, toFood.y);
+    
+    // Sense pheromone
+    const grad = getGradient(ant.x, ant.y);
+    
+    if (grad.mag > recruitThreshold && distFood > foodSource.r + 10) {
+      ant.state = 'follow';
+      ant.targetFood = true;
+    } else {
+      // Random walk with food bias
+      const wander = (Math.random() - 0.5) * CONFIG.antTurnRate;
+      const bias = distFood < 200 ? 0.02 : 0;
+      const angle = Math.atan2(ant.vy, ant.vx) + wander + (toFood.x/distFood) * bias;
+      ant.vx = Math.cos(angle) * CONFIG.antSpeed;
+      ant.vy = Math.sin(angle) * CONFIG.antSpeed;
+    }
+  } else if (ant.state === 'follow') {
+    const grad = getGradient(ant.x, ant.y);
+    if (grad.mag < recruitThreshold * 0.5) {
+      ant.state = 'search';
+    } else {
+      const desiredAngle = Math.atan2(grad.y, grad.x);
+      let currentAngle = Math.atan2(ant.vy, ant.vx);
+      let diff = desiredAngle - currentAngle;
+      while (diff > Math.PI) diff -= 2*Math.PI;
+      while (diff < -Math.PI) diff += 2*Math.PI;
+      const turn = Math.max(-CONFIG.antTurnRate, Math.min(CONFIG.antTurnRate, diff));
+      currentAngle += turn;
+      ant.vx = Math.cos(currentAngle) * CONFIG.antSpeed;
+      ant.vy = Math.sin(currentAngle) * CONFIG.antSpeed;
+    }
+    
+    // Check if reached food
+    const distFood = Math.hypot(foodSource.x - ant.x, foodSource.y - ant.y);
+    if (distFood < foodSource.r + 4) {
+      ant.state = 'return';
+      ant.targetFood = false;
+      // Lay return trail
+      addPheromone(ant.x, ant.y, CONFIG.depositAmount * 1.5);
+    }
+  } else if (ant.state === 'return') {
+    // Follow own trail back / navigate to nest
+    const toNest = {x: nest.x - ant.x, y: nest.y - ant.y};
+    const distNest = Math.hypot(toNest.x, toNest.y);
+    
+    const grad = getGradient(ant.x, ant.y);
+    let desiredAngle = Math.atan2(toNest.y, toNest.x);
+    if (grad.mag > 0.1) {
+      desiredAngle = Math.atan2(grad.y, grad.x) * 0.3 + desiredAngle * 0.7;
+    }
+    
+    let currentAngle = Math.atan2(ant.vy, ant.vx);
+    let diff = desiredAngle - currentAngle;
+    while (diff > Math.PI) diff -= 2*Math.PI;
+    while (diff < -Math.PI) diff += 2*Math.PI;
+    const turn = Math.max(-CONFIG.antTurnRate, Math.min(CONFIG.antTurnRate, diff));
+    currentAngle += turn;
+    ant.vx = Math.cos(currentAngle) * CONFIG.antSpeed;
+    ant.vy = Math.sin(currentAngle) * CONFIG.antSpeed;
+    
+    // Lay return pheromone
+    if (Math.random() < 0.3) addPheromone(ant.x, ant.y, CONFIG.depositAmount * 0.8);
+    
+    if (distNest < nest.r + 6) {
+      // Delivered!
+      totalFoodReturned++;
+      budget = Math.min(maxBudget, budget + CONFIG.foodReward);
+      playChime();
+      // Spawn new ant after delivery
+      setTimeout(spawnAnt, 200);
+      return false; // remove
+    }
+  }
+  
+  ant.x += ant.vx * dt * 60;
+  ant.y += ant.vy * dt * 60;
+  
+  // Boundaries
+  ant.x = Math.max(10, Math.min(width - 10, ant.x));
+  ant.y = Math.max(10, Math.min(height - 10, ant.y));
+  
+  return true;
+}
+
+// ===== PLAYER ANT =====
+function updatePlayer(dt) {
+  if (!playerAnt) return;
+  
+  if (dragging) {
+    // Move toward pointer
+    const dx = playerAnt.targetX - playerAnt.x;
+    const dy = playerAnt.targetY - playerAnt.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 2) {
+      playerAnt.vx = (dx/dist) * CONFIG.antSpeed * 1.5;
+      playerAnt.vy = (dy/dist) * CONFIG.antSpeed * 1.5;
+    } else {
+      playerAnt.vx = playerAnt.vy = 0;
+    }
+    
+    // Deposit pheromone along path
+    const now = performance.now();
+    if (now - lastDepositTime > 30 && budget > 0) {
+      depositionPoints.push({x: playerAnt.x, y: playerAnt.y, amount: CONFIG.depositAmount});
+      budget -= CONFIG.depositCost;
+      totalPheromoneSpent += CONFIG.depositCost;
+      lastDepositTime = now;
+    }
+  } else {
+    // Return to nest if far
+    const dx = nest.x - playerAnt.x;
+    const dy = nest.y - playerAnt.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 30) {
+      playerAnt.vx = (dx/dist) * CONFIG.antSpeed * 0.7;
+      playerAnt.vy = (dy/dist) * CONFIG.antSpeed * 0.7;
+    } else {
+      playerAnt.vx *= 0.95;
+      playerAnt.vy *= 0.95;
+    }
+  }
+  
+  playerAnt.x += playerAnt.vx * dt * 60;
+  playerAnt.y += playerAnt.vy * dt * 60;
+  playerAnt.x = Math.max(10, Math.min(width - 10, playerAnt.x));
+  playerAnt.y = Math.max(10, Math.min(height - 10, playerAnt.y));
+}
+
+// ===== RENDERING =====
+function renderPheromoneField() {
+  // Render as glow layers for performance
+  const imgData = ctx.createImageData(width, height);
+  const data = imgData.data;
+  
+  for (let gy = 0; gy < gridH; gy++) {
+    for (let gx = 0; gx < gridW; gx++) {
+      const val = pheromoneGrid[idx(gx, gy)];
+      if (val < 0.5) continue;
+      const intensity = Math.min(1, val / 30);
+      const px = gx * CONFIG.gridSize;
+      const py = gy * CONFIG.gridSize;
+      const r = Math.ceil(CONFIG.gridSize * 2.5);
+      for (let dy = -r; dy <= r; dy++) {
+        const y = py + dy;
+        if (y < 0 || y >= height) continue;
+        for (let dx = -r; dx <= r; dx++) {
+          const x = px + dx;
+          if (x < 0 || x >= width) continue;
+          const d = Math.hypot(dx, dy) / (CONFIG.gridSize * 1.2);
+          if (d > 1) continue;
+          const falloff = (1 - d) * intensity * 0.6;
+          const i = (y * width + x) * 4;
+          data[i] = Math.min(255, data[i] + 212 * falloff);
+          data[i+1] = Math.min(255, data[i+1] + 168 * falloff);
+          data[i+2] = Math.min(255, data[i+2] + 67 * falloff);
+          data[i+3] = Math.max(data[i+3], falloff * 255);
+        }
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function renderAnts() {
+  // Recruit ants
+  for (const ant of ants) {
+    const angle = Math.atan2(ant.vy, ant.vx);
+    ctx.save();
+    ctx.translate(ant.x, ant.y);
+    ctx.rotate(angle);
+    
+    if (ant.state === 'return') {
+      // Red glow for food return
+      ctx.fillStyle = 'rgba(255,107,107,0.9)';
+      ctx.shadowColor = '#ff6b6b';
+      ctx.shadowBlur = 8;
+    } else if (ant.state === 'follow') {
+      ctx.fillStyle = 'rgba(136,192,208,0.9)';
+      ctx.shadowColor = '#88c0d0';
+      ctx.shadowBlur = 6;
+    } else {
+      ctx.fillStyle = 'rgba(180,180,180,0.5)';
+      ctx.shadowBlur = 0;
+    }
+    
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 2.5, 1.2, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  
+  // Player ant
+  if (playerAnt) {
+    const angle = Math.atan2(playerAnt.vy, playerAnt.vx) || -Math.PI/2;
+    ctx.save();
+    ctx.translate(playerAnt.x, playerAnt.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#ffd06b';
+    ctx.shadowColor = '#d4a843';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 3.5, 1.5, 0, 0, Math.PI*2);
+    ctx.fill();
+    
+    // Direction indicator
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(5, 0);
+    ctx.lineTo(12, -3);
+    ctx.lineTo(12, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function renderNestFood() {
+  // Nest
+  const nestGrad = ctx.createRadialGradient(nest.x, nest.y, 0, nest.x, nest.y, nest.r);
+  nestGrad.addColorStop(0, 'rgba(120,100,60,0.4)');
+  nestGrad.addColorStop(1, 'rgba(60,40,20,0)');
+  ctx.fillStyle = nestGrad;
+  ctx.beginPath();
+  ctx.arc(nest.x, nest.y, nest.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,100,60,0.3)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  
+  // Nest label
+  if (humanLens) {
+    ctx.fillStyle = '#888';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('NEST', nest.x, nest.y + nest.r + 14);
+  }
+  
+  // Food source
+  const foodPulse = 0.5 + 0.3 * Math.sin(frameCount * 0.05);
+  const foodGrad = ctx.createRadialGradient(foodSource.x, foodSource.y, 0, foodSource.x, foodSource.y, foodSource.r);
+  foodGrad.addColorStop(0, `rgba(100,200,120,${0.3*foodPulse})`);
+  foodGrad.addColorStop(0.6, `rgba(80,180,100,${0.15*foodPulse})`);
+  foodGrad.addColorStop(1, 'rgba(40,100,50,0)');
+  ctx.fillStyle = foodGrad;
+  ctx.beginPath();
+  ctx.arc(foodSource.x, foodSource.y, foodSource.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(100,200,120,${0.4*foodPulse})`;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4,4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  if (humanLens) {
+    ctx.fillStyle = '#888';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('FOOD', foodSource.x, foodSource.y - foodSource.r - 10);
+  }
+}
+
+function renderContractOverlay() {
+  // Straight line "binding agreement" from nest to food
+  ctx.save();
+  ctx.strokeStyle = 'rgba(100,100,120,0.25)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath();
+  ctx.moveTo(nest.x, nest.y);
+  ctx.lineTo(foodSource.x, foodSource.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Label
+  const mx = (nest.x + foodSource.x) / 2;
+  const my = (nest.y + foodSource.y) / 2;
+  ctx.fillStyle = 'rgba(100,100,120,0.4)';
+  ctx.font = '11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText('binding agreement', mx, my - 10);
+  ctx.restore();
+}
+
+function renderPDEHeatmap() {
+  // Show ∂C/∂t = D∇²C − kC + Σ δ(x−xᵢ) as heatmap on hover
+  // Simplified: show diffusion + evaporation vectors
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  for (let gy = 2; gy < gridH - 2; gy += 3) {
+    for (let gx = 2; gx < gridW - 2; gx += 3) {
+      const i = idx(gx, gy);
+      const c = pheromoneGrid[i];
+      if (c < 1) continue;
+      const laplacian = 
+        pheromoneGrid[idx(gx-1,gy)] +
+        pheromoneGrid[idx(gx+1,gy)] +
+        pheromoneGrid[idx(gx,gy-1)] +
+        pheromoneGrid[idx(gx,gy+1)] -
+        4 * c;
+      const diffusion = CONFIG.diffusionRate * laplacian;
+      const evaporation = -evaporationRate * c;
+      const dcdt = diffusion + evaporation;
+      
+      const px = gx * CONFIG.gridSize;
+      const py = gy * CONFIG.gridSize;
+      const hue = dcdt > 0 ? 120 : 0; // green for growth, red for decay
+      const sat = Math.min(80, Math.abs(dcdt) * 200);
+      ctx.fillStyle = `hsla(${hue}, ${sat}%, 50%, 0.15)`;
+      ctx.fillRect(px - 3, py - 3, 6, 6);
+    }
+  }
+  ctx.restore();
+}
+
+function renderGraphs() {
+  const w = 300, h = 180;
+  gctx.clearRect(0, 0, w, h);
+  
+  // Background
+  gctx.fillStyle = 'rgba(10,10,12,0.8)';
+  gctx.fillRect(0, 0, w, h);
+  gctx.strokeStyle = '#1a1a22';
+  gctx.lineWidth = 1;
+  gctx.strokeRect(0.5, 0.5, w-1, h-1);
+  
+  // Grid lines
+  gctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  gctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = h * i / 4;
+    gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(w, y); gctx.stroke();
+  }
+  
+  if (persistenceHistory.length < 2) return;
+  
+  // Scales
+  const maxPersist = Math.max(1, ...persistenceHistory);
+  const maxEff = Math.max(0.001, ...efficiencyHistory);
+  
+  // Persistence line (amber)
+  gctx.beginPath();
+  gctx.strokeStyle = '#d4a843';
+  gctx.lineWidth = 2;
+  gctx.shadowColor = '#d4a843';
+  gctx.shadowBlur = 6;
+  for (let i = 0; i < persistenceHistory.length; i++) {
+    const x = (i / (CONFIG.graphHistory - 1)) * w;
+    const y = h - (persistenceHistory[i] / maxPersist) * (h - 20) - 10;
+    if (i === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
+  }
+  gctx.stroke();
+  gctx.shadowBlur = 0;
+  
+  // Efficiency line (cyan)
+  gctx.beginPath();
+  gctx.strokeStyle = '#88c0d0';
+  gctx.lineWidth = 2;
+  gctx.shadowColor = '#88c0d0';
+  gctx.shadowBlur = 6;
+  for (let i = 0; i < efficiencyHistory.length; i++) {
+    const x = (i / (CONFIG.graphHistory - 1)) * w;
+    const y = h - (efficiencyHistory[i] / maxEff) * (h - 20) - 10;
+    if (i === 0) gctx.moveTo(x, y); else gctx.lineTo(x, y);
+  }
+  gctx.stroke();
+  gctx.shadowBlur = 0;
+  
+  // Labels
+  gctx.fillStyle = '#d4a843';
+  gctx.font = '9px system-ui';
+  gctx.textAlign = 'left';
+  gctx.fillText('Trail Persistence', 6, 12);
+  gctx.fillStyle = '#88c0d0';
+  gctx.fillText('Recruitment Efficiency', 6, 24);
+  
+  // Current values
+  gctx.fillStyle = '#d4a843';
+  gctx.textAlign = 'right';
+  gctx.fillText(persistenceHistory[persistenceHistory.length-1].toFixed(0), w-6, 12);
+  gctx.fillStyle = '#88c0d0';
+  gctx.fillText(efficiencyHistory[efficiencyHistory.length-1].toFixed(3), w-6, 24);
+}
+
+function render() {
+  // Clear with slight trail for motion blur feel
+  ctx.fillStyle = 'rgba(10,10,12,0.95)';
+  ctx.fillRect(0, 0, width, height);
+  
+  renderPheromoneField();
+  
+  if (humanLens) {
+    renderContractOverlay();
+    // Check if mouse near contract line for PDE
+    if (mouseNearContract) renderPDEHeatmap();
+  }
+  
+  renderNestFood();
+  renderAnts();
+  
+  // Budget bar
+  document.getElementById('budgetFill').style.width = (budget / maxBudget * 100) + '%';
+  
+  // Tick sound
+  if (evaporationRate > 0.02 && frameCount % Math.max(2, Math.round(30 * (0.15 - evaporationRate) / 0.14)) === 0) {
+    playTick();
+  }
+}
+
+let mouseNearContract = false;
+let lastMouse = {x:0, y:0};
+
+function checkMouseNearContract(x, y) {
+  // Distance from line segment nest->food
+  const x1 = nest.x, y1 = nest.y;
+  const x2 = foodSource.x, y2 = foodSource.y;
+  const A = x - x1, B = y - y1;
+  const C = x2 - x1, D = y2 - y1;
+  const dot = A*C + B*D;
+  const lenSq = C*C + D*D;
+  let param = -1;
+  if (lenSq !== 0) param = dot / lenSq;
+  let xx, yy;
+  if (param < 0) { xx = x1; yy = y1; }
+  else if (param > 1) { xx = x2; yy = y2; }
+  else { xx = x1 + param*C; yy = y1 + param*D; }
+  const dx = x - xx, dy = y - yy;
+  return Math.hypot(dx, dy) < 40;
+}
+
+// ===== MAIN LOOP =====
+let lastTime = 0;
+function loop(time) {
+  const dt = Math.min(0.05, (time - lastTime) / 1000);
+  lastTime = time;
+  frameCount++;
+  
+  stepPheromone(dt);
+  updatePlayer(dt);
+  
+  // Update ants
+  for (let i = ants.length - 1; i >= 0; i--) {
+    if (!updateAnt(ants[i], dt)) ants.splice(i, 1);
+  }
+  
+  // Spawn ants periodically
+  if (frameCount % Math.round(CONFIG.spawnInterval / (1000/60)) === 0) spawnAnt();
+  
+  // Graph data
+  if (frameCount % 3 === 0) {
+    const persist = totalPheromoneMass();
+    const spent = totalPheromoneSpent || 1;
+    const eff = totalFoodReturned / spent;
+    persistenceHistory.push(persist);
+    efficiencyHistory.push(eff);
+    if (persistenceHistory.length > CONFIG.graphHistory) persistenceHistory.shift();
+    if (efficiencyHistory.length > CONFIG.graphHistory) efficiencyHistory.shift();
+  }
+  
+  render();
+  renderGraphs();
+  
+  requestAnimationFrame(loop);
+}
+
+// ===== INPUT =====
+function getPointer(e) {
+  if (e.touches) return {x: e.touches[0].clientX, y: e.touches[0].clientY};
+  return {x: e.clientX, y: e.clientY};
+}
+
+function onDown(e) {
+  const p = getPointer(e);
+  const dist = Math.hypot(p.x - playerAnt.x, p.y - playerAnt.y);
+  if (dist < 60 || e.target.closest('button,input')) return;
+  dragging = true;
+  playerAnt.targetX = p.x;
+  playerAnt.targetY = p.y;
+  initAudio();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  e.preventDefault();
+}
+
+function onMove(e) {
+  const p = getPointer(e);
+  lastMouse = p;
+  mouseNearContract = humanLens && checkMouseNearContract(p.x, p.y);
+  if (dragging) {
+    playerAnt.targetX = p.x;
+    playerAnt.targetY = p.y;
+  }
+}
+
+function onUp() { dragging = false; }
+
+// UI handlers
+document.getElementById('evapSlider').addEventListener('input', e => {
+  evaporationRate = parseFloat(e.target.value);
+  document.getElementById('evapVal').textContent = evaporationRate.toFixed(3);
+  document.getElementById('evapVal2').textContent = evaporationRate.toFixed(3);
+});
+document.getElementById('threshSlider').addEventListener('input', e => {
+  recruitThreshold = parseFloat(e.target.value);
+  document.getElementById('threshVal').textContent = recruitThreshold.toFixed(2);
+  document.getElementById('threshVal2').textContent = recruitThreshold.toFixed(2);
+});
+document.getElementById('lensBtn').addEventListener('click', e => {
+  humanLens = !humanLens;
+  e.target.textContent = 'Human lens: ' + (humanLens ? 'ON' : 'OFF');
+  e.target.classList.toggle('active', humanLens);
+});
+
+window.addEventListener('pointerdown', onDown, {passive:false});
+window.addEventListener('pointermove', onMove, {passive:true});
+window.addEventListener('pointerup', onUp);
+window.addEventListener('pointerleave', onUp);
+window.addEventListener('resize', () => { ctx.setTransform(1,0,0,1,0,0); gctx.setTransform(1,0,0,1,0,0); resize(); });
+
+// Start
+resize();
+for (let i = 0; i < 5; i++) setTimeout(spawnAnt, i * 300);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
