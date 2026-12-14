@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Swap Station Hums at Night</title>
+<style>
+  :root {
+    --bg: #0a0d12;
+    --fg: #e8e6e1;
+    --muted: #5a6370;
+    --accent: #c8a96a;
+    --accent-dim: #8a7648;
+    --steel: #3d4a56;
+    --steel-light: #5a6d7a;
+    --glow: #e8d4a0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+  .container {
+    width: 100%;
+    max-width: 1200px;
+    padding: 2rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+  header {
+    text-align: center;
+    padding-top: 1rem;
+  }
+  h1 {
+    font-size: clamp(1.5rem, 4vw, 2.5rem);
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    color: var(--fg);
+  }
+  .subtitle {
+    font-size: clamp(0.85rem, 2vw, 1rem);
+    color: var(--muted);
+    margin-top: 0.5rem;
+    font-weight: 300;
+  }
+  .station-view {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 16/9;
+    background: linear-gradient(180deg, #0f141a 0%, #0a0d12 60%, #080a0d 100%);
+    border-radius: 4px;
+    border: 1px solid #1a222c;
+    box-shadow: 
+      0 0 0 1px #101820 inset,
+      0 20px 60px -20px rgba(0,0,0,0.8),
+      0 0 200px -50px rgba(200,169,106,0.08);
+    overflow: hidden;
+  }
+  .station-bg {
+    position: absolute;
+    inset: 0;
+    background-image: 
+      radial-gradient(ellipse at 50% 80%, rgba(200,169,106,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 20% 20%, rgba(90,109,122,0.08) 0%, transparent 40%),
+      radial-gradient(ellipse at 80% 30%, rgba(61,74,86,0.1) 0%, transparent 35%),
+      repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.008) 2px, rgba(255,255,255,0.008) 4px);
+    pointer-events: none;
+  }
+  .mechanism {
+    position: absolute;
+    bottom: 8%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60%;
+    max-width: 500px;
+    height: 60%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .battery-tray {
+    width: 85%;
+    height: 28px;
+    background: linear-gradient(180deg, #2a3540 0%, #1a222c 100%);
+    border-radius: 4px;
+    border: 1px solid #3d4a56;
+    box-shadow: 
+      0 4px 20px -4px rgba(0,0,0,0.6),
+      0 0 0 1px rgba(255,255,255,0.03) inset,
+      0 2px 0 rgba(255,255,255,0.02) inset;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: transform 0.05s linear, box-shadow 0.1s ease;
+  }
+  .battery-tray::before {
+    content: '';
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    top: 3px;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, rgba(200,169,106,0.15), transparent);
+    border-radius: 2px;
+  }
+  .battery-cell {
+    width: 22px;
+    height: 16px;
+    background: linear-gradient(180deg, #3d4a56 0%, #2a3540 100%);
+    border-radius: 2px;
+    border: 1px solid #4a5a68;
+    box-shadow: 
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 -1px 0 rgba(0,0,0,0.3) inset;
+    position: relative;
+    opacity: 0.7;
+    transition: opacity 0.2s, box-shadow 0.1s;
+  }
+  .battery-cell.active {
+    opacity: 1;
+    box-shadow: 
+      0 0 12px rgba(200,169,106,0.6),
+      0 0 24px rgba(200,169,106,0.3),
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 -1px 0 rgba(0,0,0,0.3) inset;
+  }
+  .battery-cell::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    right: 3px;
+    height: 3px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 1px;
+  }
+  .claw-assembly {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 4%;
+    margin-top: -4px;
+    z-index: 10;
+  }
+  .claw {
+    width: 18px;
+    height: 45px;
+    position: relative;
+    transform-origin: bottom center;
+  }
+  .claw-arm {
+    position: absolute;
+    bottom: 0;
+    width: 6px;
+    height: 100%;
+    background: linear-gradient(180deg, #4a5a68 0%, #3d4a56 50%, #2a3540 100%);
+    border-radius: 3px 3px 0 0;
+    border: 1px solid #5a6d7a;
+    box-shadow: 
+      1px 0 0 rgba(255,255,255,0.05) inset,
+      -1px 0 0 rgba(0,0,0,0.3) inset;
+    transform-origin: bottom center;
+    transition: transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .claw-left { left: 0; }
+  .claw-right { right: 0; }
+  .claw.open .claw-left { transform: rotate(-22deg) translateX(-2px); }
+  .claw.open .claw-right { transform: rotate(22deg) translateX(2px); }
+  .claw.gripping .claw-left { transform: rotate(-8deg); }
+  .claw.gripping .claw-right { transform: rotate(8deg); }
+  .claw-pivot {
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: 8px;
+    background: linear-gradient(180deg, #5a6d7a 0%, #3d4a56 100%);
+    border-radius: 7px 7px 3px 3px;
+    border: 1px solid #4a5a68;
+  }
+  .pneumatic-line {
+    position: absolute;
+    top: -30px;
+    width: 2px;
+    height: 30px;
+    background: linear-gradient(180deg, transparent, #3d4a56);
+    left: 50%;
+    transform: translateX(-50%);
+    opacity: 0.5;
+  }
+  .pneumatic-line::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: -6px;
+    width: 14px;
+    height: 8px;
+    background: linear-gradient(180deg, #4a5a68, #3d4a56);
+    border-radius: 2px;
+    border: 1px solid #5a6d7a;
+  }
+  .resonance-ring {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 120px;
+    border: 1px solid rgba(200,169,106,0.15);
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .resonance-ring.ring-1 { width: 120px; height: 120px; }
+  .resonance-ring.ring-2 { width: 180px; height: 180px; opacity: 0; }
+  .resonance-ring.ring-3 { width: 240px; height: 240px; opacity: 0; }
+  .resonance-ring.active {
+    opacity: 0.6;
+    animation: pulseRing 2s ease-out forwards;
+  }
+  @keyframes pulseRing {
+    0% { transform: translateX(-50%) scale(0.8); opacity: 0.6; }
+    100% { transform: translateX(-50%) scale(1.4); opacity: 0; }
+  }
+  .frequency-display {
+    position: absolute;
+    top: 24px;
+    left: 24px;
+    right: 24px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.7;
+  }
+  .freq-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: rgba(10,13,18,0.8);
+    padding: 6px 10px;
+    border-radius: 4px;
+    border: 1px solid #1a222c;
+    min-width: 70px;
+    transition: border-color 0.3s, color 0.3s;
+  }
+  .freq-item.active {
+    border-color: var(--accent-dim);
+    color: var(--accent);
+  }
+  .freq-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .freq-value { font-size: 12px; font-weight: 500; }
+  .cycle-timeline {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 70%;
+    max-width: 500px;
+    height: 4px;
+    background: #1a222c;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .cycle-progress {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent-dim), var(--accent));
+    border-radius: 2px;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .cycle-markers {
+    position: absolute;
+    top: -20px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--muted);
+    opacity: 0.6;
+    font-family: monospace;
+  }
+  .cycle-marker.active {
+    color: var(--accent);
+    opacity: 1;
+    font-weight: 600;
+  }
+  .time-display {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    font-size: 14px;
+    color: var(--fg);
+    background: rgba(10,13,18,0.8);
+    padding: 8px 14px;
+    border-radius: 4px;
+    border: 1px solid #1a222c;
+    letter-spacing: 0.05em;
+  }
+  .play-button {
+    position: relative;
+    padding: 1rem 3rem;
+    font-size: 1.1rem;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bg);
+    background: linear-gradient(180deg, var(--accent) 0%, var(--accent-dim) 100%);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    box-shadow: 
+      0 4px 20px -4px rgba(200,169,106,0.4),
+      0 0 0 1px rgba(255,255,255,0.1) inset;
+    overflow: hidden;
+  }
+  .play-button:hover { transform: translateY(-2px); box-shadow: 0 8px 30px -8px rgba(200,169,106,0.5), 0 0 0 1px rgba(255,255,255,0.15) inset; }
+  .play-button:active { transform: translateY(0); }
+  .play-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .play-button.playing { background: linear-gradient(180deg, #3d4a56 0%, #2a3540 100%); color: var(--muted); box-shadow: 0 2px 10px -2px rgba(0,0,0,0.4); }
+  .play-button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 50%, rgba(0,0,0,0.1) 100%);
+    pointer-events: none;
+  }
+  .info-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    max-width: 900px;
+    padding: 1rem;
+    background: rgba(10,13,18,0.6);
+    border: 1px solid #1a222c;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    font-family: 'SF Mono', 'Fira Code', monospace;
+  }
+  .info-item { display: flex; align-items: center; gap: 0.5rem; }
+  .info-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: blink 2s ease-in-out infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+  .info-dot.paused { animation: none; opacity: 0.3; background: var(--muted); box-shadow: none; }
+  footer {
+    margin-top: auto;
+    padding: 2rem 1rem;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+    opacity: 0.6;
+    max-width: 900px;
+    line-height: 1.6;
+  }
+  footer a { color: var(--accent-dim); text-decoration: none; }
+  footer a:hover { color: var(--accent); }
+  @media (max-width: 600px) {
+    .station-view { aspect-ratio: 4/3; }
+    .mechanism { width: 80%; height: 55%; bottom: 5%; }
+    .frequency-display { flex-wrap: wrap; gap: 6px; top: 12px; left: 12px; right: 12px; }
+    .freq-item { min-width: calc(33% - 8px); padding: 4px 6px; }
+    .time-display { top: 12px; right: 12px; font-size: 12px; padding: 6px 10px; }
+    .cycle-timeline { bottom: 12px; width: 85%; }
+    .play-button { padding: 0.875rem 2rem; font-size: 1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .resonance-ring.active { animation: none; opacity: 0; }
+    .info-dot { animation: none; opacity: 1; }
+    .battery-tray { transition: none; }
+    .claw-arm { transition: none; }
+    .battery-cell { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>The Swap Station Hums at Night</h1>
+    <p class="subtitle">Better Place Glil Yam · 23-minute generative composition</p>
+  </header>
+  <div class="station-view" role="img" aria-label="Battery swap station cross-section with claw mechanism, battery tray, and resonance visualization">
+    <div class="station-bg"></div>
+    <div class="frequency-display" id="freqDisplay">
+      <div class="freq-item" data-hz="18.5"><span class="freq-label">sub</span><span class="freq-value">18.5</span></div>
+      <div class="freq-item" data-hz="27.5"><span class="freq-label">sub</span><span class="freq-value">27.5</span></div>
+      <div class="freq-item" data-hz="38"><span class="freq-label">thump</span><span class="freq-value">38</span></div>
+      <div class="freq-item" data-hz="432"><span class="freq-label">fund</span><span class="freq-value">432</span></div>
+      <div class="freq-item" data-hz="864"><span class="freq-label">2nd</span><span class="freq-value">864</span></div>
+      <div class="freq-item" data-hz="1296"><span class="freq-label">3rd</span><span class="freq-value">1296</span></div>
+      <div class="freq-item" data-hz="1728"><span class="freq-label">4th</span><span class="freq-value">1728</span></div>
+    </div>
+    <div class="time-display" id="timeDisplay">00:00 / 23:00</div>
+    <div class="mechanism">
+      <div class="resonance-ring ring-1" id="ring1"></div>
+      <div class="resonance-ring ring-2" id="ring2"></div>
+      <div class="resonance-ring ring-3" id="ring3"></div>
+      <div class="claw-assembly">
+        <div class="claw" id="clawLeft">
+          <div class="claw-arm claw-left"></div>
+          <div class="claw-pivot"></div>
+          <div class="pneumatic-line"></div>
+        </div>
+        <div class="claw" id="clawRight">
+          <div class="claw-arm claw-left"></div>
+          <div class="claw-arm claw-right"></div>
+          <div class="claw-pivot"></div>
+          <div class="pneumatic-line"></div>
+        </div>
+      </div>
+      <div class="battery-tray" id="batteryTray">
+        <div class="battery-cell" id="cell1"></div>
+        <div class="battery-cell" id="cell2"></div>
+        <div class="battery-cell" id="cell3"></div>
+        <div class="battery-cell" id="cell4"></div>
+        <div class="battery-cell" id="cell5"></div>
+        <div class="battery-cell" id="cell6"></div>
+        <div class="battery-cell" id="cell7"></div>
+        <div class="battery-cell" id="cell8"></div>
+      </div>
+    </div>
+    <div class="cycle-timeline">
+      <div class="cycle-progress" id="cycleProgress"></div>
+      <div class="cycle-markers" id="cycleMarkers"></div>
+    </div>
+  </div>
+  <button class="play-button" id="playBtn" aria-label="Play composition">Play</button>
+  <div class="info-strip">
+    <div class="info-item"><span class="info-dot" id="statusDot"></span><span id="statusText">Ready</span></div>
+    <div class="info-item"><span id="phaseText">Phase: Documentary</span></div>
+    <div class="info-item"><span id="cycleText">Cycle: 1/∞</span></div>
+    <div class="info-item"><span id="compressionText">Interval: 47:00 → 23:00</span></div>
+  </div>
+  <footer>
+    Based on Better Place battery-swap stations (Israel/Denmark, 2008–2013).<br>
+    Field recording concept: Glil Yam station, 192 kHz capture, 3 AM self-test cycle.<br>
+    Generative synthesis via Web Audio API — no audio files. <a href="https://github.com" target="_blank" rel="noopener">View source</a>
+  </footer>
+</div>
+<script>
+(() => {
+  // Audio Context & Master Gain
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const masterGain = ctx.createGain();
+  masterGain.gain.value = 0.35;
+  masterGain.connect(ctx.destination);
+
+  // 8-channel simulation via stereo panning positions
+  const panPositions = [-1, -0.7, -0.4, -0.1, 0.1, 0.4, 0.7, 1];
+
+  // State
+  let playing = false;
+  let startTime = 0;
+  let currentTime = 0;
+  let animationId = null;
+  const TOTAL_DURATION = 23 * 60; // 23 minutes in seconds
+  const DOCUMENTARY_DURATION = 7 * 60; // 7 minutes
+  const ACCELERATION_PHASE_DURATION = TOTAL_DURATION - DOCUMENTARY_DURATION - 4 * 60; // 12 min
+  const FINAL_DRONE_DURATION = 4 * 60;
+
+  // Cycle compression schedule: 47min -> 23 -> 11.5 -> 5.75 -> 2.875 min
+  const baseCycle = 47 * 60;
+  const cycleDurations = [baseCycle, baseCycle/2, baseCycle/4, baseCycle/8, baseCycle/16];
+
+  // Oscillator banks
+  const oscillators = {
+    sub1: [], sub2: [], thump: [], fund: [], p2: [], p3: [], p4: [],
+    pneumatic: [], noise: null
+  };
+  const gains = {};
+  const compressors = {};
+
+  // Initialize audio graph
+  function initAudio() {
+    // Master compressor for glue
+  const masterComp = ctx.createDynamicsCompressor();
+  masterComp.threshold.value = -18;
+  masterComp.knee.value = 12;
+  masterComp.ratio.value = 3;
+  masterComp.attack.value = 0.01;
+  masterComp.release.value = 0.25;
+  masterGain.disconnect();
+  masterGain.connect(masterComp);
+  masterComp.connect(ctx.destination);
+
+    // Sub-bass 18.5 Hz
+    gains.sub1 = ctx.createGain(); gains.sub1.gain.value = 0;
+    gains.sub1.connect(masterGain);
+    for (let i = 0; i < 8; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 18.5;
+      const pan = ctx.createStereoPanner(); pan.pan.value = panPositions[i];
+      osc.connect(pan).connect(gains.sub1);
+      oscillators.sub1.push(osc);
+    }
+
+    // Sub-bass 27.5 Hz
+    gains.sub2 = ctx.createGain(); gains.sub2.gain.value = 0;
+    gains.sub2.connect(masterGain);
+    for (let i = 0; i < 8; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 27.5;
+      const pan = ctx.createStereoPanner(); pan.pan.value = panPositions[i];
+      osc.connect(pan).connect(gains.sub2);
+      oscillators.sub2.push(osc);
+    }
+
+    // Thump 38 Hz
+    gains.thump = ctx.createGain(); gains.thump.gain.value = 0;
+    gains.thump.connect(masterGain);
+    for (let i = 0; i < 4; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 38;
+      const pan = ctx.createStereoPanner(); pan.pan.value = panPositions[i*2];
+      osc.connect(pan).connect(gains.thump);
+      oscillators.thump.push(osc);
+    }
+
+    // Fundamental 432 Hz
+    gains.fund = ctx.createGain(); gains.fund.gain.value = 0;
+    gains.fund.connect(masterGain);
+    for (let i = 0; i < 8; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 432;
+      const pan = ctx.createStereoPanner(); pan.pan.value = panPositions[i];
+      osc.connect(pan).connect(gains.fund);
+      oscillators.fund.push(osc);
+    }
+
+    // Partials
+    const partialFreqs = [864, 1296, 1728];
+    const partialKeys = ['p2', 'p3', 'p4'];
+    partialFreqs.forEach((freq, idx) => {
+      const key = partialKeys[idx];
+      gains[key] = ctx.createGain(); gains[key].gain.value = 0;
+      gains[key].connect(masterGain);
+      for (let i = 0; i < 6; i++) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const pan = ctx.createStereoPanner(); pan.pan.value = panPositions[i % 8];
+        osc.connect(pan).connect(gains[key]);
+        oscillators[key].push(osc);
+      }
+    });
+
+    // Pneumatic sighs - filtered noise bursts
+    gains.pneumatic = ctx.createGain(); gains.pneumatic.gain.value = 0;
+    const pneumaticFilter = ctx.createBiquadFilter();
+    pneumaticFilter.type = 'bandpass';
+    pneumaticFilter.frequency.value = 800;
+    pneumaticFilter.Q.value = 3;
+    gains.pneumatic.connect(pneumaticFilter).connect(masterGain);
+
+    // Noise source for pneumatic
+    const bufferSize = ctx.sampleRate * 2;
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const noiseData = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) noiseData[i] = Math.random() * 2 - 1;
+    oscillators.noise = ctx.createBufferSource();
+    oscillators.noise.buffer = noiseBuffer;
+    oscillators.noise.loop = true;
+    oscillators.noise.connect(gains.pneumatic);
+
+    // Start all oscillators
+    Object.values(oscillators).flat().forEach(osc => {
+      if (osc && osc.start) osc.start(0);
+    });
+    oscillators.noise.start(0);
+  }
+
+  // Visual elements
+  const batteryTray = document.getElementById('batteryTray');
+  const clawLeft = document.getElementById('clawLeft');
+  const clawRight = document.getElementById('clawRight');
+  const cells = Array.from(document.querySelectorAll('.battery-cell'));
+  const rings = [document.getElementById('ring1'), document.getElementById('ring2'), document.getElementById('ring3')];
+  const cycleProgress = document.getElementById('cycleProgress');
+  const cycleMarkers = document.getElementById('cycleMarkers');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const playBtn = document.getElementById('playBtn');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const phaseText = document.getElementById('phaseText');
+  const cycleText = document.getElementById('cycleText');
+  const compressionText = document.getElementById('compressionText');
+  const freqItems = document.querySelectorAll('.freq-item');
+
+  // Create cycle markers
+  function createCycleMarkers() {
+    cycleDurations.forEach((dur, i) => {
+      const marker = document.createElement('span');
+      marker.className = 'cycle-marker';
+      marker.textContent = `${(dur/60).toFixed(2)}'`;
+      marker.dataset.index = i;
+      cycleMarkers.appendChild(marker);
+    });
+  }
+  createCycleMarkers();
+  const markerElements = document.querySelectorAll('.cycle-marker');
+
+  // Audio scheduling
+  let scheduledEvents = [];
+  let nextEventIndex = 0;
+  let currentCyclePhase = 0;
+  let cycleStartTime = 0;
+  let cycleDuration = baseCycle;
+  let cycleCount = 0;
+
+  function scheduleEvents() {
+    scheduledEvents = [];
+    let t = 0;
+    
+    // Documentary phase (0-7 min): raw self-test cycle
+    // Self-test occurs at t=0, then every 47 min (but only first fits in 7 min)
+    scheduleSelfTest(t, true); // t=0
+    
+    // Acceleration phase (7-19 min): compressing cycles
+    let phaseStart = DOCUMENTARY_DURATION;
+    let cycleIdx = 0;
+    while (t < DOCUMENTARY_DURATION + ACCELERATION_PHASE_DURATION && cycleIdx < cycleDurations.length) {
+      cycleDuration = cycleDurations[cycleIdx];
+      let cycleTime = 0;
+      while (cycleTime < cycleDuration && t < DOCUMENTARY_DURATION + ACCELERATION_PHASE_DURATION) {
+        scheduleSelfTest(t, false, cycleIdx);
+        cycleTime += cycleDuration;
+        t += cycleDuration;
+      }
+      cycleIdx++;
+    }
+    
+    // Final drone phase (19-23 min): only 432 Hz with exponential decay
+    // Handled in render loop
+  }
+
+  function scheduleSelfTest(time, isDocumentary, cycleIdx = 0) {
+    const baseGain = isDocumentary ? 1 : 0.6;
+    
+    // Servo whine buildup (harmonic stack)
+    scheduledEvents.push({ time, type: 'servo_rise', duration: 3, gain: baseGain * 0.8 });
+    
+    // Pneumatic sigh at 1.5s
+    scheduledEvents.push({ time: time + 1.5, type: 'pneumatic', duration: 0.5, gain: baseGain * 0.7 });
+    
+    // Claw movement at 2s
+    scheduledEvents.push({ time: time + 2, type: 'claw_open', duration: 1.2 });
+    
+    // Battery thump at 3.2s
+    scheduledEvents.push({ time: time + 3.2, type: 'thump', duration: 0.8, gain: baseGain * 1.0 });
+    
+    // Claw grip at 4s
+    scheduledEvents.push({ time: time + 4, type: 'claw_grip', duration: 0.8 });
+    
+    // Pneumatic release at 5s
+    scheduledEvents.push({ time: time + 5, type: 'pneumatic', duration: 0.4, gain: baseGain * 0.5 });
+    
+    // Resonance ring pulse at 3.2s
+    scheduledEvents.push({ time: time + 3.2, type: 'resonance_pulse', duration: 2 });
+    
+    // Cycle complete at ~6s
+    scheduledEvents.push({ time: time + 6, type: 'cycle_complete', cycleIdx });
+  }
+
+  function processEvents() {
+    while (nextEventIndex < scheduledEvents.length) {
+      const evt = scheduledEvents[nextEventIndex];
+      if (evt.time <= currentTime + 0.05) { // 50ms lookahead
+        triggerEvent(evt);
+        nextEventIndex++;
+      } else break;
+    }
+  }
+
+  let activeRamps = [];
+
+  function triggerEvent(evt) {
+    const now = ctx.currentTime;
+    switch (evt.type) {
+      case 'servo_rise':
+        rampGain(gains.fund, 0, evt.gain * 0.15, now, 0.5);
+        rampGain(gains.p2, 0, evt.gain * 0.08, now, 0.8);
+        rampGain(gains.p3, 0, evt.gain * 0.05, now, 1.0);
+        rampGain(gains.p4, 0, evt.gain * 0.03, now, 1.2);
+        // Subtle sub-bass presence
+        rampGain(gains.sub1, 0, evt.gain * 0.1, now, 2);
+        rampGain(gains.sub2, 0, evt.gain * 0.07, now, 2);
+        break;
+      case 'pneumatic':
+        rampGain(gains.pneumatic, 0, evt.gain * 0.4, now, 0.02);
+        setTimeout(() => rampGain(gains.pneumatic, gains.pneumatic.gain.value, 0, ctx.currentTime, 0.12), 20);
+        break;
+      case 'thump':
+        rampGain(gains.thump, 0, evt.gain * 0.6, now, 0.01);
+        rampGain(gains.thump, evt.gain * 0.6, 0, now + 0.01, 0.3);
+        // Physical tray impact
+        batteryTray.style.transform = 'translateY(-2px)';
+        setTimeout(() => batteryTray.style.transform = 'translateY(0)', 100);
+        cells.forEach(c => c.classList.add('active'));
+        setTimeout(() => cells.forEach(c => c.classList.remove('active')), 300);
+        break;
+      case 'claw_open':
+        clawLeft.classList.add('open');
+        clawRight.classList.add('open');
+        setTimeout(() => {
+          clawLeft.classList.remove('open');
+          clawRight.classList.remove('open');
+        }, evt.duration * 1000);
+        break;
+      case 'claw_grip':
+        clawLeft.classList.add('gripping');
+        clawRight.classList.add('gripping');
+        setTimeout(() => {
+          clawLeft.classList.remove('gripping');
+          clawRight.classList.remove('gripping');
+        }, evt.duration * 1000);
+        break;
+      case 'resonance_pulse':
+        rings.forEach((ring, i) => {
+          setTimeout(() => ring.classList.add('active'), i * 150);
+          setTimeout(() => ring.classList.remove('active'), evt.duration * 1000 + i * 150);
+        });
+        break;
+      case 'cycle_complete':
+        cycleCount++;
+        cycleText.textContent = `Cycle: ${cycleCount}`;
+        if (evt.cycleIdx !== undefined && evt.cycleIdx < markerElements.length) {
+          markerElements.forEach((m, i) => m.classList.toggle('active', i === evt.cycleIdx));
+        }
+        break;
+    }
+  }
+
+  function rampGain(gainNode, from, to, startTime, duration) {
+    gainNode.gain.cancelScheduledValues(startTime);
+    gainNode.gain.setValueAtTime(from, startTime);
+    gainNode.gain.linearRampToValueAtTime(to, startTime + duration);
+  }
+
+  function exponentialRampGain(gainNode, from, to, startTime, duration) {
+    gainNode.gain.cancelScheduledValues(startTime);
+    gainNode.gain.setValueAtTime(Math.max(from, 0.0001), startTime);
+    gainNode.gain.exponentialRampToValueAtTime(Math.max(to, 0.0001), startTime + duration);
+  }
+
+  // Main render loop
+  function render() {
+    if (!playing) return;
+    
+    currentTime = ctx.currentTime - startTime;
+    
+    // Update time display
+    const mins = Math.floor(currentTime / 60);
+    const secs = Math.floor(currentTime % 60);
+    timeDisplay.textContent = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')} / 23:00`;
+    
+    // Update cycle progress bar
+    if (currentTime < DOCUMENTARY_DURATION) {
+      // First cycle progress
+      const cyclePos = (currentTime % baseCycle) / baseCycle;
+      cycleProgress.style.width = `${Math.min(cyclePos * 100, 100)}%`;
+    } else if (currentTime < DOCUMENTARY_DURATION + ACCELERATION_PHASE_DURATION) {
+      // Acceleration phase - show current sub-cycle
+      const phaseTime = currentTime - DOCUMENTARY_DURATION;
+      let accumulated = 0;
+      let currentCycleDur = baseCycle;
+      let currentCycleIdx = 0;
+      for (let i = 0; i < cycleDurations.length; i++) {
+        if (phaseTime < accumulated + cycleDurations[i]) {
+          currentCycleDur = cycleDurations[i];
+          currentCycleIdx = i;
+          break;
+        }
+        accumulated += cycleDurations[i];
+      }
+      const cyclePos = (phaseTime - accumulated) / currentCycleDur;
+      cycleProgress.style.width = `${Math.min(cyclePos * 100, 100)}%`;
+      
+      // Update compression text
+      const nextIdx = Math.min(currentCycleIdx + 1, cycleDurations.length - 1);
+      compressionText.textContent = `Interval: ${(cycleDurations[currentCycleIdx]/60).toFixed(2)} → ${(cycleDurations[nextIdx]/60).toFixed(2)}`;
+    } else {
+      // Final drone phase
+      cycleProgress.style.width = '100%';
+      compressionText.textContent = 'Interval: ∞ (drone)';
+    }
+    
+    // Phase detection
+    if (currentTime < DOCUMENTARY_DURATION) {
+      phaseText.textContent = 'Phase: Documentary';
+      statusText.textContent = 'Self-test cycle';n    } else if (currentTime < DOCUMENTARY_DURATION + ACCELERATION_PHASE_DURATION) {
+      phaseText.textContent = 'Phase: Acceleration';
+      statusText.textContent = 'Compressing cycles';
+    } else if (currentTime < TOTAL_DURATION) {
+      phaseText.textContent = 'Phase: Final Drone';
+      statusText.textContent = '432 Hz decay';
+      
+      // Exponential decay of 432 Hz over 12 minutes (but piece ends at 4 min)
+      const droneProgress = (currentTime - (DOCUMENTARY_DURATION + ACCELERATION_PHASE_DURATION)) / FINAL_DRONE_DURATION;
+      const decayFactor = Math.exp(-droneProgress * 3); // Exponential decay
+      gains.fund.gain.setTargetAtTime(0.15 * decayFactor, ctx.currentTime, 0.5);
+      gains.p2.gain.setTargetAtTime(0, ctx.currentTime, 1);
+      gains.p3.gain.setTargetAtTime(0, ctx.currentTime, 1);
+      gains.p4.gain.setTargetAtTime(0, ctx.currentTime, 1);
+      gains.sub1.gain.setTargetAtTime(0, ctx.currentTime, 2);
+      gains.sub2.gain.setTargetAtTime(0, ctx.currentTime, 2);
+      gains.thump.gain.setTargetAtTime(0, ctx.currentTime, 1);
+      gains.pneumatic.gain.setTargetAtTime(0, ctx.currentTime, 1);
+      
+      // Keep resonance rings pulsing slowly
+      if (Math.random() < 0.002) {
+        rings[0].classList.add('active');
+        setTimeout(() => rings[0].classList.remove('active'), 3000);
+      }
+    } else {
+      stop();
+      return;
+    }
+    
+    // Process scheduled events
+    processEvents();
+    
+    // Update frequency display active states
+    updateFreqDisplay();
+    
+    animationId = requestAnimationFrame(render);
+  }
+
+  function updateFreqDisplay() {
+    freqItems.forEach(item => {
+      const hz = parseFloat(item.dataset.hz);
+      let active = false;
+      if (hz === 18.5 && gains.sub1.gain.value > 0.01) active = true;
+      if (hz === 27.5 && gains.sub2.gain.value > 0.01) active = true;
+      if (hz === 38 && gains.thump.gain.value > 0.01) active = true;
+      if (hz === 432 && gains.fund.gain.value > 0.01) active = true;
+      if (hz === 864 && gains.p2.gain.value > 0.01) active = true;
+      if (hz === 1296 && gains.p3.gain.value > 0.01) active = true;
+      if (hz === 1728 && gains.p4.gain.value > 0.01) active = true;
+      item.classList.toggle('active', active);
+    });
+  }
+
+  function start() {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (playing) return;
+    
+    initAudio();
+    scheduleEvents();
+    
+    playing = true;
+    startTime = ctx.currentTime;
+    currentTime = 0;
+    nextEventIndex = 0;
+    cycleCount = 0;
+    
+    playBtn.classList.add('playing');
+    playBtn.textContent = 'Playing';
+    statusDot.classList.remove('paused');
+    statusText.textContent = 'Running';
+    
+    // Initial sub-bass presence
+    gains.sub1.gain.setTargetAtTime(0.08, ctx.currentTime, 5);
+    gains.sub2.gain.setTargetAtTime(0.05, ctx.currentTime, 5);
+    
+    render();
+  }
+
+  function stop() {
+    playing = false;
+    if (animationId) cancelAnimationFrame(animationId);
+    
+    // Fade out all
+    const now = ctx.currentTime;
+    Object.values(gains).forEach(g => {
+      if (g && g.gain) {
+        g.gain.cancelScheduledValues(now);
+        g.gain.setValueAtTime(g.gain.value, now);
+        g.gain.linearRampToValueAtTime(0, now + 2);
+      }
+    });
+    
+    setTimeout(() => {
+      Object.values(oscillators).flat().forEach(osc => {
+        if (osc && osc.stop) {
+          try { osc.stop(now + 2); } catch (e) {}
+        }
+      });
+      if (oscillators.noise) {
+        try { oscillators.noise.stop(now + 2); } catch (e) {}
+      }
+    }, 2000);
+    
+    playBtn.classList.remove('playing');
+    playBtn.textContent = 'Replay';
+    statusDot.classList.add('paused');
+    statusText.textContent = 'Complete';
+    phaseText.textContent = 'Phase: Ended';
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (!playing) start();
+    else stop();
+  });
+
+  // Keyboard support
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && document.activeElement === playBtn) {
+      e.preventDefault();
+      playBtn.click();
+    }
+  });
+
+  // Cleanup on unload
+  window.addEventListener('beforeunload', () => {
+    if (playing) stop();
+  });
+
+})();
+</script>
+</body>
+</html>
