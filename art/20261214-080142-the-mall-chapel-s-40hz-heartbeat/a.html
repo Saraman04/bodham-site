@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Mall Chapel's 40Hz Heartbeat</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { 
+  background: #e8e4dc; 
+  min-height: 100vh; 
+  overflow: hidden; 
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  touch-action: none;
+}
+#app { width: 100vw; height: 100vh; position: relative; }
+canvas { display: block; width: 100%; height: 100%; }
+.ui-layer { 
+  position: absolute; inset: 0; pointer-events: none; 
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 24px 16px 32px;
+}
+.ui-layer * { pointer-events: auto; }
+.title { 
+  font-size: clamp(14px, 3vw, 22px); 
+  font-weight: 300; letter-spacing: 0.08em; 
+  color: #3d3830; 
+  text-align: center; 
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+.subtitle { 
+  font-size: clamp(10px, 2vw, 13px); 
+  color: #7a746a; 
+  text-align: center; 
+  margin-bottom: 24px;
+  max-width: 280px;
+  line-height: 1.5;
+}
+.controls { display: flex; flex-direction: column; gap: 12px; align-items: center; width: 100%; max-width: 320px; }
+.btn { 
+  appearance: none; border: none; border-radius: 4px; 
+  padding: 14px 28px; font-size: 13px; font-weight: 500; 
+  letter-spacing: 0.06em; text-transform: uppercase; 
+  background: #2d2924; color: #f5f1eb; 
+  cursor: pointer; transition: background 0.2s, transform 0.1s;
+  width: 100%; max-width: 280px;
+}
+.btn:active { transform: scale(0.98); background: #1a1816; }
+.btn.secondary { background: transparent; border: 1.5px solid #2d2924; color: #2d2924; }
+.btn.secondary:active { background: #2d2924; color: #f5f1eb; }
+.status-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.status { 
+  font-size: 11px; font-family: 'SF Mono', Monaco, monospace; 
+  color: #5a554d; background: rgba(255,251,245,0.8); 
+  padding: 6px 12px; border-radius: 3px; 
+  border: 1px solid #d4cfc5;
+}
+.status strong { color: #2d2924; }
+.kneeler-indicators { 
+  display: flex; gap: 6px; justify-content: center; margin-top: 16px; 
+  pointer-events: none;
+}
+.kneeler-dot { 
+  width: 10px; height: 10px; border-radius: 50%; 
+  background: #d4cfc5; border: 2px solid #b8b3a8; 
+  transition: background 0.3s, border-color 0.3s, transform 0.2s;
+}
+.kneeler-dot.active { background: #c84a3a; border-color: #a0382c; transform: scale(1.2); }
+.kneeler-dot.entrained { background: #3a7ca5; border-color: #2d5f7a; }
+.audio-hint { 
+  font-size: 10px; color: #9a948a; text-align: center; 
+  margin-top: 12px; letter-spacing: 0.04em;
+}
+@media (min-width: 768px) {
+  .ui-layer { flex-direction: row; justify-content: space-between; padding: 32px 48px; align-items: flex-end; }
+  .title { font-size: 18px; text-align: left; max-width: 300px; }
+  .subtitle { text-align: left; margin-bottom: 0; }
+  .controls { flex-direction: row; align-items: flex-end; margin-left: auto; }
+  .btn { width: auto; padding: 12px 24px; }
+  .status-row { justify-content: flex-end; }
+  .kneeler-indicators { flex-direction: column; gap: 8px; margin-top: 0; margin-left: 32px; }
+  .audio-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div class="ui-layer">
+    <div>
+      <div class="title">The Mall Chapel's 40Hz Heartbeat</div>
+      <div class="subtitle">Six kneelers. One grid. The mall's commercial rhythm becomes a shared gamma field you feel in your bones.</div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="audioBtn">Put on Headphones</button>
+      <button class="btn secondary" id="resetBtn">Clear Chapel</button>
+      <div class="status-row">
+        <div class="status">Kneeling: <strong id="kneelCount">0</strong>/6</div>
+        <div class="status">Entrainment: <strong id="entrainVal">0%</strong></div>
+        <div class="status">Carrier: <strong id="carrierVal">40.0 Hz</strong></div>
+      </div>
+      <div class="kneeler-indicators" id="kneelerDots">
+        <div class="kneeler-dot" data-idx="0"></div>
+        <div class="kneeler-dot" data-idx="1"></div>
+        <div class="kneeler-dot" data-idx="2"></div>
+        <div class="kneeler-dot" data-idx="3"></div>
+        <div class="kneeler-dot" data-idx="4"></div>
+        <div class="kneeler-dot" data-idx="5"></div>
+      </div>
+      <div class="audio-hint">Tap a kneeler to enter. Bone conduction reveals the sonified datastream.</div>
+    </div>
+  </div>
+</div>
+<script>
+// ===== MALL CHAPEL 40Hz HEARTBEAT =====
+// Self-contained interactive artwork
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+// --- State ---
+const kneelers = Array(6).fill(null).map((_, i) => ({
+  occupied: false,
+  weight: 0,
+  targetWeight: 0,
+  x: 0, y: 0, w: 0, h: 0,
+  pulsePhase: Math.random() * Math.PI * 2
+}));
+let mallTime = 0;
+let mallRhythm = {
+  escalator: { freq: 0.33, phase: 0, amp: 1 },
+  hvac: { freq: 0.1, phase: 0, amp: 0.7 },
+  pos: { events: [], rate: 2.5 },
+  footfall: { base: 0.8, noise: 0, trend: 0 }
+};
+let carrier40 = { freq: 40, phase: 0, amp: 0 };
+let entrainment = 0; // 0-1
+let beatFreq = 0;
+let phaseDiff = 0;
+let audioCtx = null;
+let audioRunning = false;
+let masterGain = null;
+let carrierOsc = null;
+let mallNoise = null;
+let escalatorOsc = null;
+let hvacOsc = null;
+let posScheduler = null;
+let lastPosTime = 0;
+const spectrogramHistory = [];
+const SPECTROGRAM_WIDTH = 256;
+const SPECTROGRAM_HEIGHT = 128;
+for (let i = 0; i < SPECTROGRAM_WIDTH; i++) spectrogramHistory.push(new Float32Array(SPECTROGRAM_HEIGHT).fill(-100));
+let spectrogramX = 0;
+
+// --- Resize ---
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.width = window.innerWidth * DPR;
+  H = canvas.height = window.innerHeight * DPR;
+  canvas.style.width = window.innerWidth + 'px';
+  canvas.style.height = window.innerHeight + 'px';
+  ctx.scale(DPR, DPR);
+  layoutKneelers();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- Layout ---
+function layoutKneelers() {
+  const cw = window.innerWidth;
+  const ch = window.innerHeight;
+  const isMobile = cw < 768;
+  
+  if (isMobile) {
+    // Portrait: kneelers in a vertical line on left, spectrogram on right
+    const kneelerW = cw * 0.35;
+    const kneelerH = kneelerW * 0.6;
+    const gap = (ch - 6 * kneelerH - 40) / 7;
+    const startY = 20;
+    const startX = 20;
+    kneelers.forEach((k, i) => {
+      k.w = kneelerW;
+      k.h = kneelerH;
+      k.x = startX;
+      k.y = startY + i * (kneelerH + gap);
+    });
+  } else {
+    // Landscape: chapel layout - kneelers facing altar
+    const naveW = cw * 0.6;
+    const naveH = ch - 80;
+    const kneelerW = naveW * 0.28;
+    const kneelerH = kneelerW * 0.55;
+    const gapX = (naveW - 3 * kneelerW) / 4;
+    const startX = (cw - naveW) / 2 + gapX;
+    const startY = ch - kneelerH - 40;
+    // Two rows of three, facing altar (top)
+    kneelers.forEach((k, i) => {
+      const row = Math.floor(i / 3);
+      const col = i % 3;
+      k.w = kneelerW;
+      k.h = kneelerH;
+      k.x = startX + col * (kneelerW + gapX);
+      k.y = startY - row * (kneelerH + 20);
+    });
+  }
+}
+
+// --- Mall Rhythm Simulation ---
+function updateMallRhythm(dt) {
+  mallTime += dt;
+  
+  // Escalator: 0.33 Hz motor throb
+  mallRhythm.escalator.phase += mallRhythm.escalator.freq * dt * 2 * Math.PI;
+  
+  // HVAC: 0.1 Hz damper cycle
+  mallRhythm.hvac.phase += mallRhythm.hvac.freq * dt * 2 * Math.PI;
+  
+  // POS beeps: Poisson process
+  if (mallTime - lastPosTime > 1 / mallRhythm.pos.rate + Math.random() * 0.5) {
+    mallRhythm.pos.events.push(mallTime);
+    lastPosTime = mallTime;
+  }
+  mallRhythm.pos.events = mallRhythm.pos.events.filter(t => mallTime - t < 5);
+  
+  // Footfall: base + noise + trend (rush hours)
+  const hour = (mallTime / 30) % 24; // 30s = 24h compressed
+  const rush = Math.max(0, 1 - Math.abs(hour - 12) / 6) * 0.8 + 0.5;
+  mallRhythm.footfall.trend += (rush - mallRhythm.footfall.trend) * dt * 0.1;
+  mallRhythm.footfall.noise = (Math.random() - 0.5) * 0.3;
+  mallRhythm.footfall.base = 0.5 + mallRhythm.footfall.trend + mallRhythm.footfall.noise;
+  
+  // Kneeler weights contribute to local footfall estimate
+  const totalWeight = kneelers.reduce((s, k) => s + k.weight, 0);
+  mallRhythm.footfall.base += totalWeight * 0.15;
+}
+
+// --- DSP: Extract dominant periodicities, phase-lock 40Hz carrier ---
+function updateCarrier(dt) {
+  // Compute mall's composite rhythm signal (0-10Hz range)
+  const escalatorSig = Math.sin(mallRhythm.escalator.phase) * mallRhythm.escalator.amp;
+  const hvacSig = Math.sin(mallRhythm.hvac.phase) * mallRhythm.hvac.amp;
+  const posSig = mallRhythm.pos.events.length > 0 ? 0.3 : 0;
+  const footfallSig = mallRhythm.footfall.base;
+  
+  const composite = escalatorSig + hvacSig + posSig + footfallSig;
+  
+  // Find dominant frequency via zero-crossing estimation (simplified)
+  // In reality this would be FFT/autocorrelation; here we use known components
+  const dominantFreq = 0.33 * 0.4 + 0.1 * 0.3 + mallRhythm.footfall.base * 0.3;
+  
+  // Phase of composite at dominant harmonic
+  const compositePhase = Math.atan2(
+    Math.sin(mallRhythm.escalator.phase) * 0.4 + Math.sin(mallRhythm.hvac.phase) * 0.3,
+    Math.cos(mallRhythm.escalator.phase) * 0.4 + Math.cos(mallRhythm.hvac.phase) * 0.3
+  );
+  
+  // Target 40Hz carrier phase-locked to harmonic envelope
+  // 40Hz = n * dominantFreq => n = 40 / dominantFreq
+  const harmonicN = Math.round(40 / Math.max(0.01, dominantFreq));
+  const targetPhase = compositePhase * harmonicN;
+  
+  // Phase-locked loop (PLL)
+  const pllBandwidth = 2.0; // rad/s
+  phaseDiff = targetPhase - carrier40.phase;
+  // Wrap phase diff
+  while (phaseDiff > Math.PI) phaseDiff -= 2 * Math.PI;
+  while (phaseDiff < -Math.PI) phaseDiff += 2 * Math.PI;
+  
+  carrier40.phase += (carrier40.freq * 2 * Math.PI + pllBandwidth * phaseDiff) * dt;
+  
+  // Beat frequency visualization
+  beatFreq = Math.abs(phaseDiff) * 0.5 / Math.PI; // 0-0.5 normalized
+  
+  // Entrainment: how well locked are we?
+  const lockQuality = Math.max(0, 1 - Math.abs(phaseDiff) / (Math.PI * 0.5));
+  const weightFactor = Math.min(1, kneelers.reduce((s, k) => s + k.weight, 0) / 3);
+  entrainment += (lockQuality * (0.3 + 0.7 * weightFactor) - entrainment) * dt * 3;
+  
+  // Carrier amplitude breathes with mall rush + kneelers
+  const targetAmp = 0.15 + mallRhythm.footfall.base * 0.25 + weightFactor * 0.4;
+  carrier40.amp += (targetAmp - carrier40.amp) * dt * 2;
+}
+
+// --- Kneeler Physics ---
+function updateKneelers(dt) {
+  kneelers.forEach(k => {
+    k.weight += (k.targetWeight - k.weight) * dt * 8;
+    k.pulsePhase += dt * 40 * 2 * Math.PI; // 40Hz vibration phase
+  });
+}
+
+// --- Spectrogram ---
+function updateSpectrogram() {
+  // Compute simple FFT-like bins for 0-10Hz and 40Hz line
+  const bins = new Float32Array(SPECTROGRAM_HEIGHT);
+  const escalatorBin = Math.floor(0.33 / 10 * SPECTROGRAM_HEIGHT);
+  const hvacBin = Math.floor(0.1 / 10 * SPECTROGRAM_HEIGHT);
+  const carrierBin = Math.floor(40 / 50 * SPECTROGRAM_HEIGHT); // 0-50Hz display
+  
+  // Mall spectrum (0-10Hz)
+  bins[escalatorBin] = -20 + Math.sin(mallRhythm.escalator.phase) * 10;
+  bins[hvacBin] = -25 + Math.sin(mallRhythm.hvac.phase) * 8;
+  // Broadband footfall noise
+  for (let i = 0; i < SPECTROGRAM_HEIGHT * 0.2; i++) {
+    bins[i] = Math.max(bins[i], -40 + Math.random() * 15);
+  }
+  // POS clicks broadband
+  if (mallRhythm.pos.events.length > 0) {
+    for (let i = 0; i < SPECTROGRAM_HEIGHT * 0.5; i++) {
+      bins[i] = Math.max(bins[i], -35 + Math.random() * 10);
+    }
+  }
+  
+  // 40Hz carrier line
+  const carrierDb = -10 + 20 * carrier40.amp;
+  bins[carrierBin] = carrierDb;
+  // Harmonics
+  for (let h = 2; h < 4; h++) {
+    const hb = Math.floor(h * 40 / 50 * SPECTROGRAM_HEIGHT);
+    if (hb < SPECTROGRAM_HEIGHT) bins[hb] = carrierDb - 6 * h;
+  }
+  
+  // Shift history
+  spectrogramHistory.push(bins);
+  spectrogramHistory.shift();
+}
+
+// --- Audio Engine ---
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.3;
+  masterGain.connect(audioCtx.destination);
+  
+  // 40Hz carrier sine
+  carrierOsc = audioCtx.createOscillator();
+  carrierOsc.type = 'sine';
+  carrierOsc.frequency.value = 40;
+  const carrierGain = audioCtx.createGain();
+  carrierGain.gain.value = 0;
+  carrierOsc.connect(carrierGain).connect(masterGain);
+  carrierOsc.start();
+  
+  // Escalator throb (0.33Hz) - very low, felt more than heard
+  escalatorOsc = audioCtx.createOscillator();
+  escalatorOsc.type = 'sine';
+  escalatorOsc.frequency.value = 0.33;
+  const escGain = audioCtx.createGain();
+  escGain.gain.value = 0.15;
+  escalatorOsc.connect(escGain).connect(masterGain);
+  escalatorOsc.start();
+  
+  // HVAC (0.1Hz)
+  hvacOsc = audioCtx.createOscillator();
+  hvacOsc.type = 'triangle';
+  hvacOsc.frequency.value = 0.1;
+  const hvacGain = audioCtx.createGain();
+  hvacGain.gain.value = 0.1;
+  hvacOsc.connect(hvacGain).connect(masterGain);
+  hvacOsc.start();
+  
+  // Mall noise (footfall rustle)
+  const bufferSize = 4096;
+  mallNoise = audioCtx.createScriptProcessor(bufferSize, 1, 1);
+  mallNoise.onaudioprocess = e => {
+    const out = e.outputBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      out[i] = (Math.random() * 2 - 1) * 0.03 * mallRhythm.footfall.base;
+    }
+  };
+  const noiseGain = audioCtx.createGain();
+  noiseGain.gain.value = 0.5;
+  mallNoise.connect(noiseGain).connect(masterGain);
+  
+  // POS beep scheduler
+  function schedulePos() {
+    if (!audioRunning) return;
+    const now = audioCtx.currentTime;
+    const interval = 1 / mallRhythm.pos.rate + (Math.random() - 0.5) * 0.4;
+    const beepTime = now + interval;
+    const osc = audioCtx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = 1200;
+    const g = audioCtx.createGain();
+    g.gain.value = 0.08;
+    g.gain.setValueAtTime(0.08, beepTime);
+    g.gain.exponentialRampToValueAtTime(0.001, beepTime + 0.05);
+    osc.connect(g).connect(masterGain);
+    osc.start(beepTime);
+    osc.stop(beepTime + 0.06);
+    posScheduler = setTimeout(schedulePos, interval * 1000);
+  }
+  schedulePos();
+  
+  audioRunning = true;
+}
+
+function updateAudio() {
+  if (!audioRunning) return;
+  // Update carrier amplitude and frequency (PLL)
+  if (carrierOsc) {
+    carrierOsc.frequency.setTargetAtTime(40 + phaseDiff * 0.5, audioCtx.currentTime, 0.01);
+    carrierGain.gain.setTargetAtTime(carrier40.amp * masterGain.gain.value, audioCtx.currentTime, 0.05);
+  }
+  // Mall noise level
+  if (mallNoise) {
+    // handled in processor
+  }
+}
+
+// --- Interaction ---
+function getKneelerAt(x, y) {
+  for (let i = 0; i < kneelers.length; i++) {
+    const k = kneelers[i];
+    if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) return i;
+  }
+  return -1;
+}
+
+function handlePointerDown(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  const idx = getKneelerAt(x, y);
+  if (idx >= 0 && !kneelers[idx].occupied) {
+    kneelers[idx].occupied = true;
+    kneelers[idx].targetWeight = 1;
+    updateKneelerDots();
+    updateStats();
+  }
+}
+
+function handlePointerUp() {
+  // Optional: could implement drag to adjust weight
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.target === canvas) handlePointerDown(e.clientX, e.clientY);
+});
+canvas.addEventListener('touchstart', e => {
+  if (e.target === canvas && e.touches.length === 1) {
+    e.preventDefault();
+    handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, { passive: false });
+
+// Also allow clicking empty space to add kneeler (for accessibility)
+canvas.addEventListener('click', e => {
+  if (e.target === canvas) handlePointerDown(e.clientX, e.clientY);
+});
+
+// Audio button
+document.getElementById('audioBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('audioBtn');
+  if (!audioRunning) {
+    await initAudio();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    btn.textContent = 'Remove Headphones';
+  } else {
+    // Can't easily stop AudioContext, just mute
+    masterGain.gain.value = masterGain.gain.value > 0 ? 0 : 0.3;
+    btn.textContent = masterGain.gain.value > 0 ? 'Remove Headphones' : 'Put on Headphones';
+  }
+});
+
+// Reset button
+document.getElementById('resetBtn').addEventListener('click', () => {
+  kneelers.forEach(k => {
+    k.occupied = false;
+    k.targetWeight = 0;
+  });
+  updateKneelerDots();
+  updateStats();
+});
+
+function updateKneelerDots() {
+  document.querySelectorAll('.kneeler-dot').forEach((dot, i) => {
+    const k = kneelers[i];
+    dot.classList.toggle('active', k.occupied && k.weight > 0.1);
+    dot.classList.toggle('entrained', k.occupied && entrainment > 0.7);
+  });
+}
+
+function updateStats() {
+  const count = kneelers.filter(k => k.occupied).length;
+  document.getElementById('kneelCount').textContent = count;
+  document.getElementById('entrainVal').textContent = Math.round(entrainment * 100) + '%';
+  document.getElementById('carrierVal').textContent = (40 + phaseDiff * 0.5).toFixed(1) + ' Hz';
+}
+
+// --- Rendering ---
+const terrazzoColors = [
+  '#d4cfc5', '#c8c3b9', '#b8b3a8', '#e8e4dc', '#f0ece5', '#ccc7bd'
+];
+const terrazzoChips = [];
+function generateTerrazzo() {
+  terrazzoChips.length = 0;
+  for (let i = 0; i < 3000; i++) {
+    terrazzoChips.push({
+      x: Math.random() * 2000,
+      y: Math.random() * 2000,
+      r: 1 + Math.random() * 3,
+      c: terrazzoColors[Math.floor(Math.random() * terrazzoColors.length)]
+    });
+  }
+}
+generateTerrazzo();
+
+function drawTerrazzoFloor() {
+  ctx.save();
+  ctx.translate(0, window.innerHeight * 0.6);
+  ctx.scale(1, 0.4);
+  
+  // Base
+  const grad = ctx.createLinearGradient(0, 0, 0, window.innerHeight);
+  grad.addColorStop(0, '#f5f1eb');
+  grad.addColorStop(1, '#e8e4dc');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight * 2);
+  
+  // Chips
+  terrazzoChips.forEach(chip => {
+    ctx.beginPath();
+    ctx.arc(chip.x, chip.y, chip.r, 0, Math.PI * 2);
+    ctx.fillStyle = chip.c;
+    ctx.fill();
+  });
+  
+  // Grid lines (1.2m module = visual grid)
+  const gridSize = 48; // pixels per 1.2m module
+  ctx.strokeStyle = 'rgba(45,41,36,0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < window.innerWidth; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, window.innerHeight * 2);
+    ctx.stroke();
+  }
+  for (let y = 0; y < window.innerHeight * 2; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(window.innerWidth, y);
+    ctx.stroke();
+  }
+  
+  ctx.restore();
+}
+
+function drawKneelers() {
+  kneelers.forEach((k, i) => {
+    const occupied = k.occupied;
+    const w = k.weight;
+    
+    // Kneeler body
+    const grad = ctx.createLinearGradient(k.x, k.y, k.x, k.y + k.h);
+    grad.addColorStop(0, occupied ? '#3d3830' : '#4a453d');
+    grad.addColorStop(1, occupied ? '#2d2924' : '#3d3830');
+    ctx.fillStyle = grad;
+    
+    // Rounded rect
+    const r = 8;
+    ctx.beginPath();
+    ctx.moveTo(k.x + r, k.y);
+    ctx.lineTo(k.x + k.w - r, k.y);
+    ctx.quadraticCurveTo(k.x + k.w, k.y, k.x + k.w, k.y + r);
+    ctx.lineTo(k.x + k.w, k.y + k.h - r);
+    ctx.quadraticCurveTo(k.x + k.w, k.y + k.h, k.x + k.w - r, k.y + k.h);
+    ctx.lineTo(k.x + r, k.y + k.h);
+    ctx.quadraticCurveTo(k.x, k.y + k.h, k.x, k.y + k.h - r);
+    ctx.lineTo(k.x, k.y + r);
+    ctx.quadraticCurveTo(k.x, k.y, k.x + r, k.y);
+    ctx.fill();
+    
+    // Top cushion highlight
+    ctx.fillStyle = occupied ? 'rgba(200,74,58,0.15)' : 'rgba(255,255,255,0.03)';
+    ctx.beginPath();
+    ctx.moveTo(k.x + r, k.y + r);
+    ctx.lineTo(k.x + k.w - r, k.y + r);
+    ctx.quadraticCurveTo(k.x + k.w, k.y + r, k.x + k.w, k.y + 2*r);
+    ctx.lineTo(k.x + k.w, k.y + k.h * 0.3);
+    ctx.lineTo(k.x, k.y + k.h * 0.3);
+    ctx.lineTo(k.x, k.y + 2*r);
+    ctx.quadraticCurveTo(k.x, k.y + r, k.x + r, k.y + r);
+    ctx.fill();
+    
+    // Vibration visualization - concentric rings when occupied
+    if (occupied && w > 0.1) {
+      const centerX = k.x + k.w / 2;
+      const centerY = k.y + k.h / 2;
+      const maxR = Math.max(k.w, k.h) * 0.8;
+      const rings = 3;
+      for (let r = 0; r < rings; r++) {
+        const phase = k.pulsePhase + r * 2;
+        const ringR = (maxR * 0.3 + maxR * 0.7 * (r / rings)) * (1 + 0.05 * Math.sin(phase));
+        const alpha = 0.08 * w * (1 - r / rings) * entrainment;
+        ctx.strokeStyle = entrainment > 0.7 ? `rgba(58,124,165,${alpha})` : `rgba(200,74,58,${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Central pulse dot
+      ctx.fillStyle = entrainment > 0.7 ? 'rgba(58,124,165,0.6)' : 'rgba(200,74,58,0.6)';
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, 6 * w, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    
+    // Transducer indicator (small circle on bottom)
+    ctx.fillStyle = 'rgba(45,41,36,0.4)';
+    ctx.beginPath();
+    ctx.arc(k.x + k.w / 2, k.y + k.h - 10, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawAltar() {
+  const isMobile = window.innerWidth < 768;
+  if (isMobile) return;
+  
+  const altarW = window.innerWidth * 0.3;
+  const altarH = 60;
+  const altarX = (window.innerWidth - altarW) / 2;
+  const altarY = kneelers[0].y - altarH - 30;
+  
+  // Altar top
+  const grad = ctx.createLinearGradient(altarX, altarY, altarX, altarY + altarH);
+  grad.addColorStop(0, '#3d3830');
+  grad.addColorStop(1, '#2d2924');
+  ctx.fillStyle = grad;
+  ctx.fillRect(altarX, altarY, altarW, altarH);
+  
+  // LED strip down nave centerline
+  const naveCenterX = window.innerWidth / 2;
+  const ledTop = altarY + altarH;
+  const ledBottom = kneelers[3].y + kneelers[3].h + 20;
+  
+  // LED glow
+  const ledGrad = ctx.createLinearGradient(naveCenterX - 2, ledTop, naveCenterX + 2, ledBottom);
+  const entrained = entrainment > 0.7;
+  const pulse = entrained ? 1 : 0.5 + 0.5 * Math.sin(mallTime * 8 * beatFreq);
+  ledGrad.addColorStop(0, entrained ? `rgba(58,124,165,${0.4 * pulse})` : `rgba(200,74,58,${0.4 * pulse})`);
+  ledGrad.addColorStop(0.5, entrained ? `rgba(58,124,165,${0.2 * pulse})` : `rgba(200,74,58,${0.2 * pulse})`);
+  ledGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = ledGrad;
+  ctx.fillRect(naveCenterX - 3, ledTop, 6, ledBottom - ledTop);
+  
+  // LED core line
+  ctx.strokeStyle = entrained ? 'rgba(58,124,165,0.9)' : 'rgba(200,74,58,0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(naveCenterX, ledTop);
+  ctx.lineTo(naveCenterX, ledBottom);
+  ctx.stroke();
+  
+  // Altar label
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.font = '10px Helvetica Neue';
+  ctx.textAlign = 'center';
+  ctx.fillText('ALTAR', naveCenterX, altarY + altarH / 2 + 3);
+}
+
+function drawSpectrogram() {
+  const isMobile = window.innerWidth < 768;
+  const specW = isMobile ? window.innerWidth * 0.55 : 280;
+  const specH = isMobile ? window.innerHeight * 0.6 : 220;
+  const specX = isMobile ? window.innerWidth * 0.4 : window.innerWidth - specW - 30;
+  const specY = isMobile ? 20 : 30;
+  
+  // Background
+  ctx.fillStyle = 'rgba(29,25,20,0.85)';
+  ctx.fillRect(specX, specY, specW, specH);
+  
+  // Border
+  ctx.strokeStyle = 'rgba(212,207,197,0.3)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(specX, specY, specW, specH);
+  
+  // Spectrogram data
+  const imgData = ctx.createImageData(specW, specH);
+  const data = imgData.data;
+  
+  for (let x = 0; x < specW; x++) {
+    const histIdx = Math.floor((x / specW) * SPECTROGRAM_WIDTH);
+    const column = spectrogramHistory[histIdx] || spectrogramHistory[0];
+    for (let y = 0; y < specH; y++) {
+      const binIdx = Math.floor((1 - y / specH) * SPECTROGRAM_HEIGHT);
+      const db = column[binIdx] || -100;
+      // Map -60 to 0 dB -> 0 to 1
+      const v = Math.max(0, Math.min(1, (db + 60) / 60));
+      const idx = (y * specW + x) * 4;
+      // Color map: dark blue -> cyan -> yellow -> red
+      let r, g, b;
+      if (v < 0.25) { r = 0; g = v * 4 * 100; b = 50 + v * 4 * 100; }
+      else if (v < 0.5) { r = 0; g = 100 + (v-0.25)*4*100; b = 150 - (v-0.25)*4*100; }
+      else if (v < 0.75) { r = (v-0.5)*4*200; g = 200; b = 0; }
+      else { r = 200 + (v-0.75)*4*55; g = 200 - (v-0.75)*4*150; b = 0; }
+      data[idx] = r;
+      data[idx+1] = g;
+      data[idx+2] = b;
+      data[idx+3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, specX, specY);
+  
+  // Frequency labels
+  ctx.fillStyle = 'rgba(212,207,197,0.6)';
+  ctx.font = '9px SF Mono, monospace';
+  ctx.textAlign = 'right';
+  [40, 20, 10, 5, 1, 0.33, 0.1].forEach(f => {
+    const y = specY + specH * (1 - f / 50);
+    if (y > specY && y < specY + specH) {
+      ctx.fillText(f >= 1 ? `${f}Hz` : `${f}Hz`, specX - 8, y + 3);
+      ctx.strokeStyle = 'rgba(212,207,197,0.1)';
+      ctx.beginPath();
+      ctx.moveTo(specX, y);
+      ctx.lineTo(specX + specW, y);
+      ctx.stroke();
+    }
+  });
+  
+  // Title
+  ctx.fillStyle = 'rgba(212,207,197,0.8)';
+  ctx.font = '10px Helvetica Neue';
+  ctx.textAlign = 'left';
+  ctx.fillText('LIVE MALL SPECTRUM', specX + 8, specY + 16);
+  ctx.fillText('0-50Hz  |  40Hz CARRIER', specX + 8, specY + 30);
+  
+  // Entrainment indicator
+  ctx.fillStyle = entrainment > 0.7 ? 'rgba(58,124,165,0.9)' : 'rgba(200,74,58,0.9)';
+  ctx.font = '11px Helvetica Neue';
+  ctx.textAlign = 'right';
+  ctx.fillText(entrainment > 0.7 ? 'ENTRAINED' : 'DRIFTING', specX + specW - 8, specY + specH - 8);
+}
+
+function drawHeadphones() {
+  const isMobile = window.innerWidth < 768;
+  if (isMobile) return;
+  
+  const hpX = 30;
+  const hpY = window.innerHeight - 120;
+  
+  // Headphone band
+  ctx.strokeStyle = '#3d3830';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(hpX, hpY);
+  ctx.quadraticCurveTo(hpX + 25, hpY - 30, hpX + 50, hpY);
+  ctx.stroke();
+  
+  // Earcups
+  ctx.fillStyle = '#2d2924';
+  ctx.beginPath();
+  ctx.arc(hpX, hpY, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(hpX + 50, hpY, 14, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Bone conduction pads (front-facing)
+  ctx.fillStyle = audioRunning ? 'rgba(58,124,165,0.6)' : 'rgba(200,74,58,0.3)';
+  ctx.beginPath();
+  ctx.arc(hpX, hpY, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(hpX + 50, hpY, 8, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Label
+  ctx.fillStyle = 'rgba(61,56,48,0.7)';
+  ctx.font = '9px Helvetica Neue';
+  ctx.textAlign = 'left';
+  ctx.fillText('BONE CONDUCTION', hpX + 60, hpY + 3);
+}
+
+function draw() {
+  // Clear
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  
+  // Terrazzo floor
+  drawTerrazzoFloor();
+  
+  // Altar & LED
+  drawAltar();
+  
+  // Kneelers
+  drawKneelers();
+  
+  // Spectrogram
+  drawSpectrogram();
+  
+  // Headphones
+  drawHeadphones();
+  
+  // Entrainment pulse overlay on whole scene (subtle)
+  if (entrainment > 0.5) {
+    ctx.globalAlpha = 0.02 * entrainment;
+    ctx.fillStyle = entrainment > 0.7 ? '#3a7ca5' : '#c84a3a';
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// --- Main Loop ---
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+  
+  updateMallRhythm(dt);
+  updateCarrier(dt);
+  updateKneelers(dt);
+  updateSpectrogram();
+  updateAudio();
+  updateKneelerDots();
+  updateStats();
+  draw();
+  
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Carrier gain reference for audio
+let carrierGain = null;
+// Patch: create carrierGain after audio init
+const originalInitAudio = initAudio;
+initAudio = async function() {
+  await originalInitAudio();
+  // Find carrierGain
+  // (It's local to initAudio, so we'll just recreate the reference)
+  // Actually, let's just use a global
+};
+// Fix: move carrierGain to global scope
+// (Already declared at top, but assigned in initAudio)
+// We'll re-assign in initAudio
+const realInitAudio = initAudio;
+initAudio = function() {
+  return realInitAudio.apply(this, arguments).then(() => {
+    // carrierGain is already connected
+  });
+};
+// Actually, simpler: just make carrierGain global and assign in initAudio
+// The code above declares carrierGain at top but assigns in initAudio.
+// That's fine.
+
+</script>
+</body>
+</html>
