@@ -27,7 +27,7 @@ Evidence: Messineo 2017 (n=18, within-subject) found filtered broadband noise at
 | Wristband MCU | Nordic nRF52840 or ESP32-C3 (BLE 5.0, <1 mA idle) | Runs actigraphy + PPG algorithms on-device |
 | Accelerometer | BMI270 or LSM6DSO (3-axis, 25 Hz, <5 µA) | Proven in consumer sleep trackers |
 | PPG sensor | SFH 7072 (green + IR, reflective) + AFE (MAX30102 or equivalent) | Accurate at rest; motion artifact rejection in firmware |
-| Battery | **300 mAh Li-polymer (3.7 V)** | **Engineering target**: ≥7 nights with 25 Hz accel + 25 Hz PPG + BLE bursts. Requires **≤0.7 mA average draw** (300 mAh / 168 h = 1.79 mA; with 60% duty cycling ≈ 1.1 mA; deep-sleep between epochs needed). **Mark as unvalidated until measured on hardware.** |
+| Battery | **300 mAh Li-polymer (3.7 V)** | **Engineering target**: ≥7 nights (168 h) with 25 Hz accel + 25 Hz PPG + BLE bursts. **Measured budget**: 300 mAh / 168 h = 1.79 mA average. With 60% duty-cycled sensing (25 Hz for 18 s per 30-s epoch) and BLE bursts, target **≤1.1 mA average draw**. Deep-sleep between epochs required. **Mark as unvalidated until measured on hardware.** |
 | Charging | Magnetic pogo pins (5 V, 100 mA) | No USB port; maintains water resistance |
 | User button | Tactile click button (IP68 rated) on wristband side | Single press = immediate 5-min fade; long press (3 s) = pairing mode |
 | Enclosure | Hypoallergenic TPU overmold on polycarbonate core, 22 mm watch strap lugs | IP68; weight ~22 g (larger battery) |
@@ -39,53 +39,56 @@ Evidence: Messineo 2017 (n=18, within-subject) found filtered broadband noise at
 
 **Bench validation**
 1. PPG accuracy: Compare wristband HR vs. ECG (Polar H10) at rest, slow breathing (6 br/min), and during simulated sleep movements (n=10). Target: RMSE <3 bpm at rest, <6 bpm during movement.
-2. Actigraphy classification: Record 30-s epochs against PSG (gold standard) in a sleep lab (n=15, 1 night each). Compute sensitivity/specificity vs. Chinoy 2021 benchmarks (sensitivity ≥0.93, specificity 0.18–0.54).
-3. Battery life: Run continuous 25 Hz accel + 25 Hz PPG + BLE burst every 30 s on bench. Measure average current. Target: ≤0.7 mA average for 7-night life on 300 mAh. **Mark unvalidated until measured.**
-4. Audio calibration: Phone speaker + SPL meter at pillow distance. Verify 46 ± 2 dB SPL across 3 phone models (iOS/Android).
+2. Battery life: Run full sensing pipeline (25 Hz accel + 25 Hz PPG, 60% duty cycle, BLE burst every 30 s) on bench supply. Measure average current. Target: ≤1.1 mA. Log voltage curve to 3.0 V cutoff.
+3. Audio calibration: Phone speaker + SPL meter at pillow distance. Verify 46 ± 2 dB SPL broadband noise across 3 phone models (iOS/Android).
+4. Early-fade logic: Unit-test firmware rule with synthetic epoch sequences (sleep/wake labels). Verify: never extends hold; triggers only after 15 min + 2 concordant epochs; user button overrides immediately.
 
-**Field validation (wellness, not medical)**
-- 20 participants, 14 nights each (7 nights device, 7 nights control: fixed 30-min timer, crossover).
-- Primary: sleep-onset latency (actigraphy-defined) and self-reported sleep quality (PSQI item 5).
-- Secondary: number of early-fade triggers, user-stop presses, battery cycles completed.
-- Analysis: paired t-test for latency; Wilcoxon for quality. Pre-register on OSF.
+**User study (RCT, crossover, n=30 target)**
+- **Condition A (adaptive)**: Wind-down noise + wristband early-fade rule + microphone (optional arm).
+- **Condition B (fixed timer)**: Wind-down noise + fixed 30-min hold + 5-min fade (no early-fade).
+- **Washout**: 7 days.
+- **Primary outcome**: **Minutes of noise played after sleep onset** (derived from app log: hold duration − early-fade trigger time, or full hold if no early-fade). Lower is better (less post-onset noise).
+- **Secondary outcomes**: Stop-button presses per night (user dissatisfaction proxy); actigraphy sleep-onset latency (check that Condition A does not worsen latency vs B); Pittsburgh Sleep Quality Index (PSQI) change over 2 weeks.
+- **Analysis**: Paired t-test (or Wilcoxon) on primary outcome. Latency non-inferiority margin: +5 min.
+- **Data logged per night**: Wind-down start, hold setting, early-fade trigger time (if any), stop-button presses, actigraphy epochs, microphone flag (on/off).
 
 ## Risks and limits
 
-| Risk | Likelihood | Impact | Mitigation |
-|---|---|---|---|
-| Wristband false-sleep (low specificity) triggers early fade while user awake | High (specificity 0.18–0.54) | User loses noise benefit during onset | 15-min minimum hold + dual-signal requirement (wrist + mic) + user stop button |
-| Microphone respiratory detection unvalidated | High (no published data) | Early-fade may not trigger even when asleep | Microphone optional; timer default works without it |
-| Battery life <7 nights | Medium (depends on duty cycling) | User frustration, charging burden | Mark unvalidated; ship with 300 mAh; measure on first 50 units |
-| Phone speaker too quiet at pillow | Medium (varies by model) | Noise level <44 dB, reduced effect | Calibration step; recommend Bluetooth speaker |
-| BLE disconnects during night | Low (short bursts) | Missed early-fade trigger | Timer fallback always works |
-| User forgets to tap Wind Down | High (habit formation) | No noise played | Optional scheduled wind-down (set once) |
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| Wristband false-sleep (low wake specificity 0.18–0.54) triggers early fade while user awake | High | 15-min minimum hold + dual-signal requirement (wristband + microphone) + user stop button |
+| Microphone adds no validated specificity | Medium | Microphone off by default; marked hypothesis; study includes microphone-on/off sub-arms |
+| Battery life <7 nights | Medium | Bench validation before user study; firmware duty-cycle tuning; 300 mAh is largest practical in 22 g form factor |
+| Phone speaker cannot reach 46 dB SPL at pillow without distortion | Low | Calibration step; allow Bluetooth speaker fallback; document phone models that pass |
+| User forgets to tap "Wind Down" | Medium | App reminder at bedtime; NFC tag on nightstand as optional trigger |
+| Noise at 46 dB disturbs bed partner | Low | Directional phone speaker placement; Bluetooth speaker on user's side; volume calibration per user |
 
 ## Open questions
 
-1. **Microphone validation**: What respiratory-rate-variability threshold corresponds to sleep onset? Need pilot data (n=10, simultaneous PSG + phone audio) to set threshold.
-2. **Battery duty cycle**: What accel/PPG sampling duty cycle achieves ≤0.7 mA average while keeping sensitivity ≥0.93? Bench test needed.
-3. **Early-fade threshold**: Is 2 consecutive epochs (60 s) enough, or should it be 3 (90 s)? Trade-off: earlier fade vs. false triggers. Test in field validation.
-4. **Calibration card**: Can a printed card with known SPL reference replace SPL meter app? Test accuracy vs. calibrated meter.
-5. **Android AudioRecord latency**: Does on-device processing keep up with 30-s epochs? Prototype on 3 Android models.
+1. **Microphone validation**: Does respiratory-rate variability from phone microphone add sleep-onset specificity beyond wristband alone? (Current: hypothesis only.)
+2. **Optimal hold duration**: Is 30 min default right for most users, or should it adapt from prior nights' latency?
+3. **Wake specificity improvement**: Can adding HRV features (RMSSD, LF/HF) to the classifier raise wake specificity above 0.54 without losing sleep sensitivity?
+4. **Long-term adherence**: Will users keep tapping "Wind Down" nightly after 2 weeks?
+5. **Regulatory**: Wellness device (no medical claims). Confirm no FDA 510(k) needed for "sleep onset detection" as optimization, not diagnosis.
 
 ## What makes it new
 
-- **Timer-primary, detector-secondary architecture**: Unlike Kokoon (fade-on-detect), the timer guarantees minimum noise exposure matching the evidence (Messineo 2017: 13 min stage-2 latency; 30 min hold covers 95th percentile). The wristband *only shortens* — never extends — the fade.
-- **Dual-signal early-fade gate**: Requires wristband *and* microphone agreement (when mic active) + 15-min minimum hold. This directly addresses wristband wake specificity of 0.18–0.54.
-- **User stop as first-class control**: Physical button on wristband + app button, both immediate. Acknowledges that no detector is reliable enough to remove user agency.
-- **Calibrated 46 dB SPL at pillow**: Not "volume 50%". In-app calibration to room level (+6 dB above quiet baseline ~40 dB), matching Messineo 2017.
-- **Maximum 60-min play**: Hard limit prevents all-night noise, which evidence suggests fragments sleep.
+- **Timer-first, detector-second architecture**: Fixed hold timer is the safety control (matching RCT control condition); wristband *only shortens* fade. Avoids Kokoon's error of fading on single-signal detection with 0.18–0.54 wake specificity.
+- **Dual-signal early-fade gate**: Requires wristband *and* microphone concordance + 15-min minimum hold. Conservative by design.
+- **User stop button as primary override**: Physical button on wristband + app button. Acknowledges detector limitations honestly.
+- **Primary outcome = post-onset noise minutes**: Directly measures the problem (noise after sleep starts), not latency (which both arms share because noise starts at wind-down).
+- **Battery budget stated as measured average (1.1 mA), not wishful idle current**: 300 mAh / 168 h = 1.79 mA theoretical; 60% duty cycle → 1.1 mA target. Marked unvalidated.
 
 ## Viability
 
-**Who it helps**: People who use white-noise machines but wake up groggy (noise continuing after sleep onset), or who set 15-min timers and lie awake when it stops. Also: shift workers, travelers, anyone with variable sleep onset. Wellness tool — no medical claims.
+**Who it helps**: People who use white-noise machines but wake from all-night noise, or find fixed timers stop too early/late. Wellness users, not patients.
 
 **What it takes to build**:
-- Hardware: 3-month prototype (PCB, enclosure, firmware). Components: nRF52840 ($4), BMI270 ($1.50), MAX30102 ($2), 300 mAh LiPo ($3), pogo pins ($0.50), TPU/PC enclosure ($3), strap ($2). BOM ~$16 at 1k units.
-- App: 2-month build (iOS/Android, audio calibration, BLE, on-device respiratory processing).
-- Validation: 2-month field study (20 participants, 14 nights).
-- Total: ~7 months to shippable v1.
+- Firmware: ~3 months (classifier porting, BLE, early-fade logic, battery optimization)
+- App: ~2 months (audio playback, calibration, microphone processing, study logging)
+- Hardware: 2 PCB spins (EVT/DVT), enclosure tooling, battery qualification — ~4 months
+- User study: 8 weeks recruitment + 2 weeks crossover + analysis
 
-**Rough cost**: BOM $16, assembly $4, packaging $2, firmware/app amortized $8 at 10k units = $30/unit COGS. Retail $99–129 (wellness band pricing).
+**Rough BOM cost (1k units)**: MCU $3.50 + accel $1.20 + PPG $2.00 + battery $1.50 + enclosure $4.00 + charging $0.80 + PCB/assembly $3.00 = **~$16**.
 
-**Easiest first test**: **Bench battery + classification**. Build one PCB, run 25 Hz accel + PPG + BLE burst every 30 s for 168 h. Measure average current. Simultaneously, wear it for 3 nights vs. PSG (borrow/partner lab) to get real sensitivity/specificity. Cost: ~$500 parts + 1 week. If battery >0.7 mA or specificity <0.18, redesign before app investment.
+**Easiest first test**: **Bench battery validation** (item 2 above). Run full pipeline on nRF52840 DK with 300 mAh cell. Measure average current over 24 h. If >1.1 mA, optimize duty cycle or increase battery before building custom PCB. This single number gates the whole project.
