@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Holloway's Gamma Spread</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#faf8f5;color:#1a1a2e;overflow:hidden;height:100vh;width:100vw;touch-action:none}
+  #app{display:grid;grid-template-columns:1fr 1fr;height:100vh;position:relative}
+  @media (max-width:768px){#app{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+  .panel{position:relative;display:flex;flex-direction:column;background:#fff}
+  .panel:first-child{border-right:1px solid #e8e4df}
+  @media (max-width:768px){.panel:first-child{border-right:none;border-bottom:1px solid #e8e4df}}
+  .panel-header{padding:16px 20px 8px;font-size:11px;font-weight:600;letter-spacing:0.15em;text-transform:uppercase;color:#6b6b8a;display:flex;justify-content:space-between;align-items:center}
+  .panel-title{display:flex;align-items:center;gap:8px}
+  .status-dot{width:8px;height:8px;border-radius:50%;transition:all 0.1s}
+  .status-dot.active{background:#e84d2f;box-shadow:0 0 12px #e84d2f}
+  .status-dot.waiting{background:#c4b5a0}
+  .canvas-wrap{flex:1;position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+  .bid-zone{position:absolute;bottom:0;left:0;right:0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;background:linear-gradient(180deg,rgba(255,255,255,0) 0%,#fff 40%)}
+  .bid-btn{width:100%;max-width:280px;height:56px;border:none;border-radius:12px;font-size:15px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;cursor:pointer;touch-action:manipulation;transition:all 0.05s;position:relative;overflow:hidden}
+  .bid-btn:disabled{opacity:0.35;cursor:not-allowed}
+  .bid-btn.locked{background:#f0ebe5;color:#9a9aab}
+  .bid-btn.unlocked{background:#1a1a2e;color:#fff;animation:flare 0.015s linear}
+  .bid-btn.unlocked:active{transform:scale(0.96)}
+  .bid-btn.pending{background:#e84d2f;color:#fff}
+  @keyframes flare{0%{box-shadow:0 0 0 0 #e84d2f}100%{box-shadow:0 0 30px 10px #e84d2f}}
+  .bid-btn span{display:block;position:relative;z-index:1}
+  .bid-btn .timer{font-size:11px;font-weight:400;opacity:0.7;margin-top:2px}
+  .window-hint{font-size:11px;color:#9a9aab;text-align:center}
+  .window-hint.active{color:#e84d2f;font-weight:600}
+  .order-book{position:absolute;top:56px;right:16px;left:16px;bottom:80px;background:#faf8f5;border:1px solid #e8e4df;border-radius:12px;padding:12px;font-size:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#4a4a6a;overflow:hidden}
+  .order-book.frozen::after{content:'FROZEN';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.9);font-size:11px;font-weight:700;color:#c4b5a0;letter-spacing:0.1em}
+  .order-book.clearing::after{content:'CLEARING';background:rgba(232,77,47,0.15);color:#e84d2f;animation:pulse 0.1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  .ob-header{display:flex;justify-content:space-between;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #e8e4df}
+  .ob-side{display:flex;flex-direction:column;gap:3px}
+  .ob-row{display:flex;justify-content:space-between;padding:2px 6px;border-radius:4px}
+  .ob-row.bid{background:rgba(232,77,47,0.08)}
+  .ob-row.ask{background:rgba(47,168,112,0.08)}
+  .ob-price{font-weight:600;color:#1a1a2e}
+  .ob-size{color:#6b6b8a}
+  .spread-arc{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
+  .spread-label{position:absolute;pointer-events:none;font-size:11px;font-weight:600;color:#e84d2f;text-shadow:0 1px 2px rgba(0,0,0,0.15);white-space:nowrap;transition:opacity 0.3s}
+  .legend{position:absolute;bottom:16px;left:16px;right:16px;display:flex;justify-content:space-between;font-size:9px;color:#9a9aab;font-family:ui-monospace,monospace}
+  .legend-item{display:flex;align-items:center;gap:6px}
+  .legend-color{width:18px;height:2px;border-radius:1px}
+  .audio-toggle{position:fixed;bottom:20px;right:20px;width:48px;height:48px;border-radius:50%;border:none;background:#1a1a2e;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 4px 20px rgba(26,26,46,0.3);z-index:100;touch-action:manipulation}
+  .audio-toggle.muted{background:#e8e4df;color:#9a9aab}
+  .intro-overlay{position:fixed;inset:0;background:#faf8f5;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;z-index:200;text-align:center}
+  .intro-overlay.hidden{opacity:0;pointer-events:none;transition:opacity 0.4s}
+  .intro-title{font-size:clamp(22px,5vw,36px);font-weight:300;letter-spacing:-0.02em;line-height:1.2;margin-bottom:12px;color:#1a1a2e}
+  .intro-title em{font-style:italic;font-weight:400;color:#e84d2f}
+  .intro-desc{font-size:14px;color:#6b6b8a;max-width:520px;line-height:1.6;margin-bottom:28px}
+  .intro-btn{padding:16px 36px;font-size:14px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;background:#1a1a2e;color:#fff;border:none;border-radius:100px;cursor:pointer;touch-action:manipulation}
+  .intro-btn:active{transform:scale(0.98)}
+  .stats-bar{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e8e4df;padding:8px 16px;display:flex;justify-content:space-around;font-size:10px;font-family:ui-monospace,monospace;color:#6b6b8a;z-index:50}
+  .stat{display:flex;flex-direction:column;align-items:center}
+  .stat-value{font-size:14px;font-weight:700;color:#1a1a2e}
+  .stat-label{text-transform:uppercase;letter-spacing:0.05em}
+  .stat.spread .stat-value{color:#e84d2f}
+  .hint-bar{position:fixed;top:0;left:0;right:0;background:#fffbe6;border-bottom:1px solid #f0e6a0;padding:8px 16px;text-align:center;font-size:11px;color:#8a7a2a;z-index:50;animation:slideDown 0.3s}
+  @keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+  .hint-bar.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="hint-bar" id="hintBar">Tap the ring when it flares — your gamma peak unlocks the bid for 15 ms</div>
+<div id="app">
+  <div class="panel" id="leftPanel">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span>Trader Gamma (Simulated PPG)</span>
+        <div class="status-dot waiting" id="traderDot"></div>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="traderCanvas"></canvas>
+      <div class="bid-zone">
+        <div class="order-book" id="traderOB"></div>
+        <button class="bid-btn locked" id="bidBtn" disabled><span>BID LOCKED</span><span class="timer">—</span></button>
+        <div class="window-hint" id="windowHint">Wait for gamma peak…</div>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-color" style="background:#6b6b8a"></div><span>Gamma Power</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#e84d2f"></div><span>PAC Threshold</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#2f7ae5"></div><span>Theta Phase</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="rightPanel">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span>Holloway Warmup (Wearable)</span>
+        <div class="status-dot waiting" id="hollowayDot"></div>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="hollowayCanvas"></canvas>
+      <div class="order-book frozen" id="hollowayOB"></div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-color" style="background:#9a9aab"></div><span>Noisy Gamma</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#e84d2f"></div><span>75th %ile Peak</span></div>
+        <div class="legend-item"><div class="legend-color" style="background:#2f7ae5"></div><span>Theta Phase</span></div>
+      </div>
+    </div>
+  </div>
+  <canvas class="spread-arc" id="spreadCanvas"></canvas>
+</div>
+<div class="stats-bar">
+  <div class="stat"><span class="stat-value" id="statLastSpread">—</span><span class="stat-label">Last Spread</span></div>
+  <div class="stat"><span class="stat-value" id="statAvgSpread">—</span><span class="stat-label">Avg Spread</span></div>
+  <div class="stat"><span class="stat-value" id="statClears">0</span><span class="stat-label">Clears</span></div>
+  <div class="stat spread"><span class="stat-value" id="statBest">—</span><span class="stat-label">Best Lead</span></div>
+</div>
+<button class="audio-toggle" id="audioToggle" aria-label="Toggle audio">🔊</button>
+<div class="intro-overlay" id="introOverlay">
+  <h1 class="intro-title">Holloway's <em>Gamma Spread</em></h1>
+  <p class="intro-desc">A prediction market where your bid window opens on <strong>your</strong> gamma peak — but clears only on <strong>Holloway's</strong>. The spread between bodies is unhedgeable. Learn to anticipate.</p>
+  <button class="intro-btn" id="startBtn">Begin Trading</button>
+</div>
+<script>
+// ===== CONFIG =====
+const CFG = {
+  sampleRate: 128,
+  trader: { thetaFreq: 6, gammaCarrier: 60, pacThreshold: 1.8, windowMs: 15 },
+  holloway: { thetaFreq: 6.3, gammaCarrier: 55, peakPercentile: 75, jitter: 0.15 },
+  clearingFlashMs: 200,
+  arcFadeMs: 1200,
+  historyLen: 3000
+};
+
+// ===== STATE =====
+let audioCtx = null, audioEnabled = false;
+let traderOsc = null, hollowayOsc = null, clickGain = null;
+let rafId = null, lastTime = 0;
+let traderPhase = 0, hollowayPhase = 0;
+let traderTheta = 0, hollowayTheta = 0;
+let traderGammaEnv = 0, hollowayGammaEnv = 0;
+let traderGammaPower = 0, hollowayGammaPower = 0;
+let traderPac = 0, hollowayPac = 0;
+let bidUnlocked = false, bidUnlockEnd = 0;
+let bidPending = false, bidTime = 0;
+let hollowayPeakThreshold = 0;
+let hollowayPowerHistory = [];
+let clearingActive = false, clearingEnd = 0;
+let lastSpread = null, spreads = [], clears = 0, bestLead = Infinity;
+let hollowayNextPeakTime = 0, hollowayPeakInterval = 0;
+let introDone = false;
+
+// ===== DOM =====
+const traderCanvas = document.getElementById('traderCanvas');
+const hollowayCanvas = document.getElementById('hollowayCanvas');
+const spreadCanvas = document.getElementById('spreadCanvas');
+const traderCtx = traderCanvas.getContext('2d');
+const hollowayCtx = hollowayCanvas.getContext('2d');
+const spreadCtx = spreadCanvas.getContext('2d');
+const bidBtn = document.getElementById('bidBtn');
+const windowHint = document.getElementById('windowHint');
+const traderDot = document.getElementById('traderDot');
+const hollowayDot = document.getElementById('hollowayDot');
+const traderOB = document.getElementById('traderOB');
+const hollowayOB = document.getElementById('hollowayOB');
+const audioToggle = document.getElementById('audioToggle');
+const introOverlay = document.getElementById('introOverlay');
+const startBtn = document.getElementById('startBtn');
+const hintBar = document.getElementById('hintBar');
+const statLastSpread = document.getElementById('statLastSpread');
+const statAvgSpread = document.getElementById('statAvgSpread');
+const statClears = document.getElementById('statClears');
+const statBest = document.getElementById('statBest');
+
+// ===== CANVAS SIZING =====
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  [traderCanvas, hollowayCanvas, spreadCanvas].forEach(c => {
+    const rect = c.parentElement.getBoundingClientRect();
+    c.width = rect.width * dpr;
+    c.height = rect.height * dpr;
+    c.style.width = rect.width + 'px';
+    c.style.height = rect.height + 'px';
+    c.getContext('2d').scale(dpr, dpr);
+  });
+}
+window.addEventListener('resize', resize);
+
+// ===== SIGNAL GENERATION =====
+function generateTraderSignals(dt) {
+  const t = performance.now() / 1000;
+  traderTheta = Math.sin(2 * Math.PI * CFG.trader.thetaFreq * t);
+  const thetaPhase = (2 * Math.PI * CFG.trader.thetaFreq * t) % (2 * Math.PI);
+  traderGammaEnv = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.5 * t + 0.3);
+  const gamma = Math.sin(2 * Math.PI * CFG.trader.gammaCarrier * t) * traderGammaEnv;
+  traderGammaPower = traderGammaEnv * traderGammaEnv;
+  const thetaAmp = (traderTheta + 1) * 0.5;
+  traderPac = thetaAmp * traderGammaPower * 2.5;
+  return { gamma, thetaPhase, thetaAmp };
+}
+
+function generateHollowaySignals(dt) {
+  const t = performance.now() / 1000;
+  const drift = Math.sin(2 * Math.PI * 0.02 * t) * CFG.holloway.jitter;
+  hollowayTheta = Math.sin(2 * Math.PI * (CFG.holloway.thetaFreq + drift) * t);
+  const thetaPhase = (2 * Math.PI * (CFG.holloway.thetaFreq + drift) * t) % (2 * Math.PI);
+  const baseEnv = 0.4 + 0.6 * Math.sin(2 * Math.PI * 0.45 * t + 1.2);
+  const noise = (Math.random() - 0.5) * 0.35;
+  const burst = Math.random() < 0.008 ? 1.5 + Math.random() * 1.2 : 0;
+  hollowayGammaEnv = Math.max(0.1, baseEnv + noise + burst);
+  const gamma = Math.sin(2 * Math.PI * CFG.holloway.gammaCarrier * t) * hollowayGammaEnv;
+  hollowayGammaPower = hollowayGammaEnv * hollowayGammaEnv;
+  const thetaAmp = (hollowayTheta + 1) * 0.5;
+  hollowayPac = thetaAmp * hollowayGammaPower * 2.5;
+  
+  hollowayPowerHistory.push(hollowayGammaPower);
+  if (hollowayPowerHistory.length > CFG.historyLen) hollowayPowerHistory.shift();
+  
+  if (hollowayPowerHistory.length > 100) {
+    const sorted = [...hollowayPowerHistory].sort((a,b)=>a-b);
+    hollowayPeakThreshold = sorted[Math.floor(sorted.length * CFG.holloway.peakPercentile / 100)];
+  }
+  
+  return { gamma, thetaPhase, thetaAmp };
+}
+
+// ===== DRAWING =====
+function drawTraderPanel(w, h, signals) {
+  const ctx = traderCtx;
+  ctx.clearRect(0, 0, w, h);
+  const centerX = w / 2;
+  const centerY = h * 0.42;
+  const maxR = Math.min(w, h * 0.7) * 0.38;
+  
+  // Background grid
+  ctx.strokeStyle = '#f0ebe5';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 4; i++) {
+    const r = maxR * (i / 4);
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  
+  // Gamma power trace (thin white line)
+  const traceW = w * 0.9;
+  const traceX = (w - traceW) / 2;
+  const traceY = centerY + maxR + 24;
+  const traceH = 60;
+  if (!traderPanel.traceBuf) traderPanel.traceBuf = [];
+  traderPanel.traceBuf.push(traderGammaPower);
+  if (traderPanel.traceBuf.length > traceW) traderPanel.traceBuf.shift();
+  
+  ctx.strokeStyle = 'rgba(26,26,46,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  traderPanel.traceBuf.forEach((v, i) => {
+    const x = traceX + i;
+    const y = traceY + traceH - v * traceH * 1.2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  
+  // PAC threshold line
+  const threshY = traceY + traceH - (CFG.trader.pacThreshold / 3.5) * traceH * 1.2;
+  ctx.strokeStyle = 'rgba(232,77,47,0.5)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(traceX, threshY);
+  ctx.lineTo(traceX + traceW, threshY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Pulsing ring
+  const ringR = maxR * (0.6 + 0.4 * traderGammaEnv);
+  const flare = bidUnlocked ? 1 + 0.3 * Math.sin(performance.now() / 8) : 0;
+  const ringColor = bidUnlocked ? '#e84d2f' : '#6b6b8a';
+  const ringGlow = bidUnlocked ? 'rgba(232,77,47,' + (0.4 + 0.3 * Math.sin(performance.now() / 8)) + ')' : 'rgba(107,107,138,0.3)';
+  
+  // Outer glow
+  if (bidUnlocked) {
+    ctx.shadowColor = '#e84d2f';
+    ctx.shadowBlur = 30 * (0.7 + 0.3 * Math.sin(performance.now() / 8));
+  }
+  
+  ctx.strokeStyle = ringColor;
+  ctx.lineWidth = bidUnlocked ? 5 : 3;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, ringR * (1 + flare * 0.15), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  
+  // Inner theta phase indicator
+  const thetaR = maxR * 0.25;
+  const thetaAngle = signals.thetaPhase - Math.PI / 2;
+  ctx.strokeStyle = 'rgba(47,122,229,0.6)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, thetaR, -Math.PI / 2, thetaAngle);
+  ctx.stroke();
+  
+  // Center dot
+  ctx.fillStyle = bidUnlocked ? '#e84d2f' : '#1a1a2e';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, bidUnlocked ? 8 : 5, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Labels
+  ctx.fillStyle = '#6b6b8a';
+  ctx.font = '10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('GAMMA POWER', centerX, traceY - 8);
+  ctx.fillStyle = 'rgba(232,77,47,0.7)';
+  ctx.fillText('PAC THRESHOLD', traceX + traceW - 50, threshY - 4);
+}
+
+function drawHollowayPanel(w, h, signals) {
+  const ctx = hollowayCtx;
+  ctx.clearRect(0, 0, w, h);
+  const centerX = w / 2;
+  const centerY = h * 0.42;
+  const maxR = Math.min(w, h * 0.7) * 0.38;
+  
+  // Background grid
+  ctx.strokeStyle = '#f0ebe5';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 4; i++) {
+    const r = maxR * (i / 4);
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  
+  // Noisy trace
+  const traceW = w * 0.9;
+  const traceX = (w - traceW) / 2;
+  const traceY = centerY + maxR + 24;
+  const traceH = 60;
+  if (!hollowayPanel.traceBuf) hollowayPanel.traceBuf = [];
+  hollowayPanel.traceBuf.push(hollowayGammaPower);
+  if (hollowayPanel.traceBuf.length > traceW) hollowayPanel.traceBuf.shift();
+  
+  ctx.strokeStyle = 'rgba(154,154,171,0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  hollowayPanel.traceBuf.forEach((v, i) => {
+    const x = traceX + i;
+    const y = traceY + traceH - v * traceH * 1.2;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  
+  // 75th percentile threshold
+  const threshY = traceY + traceH - (hollowayPeakThreshold / 3.5) * traceH * 1.2;
+  ctx.strokeStyle = 'rgba(232,77,47,0.6)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(traceX, threshY);
+  ctx.lineTo(traceX + traceW, threshY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  
+  // Ring - noisier, responds to gamma power
+  const ringR = maxR * (0.5 + 0.5 * hollowayGammaEnv);
+  const isPeak = hollowayGammaPower > hollowayPeakThreshold;
+  const ringColor = isPeak ? '#e84d2f' : '#9a9aab';
+  
+  if (clearingActive) {
+    ctx.shadowColor = '#e84d2f';
+    ctx.shadowBlur = 40;
+  }
+  
+  ctx.strokeStyle = ringColor;
+  ctx.lineWidth = isPeak || clearingActive ? 5 : 2;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  
+  // Theta phase
+  const thetaR = maxR * 0.25;
+  const thetaAngle = signals.thetaPhase - Math.PI / 2;
+  ctx.strokeStyle = 'rgba(47,122,229,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, thetaR, -Math.PI / 2, thetaAngle);
+  ctx.stroke();
+  
+  // Center
+  ctx.fillStyle = isPeak ? '#e84d2f' : '#6b6b8a';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, isPeak ? 9 : 5, 0, Math.PI * 2);
+  ctx.fill();
+  
+  // Labels
+  ctx.fillStyle = '#6b6b8a';
+  ctx.font = '10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('NOISY GAMMA', centerX, traceY - 8);
+  ctx.fillStyle = 'rgba(232,77,47,0.7)';
+  ctx.fillText('75TH %ILE PEAK', traceX + traceW - 55, threshY - 4);
+  
+  // Order book visual
+  drawOrderBook(ctx, w, h, traceY + traceH + 10);
+}
+
+function drawOrderBook(ctx, w, h, startY) {
+  const frozen = !clearingActive && hollowayGammaPower <= hollowayPeakThreshold;
+  const bookH = h - startY - 20;
+  if (bookH < 40) return;
+  
+  ctx.fillStyle = frozen ? 'rgba(250,248,245,0.9)' : 'rgba(255,255,255,1)';
+  ctx.fillRect(16, startY, w - 32, bookH);
+  ctx.strokeStyle = '#e8e4df';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(16, startY, w - 32, bookH);
+  
+  ctx.font = '9px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#4a4a6a';
+  
+  // Generate mock orders
+  const bids = [
+    { p: 24.50 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) },
+    { p: 24.35 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) },
+    { p: 24.20 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) }
+  ].sort((a,b)=>b.p-a.p);
+  const asks = [
+    { p: 24.80 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) },
+    { p: 24.95 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) },
+    { p: 25.10 + Math.random() * 0.3, s: Math.floor(10 + Math.random() * 40) }
+  ].sort((a,b)=>a.p-b.p);
+  
+  let y = startY + 16;
+  ctx.fillStyle = '#6b6b8a';
+  ctx.fillText('BIDS', 24, y);
+  ctx.textAlign = 'right';
+  ctx.fillText('ASKS', w - 24, y);
+  ctx.textAlign = 'left';
+  y += 14;
+  
+  for (let i = 0; i < 3; i++) {
+    const bid = bids[i];
+    const ask = asks[i];
+    const rowH = 14;
+    if (clearingActive) {
+      const flash = Math.sin(performance.now() / 30) * 0.5 + 0.5;
+      ctx.fillStyle = `rgba(232,77,47,${0.1 + flash * 0.15})`;
+      ctx.fillRect(20, y, w - 40, rowH);
+    }
+    ctx.fillStyle = '#e84d2f';
+    ctx.fillText(bid.p.toFixed(2), 24, y + 10);
+    ctx.fillStyle = '#9a9aab';
+    ctx.fillText(bid.s + ' sh', 100, y + 10);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#2fa870';
+    ctx.fillText(ask.p.toFixed(2), w - 24, y + 10);
+    ctx.fillStyle = '#9a9aab';
+    ctx.fillText(ask.s + ' sh', w - 100, y + 10);
+    ctx.textAlign = 'left';
+    y += rowH + 2;
+  }
+  
+  if (frozen) {
+    ctx.fillStyle = 'rgba(196,181,160,0.9)';
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FROZEN — AWAITING HOLLOWAY PEAK', w/2, startY + bookH/2 + 4);
+    ctx.textAlign = 'left';
+  }
+}
+
+function drawSpreadArc() {
+  const ctx = spreadCtx;
+  const w = spreadCanvas.width / (window.devicePixelRatio || 1);
+  const h = spreadCanvas.height / (window.devicePixelRatio || 1);
+  ctx.clearRect(0, 0, w, h);
+  
+  if (lastSpread !== null && bidTime > 0) {
+    const age = performance.now() - bidTime;
+    if (age < CFG.arcFadeMs) {
+      const opacity = 1 - age / CFG.arcFadeMs;
+      const leftPanel = document.getElementById('leftPanel');
+      const rightPanel = document.getElementById('rightPanel');
+      const leftRect = leftPanel.getBoundingClientRect();
+      const rightRect = rightPanel.getBoundingClientRect();
+      
+      const startX = leftRect.right;
+      const endX = rightRect.left;
+      const midY = (leftRect.top + leftRect.bottom) / 2;
+      
+      ctx.strokeStyle = `rgba(232,77,47,${opacity * 0.6})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = performance.now() / 20;
+      ctx.beginPath();
+      ctx.moveTo(startX, midY);
+      const cpX = (startX + endX) / 2;
+      const cpY = midY - 40 * Math.sin(age / CFG.arcFadeMs * Math.PI);
+      ctx.quadraticCurveTo(cpX, cpY, endX, midY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      
+      // Label
+      const labelX = cpX;
+      const labelY = cpY - 12;
+      ctx.fillStyle = `rgba(232,77,47,${opacity})`;
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(lastSpread + ' ms', labelX, labelY);
+      ctx.textAlign = 'left';
+    } else {
+      lastSpread = null;
+    }
+  }
+}
+
+// ===== AUDIO =====
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  
+  // Trader: 40 Hz carrier AM by 6 Hz theta
+  traderOsc = audioCtx.createOscillator();
+  traderOsc.type = 'sine';
+  traderOsc.frequency.value = 40;
+  const traderGain = audioCtx.createGain();
+  traderGain.gain.value = 0;
+  const traderMod = audioCtx.createOscillator();
+  traderMod.type = 'sine';
+  traderMod.frequency.value = 6;
+  const traderModGain = audioCtx.createGain();
+  traderModGain.gain.value = 0.5;
+  traderMod.connect(traderModGain).connect(traderGain.gain);
+  traderOsc.connect(traderGain).connect(audioCtx.destination);
+  traderOsc.start();
+  traderMod.start();
+  
+  // Holloway: 55 Hz carrier AM by 6.3±1 Hz theta
+  hollowayOsc = audioCtx.createOscillator();
+  hollowayOsc.type = 'sine';
+  hollowayOsc.frequency.value = 55;
+  const hollowayGain = audioCtx.createGain();
+  hollowayGain.gain.value = 0;
+  const hollowayMod = audioCtx.createOscillator();
+  hollowayMod.type = 'sine';
+  hollowayMod.frequency.value = 6.3;
+  const hollowayModGain = audioCtx.createGain();
+  hollowayModGain.gain.value = 0.5;
+  hollowayMod.connect(hollowayModGain).connect(hollowayGain.gain);
+  hollowayOsc.connect(hollowayGain).connect(audioCtx.destination);
+  hollowayOsc.start();
+  hollowayMod.start();
+  
+  // Click for clearing
+  clickGain = audioCtx.createGain();
+  clickGain.gain.value = 0;
+  const clickOsc = audioCtx.createOscillator();
+  clickOsc.type = 'square';
+  clickOsc.frequency.value = 800;
+  clickOsc.connect(clickGain).connect(audioCtx.destination);
+  clickOsc.start();
+  
+  // Store refs for modulation
+  audioCtx.traderGain = traderGain;
+  audioCtx.hollowayGain = hollowayGain;
+  audioCtx.traderMod = traderMod;
+  audioCtx.hollowayMod = hollowayMod;
+  audioCtx.clickGain = clickGain;
+}
+
+function updateAudio() {
+  if (!audioEnabled || !audioCtx) return;
+  const t = audioCtx.currentTime;
+  
+  // Modulate gain by gamma envelope
+  audioCtx.traderGain.gain.setTargetAtTime(0.08 * traderGammaEnv, t, 0.01);
+  audioCtx.hollowayGain.gain.setTargetAtTime(0.06 * hollowayGammaEnv, t, 0.01);
+  
+  // Drift holloway theta
+  const drift = Math.sin(2 * Math.PI * 0.02 * performance.now() / 1000) * 1;
+  audioCtx.hollowayMod.frequency.setTargetAtTime(6.3 + drift, t, 0.1);
+  
+  // Click on clearing
+  if (clearingActive && !audioCtx.clickPlayed) {
+    audioCtx.clickGain.gain.setValueAtTime(0.3, t);
+    audioCtx.clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    audioCtx.clickPlayed = true;
+  } else if (!clearingActive) {
+    audioCtx.clickPlayed = false;
+  }
+}
+
+// ===== INTERACTION =====
+function tryBid() {
+  if (!bidUnlocked || bidPending) return;
+  bidPending = true;
+  bidTime = performance.now();
+  bidBtn.className = 'bid-btn pending';
+  bidBtn.querySelector('span').textContent = 'BID SENT';
+  bidBtn.disabled = true;
+  
+  // Check if Holloway is at peak
+  const isHollowayPeak = hollowayGammaPower > hollowayPeakThreshold;
+  if (isHollowayPeak) {
+    triggerClearing(0);
+  } else {
+    // Bid sits in book, wait for Holloway peak
+    hollowayOB.classList.remove('frozen');
+    hollowayOB.classList.add('pending');
+  }
+}
+
+function triggerClearing(spread) {
+  clearingActive = true;
+  clearingEnd = performance.now() + CFG.clearingFlashMs;
+  lastSpread = spread;
+  spreads.push(spread);
+  if (spreads.length > 50) spreads.shift();
+  clears++;
+  if (spread < bestLead) bestLead = spread;
+  
+  hollowayOB.classList.remove('frozen', 'pending');
+  hollowayOB.classList.add('clearing');
+  traderOB.classList.add('clearing');
+  
+  bidBtn.className = 'bid-btn unlocked';
+  bidBtn.querySelector('span').textContent = 'CLEARED';
+  
+  setTimeout(() => {
+    clearingActive = false;
+    hollowayOB.classList.remove('clearing');
+    traderOB.classList.remove('clearing');
+    hollowayOB.classList.add('frozen');
+    bidPending = false;
+    bidBtn.className = 'bid-btn locked';
+    bidBtn.querySelector('span').textContent = 'BID LOCKED';
+    bidBtn.disabled = true;
+  }, CFG.clearingFlashMs);
+  
+  updateStats();
+}
+
+function updateStats() {
+  statClears.textContent = clears;
+  statLastSpread.textContent = lastSpread !== null ? lastSpread + ' ms' : '—';
+  const avg = spreads.length ? Math.round(spreads.reduce((a,b)=>a+b,0)/spreads.length) : '—';
+  statAvgSpread.textContent = avg + (avg !== '—' ? ' ms' : '');
+  statBest.textContent = bestLead !== Infinity ? bestLead + ' ms' : '—';
+}
+
+// ===== MAIN LOOP =====
+function loop(now) {
+  if (!introDone) { rafId = requestAnimationFrame(loop); return; }
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  
+  const w = traderCanvas.width / (window.devicePixelRatio || 1);
+  const h = traderCanvas.height / (window.devicePixelRatio || 1);
+  
+  const traderSignals = generateTraderSignals(dt);
+  const hollowaySignals = generateHollowaySignals(dt);
+  
+  // Check trader PAC threshold
+  const wasUnlocked = bidUnlocked;
+  bidUnlocked = traderPac > CFG.trader.pacThreshold && !bidPending;
+  
+  if (bidUnlocked && !wasUnlocked) {
+    bidUnlockEnd = now + CFG.trader.windowMs;
+    bidBtn.className = 'bid-btn unlocked';
+    bidBtn.querySelector('span').textContent = 'BID OPEN';
+    bidBtn.querySelector('.timer').textContent = CFG.trader.windowMs + ' ms';
+    bidBtn.disabled = false;
+    windowHint.textContent = 'TAP NOW — WINDOW OPEN';
+    windowHint.className = 'window-hint active';
+    traderDot.className = 'status-dot active';
+  } else if (bidUnlocked) {
+    const remaining = Math.max(0, bidUnlockEnd - now);
+    bidBtn.querySelector('.timer').textContent = Math.ceil(remaining) + ' ms';
+    if (remaining <= 0) {
+      bidUnlocked = false;
+    }
+  }
+  
+  if (!bidUnlocked && wasUnlocked) {
+    bidBtn.className = 'bid-btn locked';
+    bidBtn.querySelector('span').textContent = 'BID LOCKED';
+    bidBtn.querySelector('.timer').textContent = '—';
+    bidBtn.disabled = true;
+    windowHint.textContent = 'Wait for gamma peak…';
+    windowHint.className = 'window-hint';
+    traderDot.className = 'status-dot waiting';
+  }
+  
+  // Check Holloway peak
+  const hollowayPeak = hollowayGammaPower > hollowayPeakThreshold;
+  hollowayDot.className = hollowayPeak ? 'status-dot active' : 'status-dot waiting';
+  
+  if (hollowayPeak && bidPending && !clearingActive) {
+    const spread = Math.round(performance.now() - bidTime);
+    triggerClearing(spread);
+  }
+  
+  // Draw
+  drawTraderPanel(w, h, traderSignals);
+  drawHollowayPanel(w, h, hollowaySignals);
+  drawSpreadArc();
+  updateAudio();
+  
+  rafId = requestAnimationFrame(loop);
+}
+
+// ===== EVENT HANDLERS =====
+function onBidClick(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  tryBid();
+}
+
+function onCanvasClick(e) {
+  const rect = traderCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const centerX = rect.width / 2;
+  const centerY = rect.height * 0.42;
+  const dist = Math.hypot(x - centerX, y - centerY);
+  const maxR = Math.min(rect.width, rect.height * 0.7) * 0.38;
+  if (dist < maxR * 1.2) tryBid();
+}
+
+function onTouchStart(e) {
+  if (e.target === bidBtn || bidBtn.contains(e.target)) return;
+  const touch = e.touches[0];
+  const rect = traderCanvas.getBoundingClientRect();
+  const x = touch.clientX - rect.left;
+  const y = touch.clientY - rect.top;
+  const centerX = rect.width / 2;
+  const centerY = rect.height * 0.42;
+  const dist = Math.hypot(x - centerX, y - centerY);
+  const maxR = Math.min(rect.width, rect.height * 0.7) * 0.38;
+  if (dist < maxR * 1.2) {
+    e.preventDefault();
+    tryBid();
+  }
+}
+
+function toggleAudio() {
+  if (!audioEnabled) {
+    initAudio();
+    audioEnabled = true;
+    audioToggle.textContent = '🔊';
+    audioToggle.classList.remove('muted');
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } else {
+    audioEnabled = false;
+    audioToggle.textContent = '🔇';
+    audioToggle.classList.add('muted');
+    if (audioCtx) {
+      audioCtx.traderGain.gain.value = 0;
+      audioCtx.hollowayGain.gain.value = 0;
+    }
+  }
+}
+
+function startExperience() {
+  introDone = true;
+  introOverlay.classList.add('hidden');
+  hintBar.classList.remove('hidden');
+  setTimeout(() => hintBar.classList.add('hidden'), 6000);
+  lastTime = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+
+// ===== INIT =====
+bidBtn.addEventListener('click', onBidClick);
+bidBtn.addEventListener('touchstart', (e) => { e.preventDefault(); tryBid(); }, { passive: false });
+traderCanvas.addEventListener('click', onCanvasClick);
+traderCanvas.addEventListener('touchstart', onTouchStart, { passive: false });
+audioToggle.addEventListener('click', toggleAudio);
+startBtn.addEventListener('click', startExperience);
+
+resize();
+// Initialize hollowayOB as frozen
+setTimeout(() => {
+  hollowayOB.classList.add('frozen');
+}, 0);
+
+// Prevent scroll
+window.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
