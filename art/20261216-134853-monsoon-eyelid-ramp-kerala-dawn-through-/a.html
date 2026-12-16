@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monsoon Eyelid Ramp</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+canvas { display: block; width: 100%; height: 100%; }
+#permission { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(18,12,10,0.95); color: rgba(180,175,165,0.8); font: 16px system-ui, sans-serif; text-align: center; padding: 2rem; z-index: 10; }
+#permission button { margin-top: 1.5rem; padding: 0.8rem 2rem; background: transparent; border: 1px solid rgba(180,175,165,0.4); color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
+#permission button:hover { background: rgba(180,175,165,0.1); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="permission">
+  <p>This work uses your webcam to detect breathing (rPPG). No video is recorded or stored. All processing happens in your browser.</p>
+  <p>Click to begin, then close your eyes. The screen becomes your eyelid.</p>
+  <button id="startBtn">Begin</button>
+</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let w, h;
+function resize() { w = canvas.width = innerWidth; h = canvas.height = innerHeight; }
+resize(); addEventListener('resize', resize);
+
+// Color stops: [timeFraction, [r,g,b]]
+const COLOR_STOPS = [
+  [0.00, [18, 12, 10]],      // wet laterite 5:30 AM
+  [0.20, [45, 35, 28]],      // river-silt ochre
+  [0.40, [8, 22, 14]],       // coconut-frond green drowned
+  [0.60, [12, 45, 42]],      // backwater teal lightning
+  [0.80, [62, 55, 18]],      // jackfruit yellow diffused
+  [1.00, [180, 175, 165]]    // monoon light on whitewashed wall
+];
+
+function lerpColor(t) {
+  for (let i = 0; i < COLOR_STOPS.length - 1; i++) {
+    const [t0, c0] = COLOR_STOPS[i];
+    const [t1, c1] = COLOR_STOPS[i + 1];
+    if (t >= t0 && t <= t1) {
+      const localT = (t - t0) / (t1 - t0);
+      const eased = localT * localT * (3 - 2 * localT); // smoothstep
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * eased),
+        Math.round(c0[1] + (c1[1] - c0[1]) * eased),
+        Math.round(c0[2] + (c1[2] - c0[2]) * eased)
+      ];
+    }
+  }
+  return COLOR_STOPS[COLOR_STOPS.length - 1][1];
+}
+
+// Simulated dawn: 30 minutes = 1800 seconds at 1x speed
+const DAWN_DURATION = 1800; // seconds
+let simTime = 0; // seconds
+let lastFrameTime = performance.now();
+let timeScale = 1.0; // modulated by breathing
+
+// Webcam rPPG
+let video = null;
+let videoReady = false;
+const GREEN_BUFFER_SIZE = 30 * 60; // 30 seconds at 60fps
+const greenBuffer = new Float32Array(GREEN_BUFFER_SIZE);
+let bufferWriteIndex = 0;
+let bufferFilled = 0;
+let breathRate = 0.25; // Hz, default ~15 breaths/min
+let lastBreathRateUpdate = 0;
+const BREATH_UPDATE_INTERVAL = 2000; // ms
+
+// Bandpass filter for RSA (0.15-0.4 Hz)
+// Using a simple IIR bandpass: difference of two lowpasses
+let lp1_state = 0, lp2_state = 0;
+const LP1_ALPHA = 0.02; // ~0.15 Hz at 60fps
+const LP2_ALPHA = 0.08; // ~0.4 Hz at 60fps
+
+function processGreenValue(green) {
+  // High-pass via difference of lowpasses (bandpass)
+  lp1_state = lp1_state + LP1_ALPHA * (green - lp1_state);
+  lp2_state = lp2_state + LP2_ALPHA * (green - lp2_state);
+  return lp2_state - lp1_state;
+}
+
+function estimateBreathRate() {
+  if (bufferFilled < GREEN_BUFFER_SIZE * 0.5) return;
+  
+  // Get recent filtered signal
+  const N = Math.min(bufferFilled, GREEN_BUFFER_SIZE);
+  const signal = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const idx = (bufferWriteIndex - N + i + GREEN_BUFFER_SIZE) % GREEN_BUFFER_SIZE;
+    signal[i] = greenBuffer[idx];
+  }
+  
+  // Autocorrelation to find period
+  const minPeriod = Math.round(60 / 0.4); // 0.4 Hz = 2.5s = 150 frames at 60fps
+  const maxPeriod = Math.round(60 / 0.15); // 0.15 Hz = 6.67s = 400 frames
+  
+  let bestCorr = -1;
+  let bestPeriod = 0;
+  
+  for (let period = minPeriod; period <= maxPeriod; period++) {
+    let corr = 0;
+    let count = 0;
+    for (let i = 0; i + period < N; i++) {
+      corr += signal[i] * signal[i + period];
+      count++;
+    }
+    if (count > 0) {
+      corr /= count;
+      if (corr > bestCorr) {
+        bestCorr = corr;
+        bestPeriod = period;
+      }
+    }
+  }
+  
+  if (bestPeriod > 0 && bestCorr > 0.1) {
+    const newRate = 60 / bestPeriod; // Hz
+    // Smooth the breath rate
+    breathRate = 0.7 * breathRate + 0.3 * newRate;
+    breathRate = Math.max(0.05, Math.min(0.5, breathRate));
+  }
+}
+
+async function initWebcam() {
+  try {
+    video = document.createElement('video');
+    video.style.display = 'none';
+    document.body.appendChild(video);
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    videoReady = true;
+  } catch (e) {
+    console.warn('Webcam access denied:', e);
+    videoReady = false;
+  }
+}
+
+function captureFrame() {
+  if (!videoReady || video.videoWidth === 0) return;
+  
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = video.videoWidth;
+  tempCanvas.height = video.videoHeight;
+  const tctx = tempCanvas.getContext('2d');
+  tctx.drawImage(video, 0, 0);
+  
+  // Sample forehead region (upper 30% of frame, center 60% width)
+  const x0 = Math.floor(video.videoWidth * 0.2);
+  const x1 = Math.floor(video.videoWidth * 0.8);
+  const y0 = 0;
+  const y1 = Math.floor(video.videoHeight * 0.3);
+  
+  const imgData = tctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+  let greenSum = 0, count = 0;
+  for (let i = 1; i < imgData.data.length; i += 4) {
+    greenSum += imgData.data[i];
+    count++;
+  }
+  const avgGreen = greenSum / count;
+  
+  const filtered = processGreenValue(avgGreen);
+  greenBuffer[bufferWriteIndex] = filtered;
+  bufferWriteIndex = (bufferWriteIndex + 1) % GREEN_BUFFER_SIZE;
+  bufferFilled = Math.min(bufferFilled + 1, GREEN_BUFFER_SIZE);
+  
+  const now = performance.now();
+  if (now - lastBreathRateUpdate > BREATH_UPDATE_INTERVAL) {
+    estimateBreathRate();
+    lastBreathRateUpdate = now;
+  }
+}
+
+// Audio: 40 Hz tone with amplitude modulation at breath rate
+audioCtx = null;
+osci = null;
+gainNode = null;
+let audioInitialized = false;
+
+async function initAudio() {
+  if (audioInitialized) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  
+  // 40 Hz carrier
+  osci = audioCtx.createOscillator();
+  osci.type = 'sine';
+  osci.frequency.value = 40;
+  
+  // Gain for amplitude modulation
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = 0.001; // very low, sub-perceptual
+  
+  osci.connect(gainNode).connect(audioCtx.destination);
+  osci.start();
+  
+  // Modulation oscillator at breath rate
+  modOsc = audioCtx.createOscillator();
+  modOsc.type = 'sine';
+  modOsc.frequency.value = breathRate;
+  modGain = audioCtx.createGain();
+  modGain.gain.value = 0.5; // modulation depth
+  modOsc.connect(modGain).connect(gainNode.gain);
+  modOsc.start();
+  
+  // Second voice for high breath rate (>0.3 Hz)
+  osci2 = audioCtx.createOscillator();
+  osci2.type = 'sine';
+  osci2.frequency.value = 40 * Math.pow(2, 1/12); // semitone up ~42.3 Hz
+  gain2 = audioCtx.createGain();
+  gain2.gain.value = 0;
+  osci2.connect(gain2).connect(audioCtx.destination);
+  osci2.start();
+  
+  audioInitialized = true;
+}
+
+let modOsc, modGain, osci2, gain2;
+
+function updateAudio() {
+  if (!audioInitialized) return;
+  
+  // Update modulation frequency
+  modOsc.frequency.value = breathRate;
+  
+  // Breath rate below 0.08 Hz: tone drops out
+  if (breathRate < 0.08) {
+    gainNode.gain.value = 0.0001;
+    gain2.gain.value = 0;
+  }
+  // Breath rate above 0.3 Hz: split into two voices
+  else if (breathRate > 0.3) {
+    gainNode.gain.value = 0.0005;
+    gain2.gain.value = 0.0005;
+  }
+  // Normal range
+  else {
+    gainNode.gain.value = 0.001;
+    gain2.gain.value = 0;
+  }
+}
+
+// Time scaling from breathing
+// Inhale (RSA high) -> slow down, Exhale (RSA low) -> speed up
+// RSA: heart rate increases on inhale, decreases on exhale
+// We'll use the filtered RSA signal directly for instantaneous time scaling
+let rsaPhase = 0;
+let lastRsaValue = 0;
+function computeTimeScale() {
+  // Use the most recent filtered green value as RSA proxy
+  const currentRsa = greenBuffer[(bufferWriteIndex - 1 + GREEN_BUFFER_SIZE) % GREEN_BUFFER_SIZE];
+  // Normalize and map: positive RSA (inhalation) -> slower time
+  // Scale factor: 0.5x to 2x
+  const normalized = Math.tanh(currentRsa * 0.1);
+  timeScale = 1.0 - normalized * 0.5; // inhale (positive) -> 0.5x, exhale -> 1.5x
+  timeScale = Math.max(0.3, Math.min(3.0, timeScale));
+}
+
+function render() {
+  const now = performance.now();
+  const dt = (now - lastFrameTime) / 1000; // seconds
+  lastFrameTime = now;
+  
+  captureFrame();
+  computeTimeScale();
+  updateAudio();
+  
+  simTime += dt * timeScale;
+  const progress = Math.min(simTime / DAWN_DURATION, 1);
+  
+  const [r, g, b] = lerpColor(progress);
+  ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+  ctx.fillRect(0, 0, w, h);
+  
+  if (progress >= 1) {
+    // Dawn complete - hold final color
+    simTime = DAWN_DURATION;
+  }
+  
+  requestAnimationFrame(render);
+}
+
+document.getElementById('startBtn').addEventListener('click', async () => {
+  document.getElementById('permission').classList.add('hidden');
+  await initWebcam();
+  await initAudio();
+  lastFrameTime = performance.now();
+  requestAnimationFrame(render);
+});
+
+// Prevent context menu
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
