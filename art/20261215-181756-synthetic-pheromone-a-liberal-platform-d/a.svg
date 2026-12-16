@@ -1,0 +1,317 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" style="background:#3d3328">
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowStrong" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <radialGradient id="sourceGrad0" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#cc7722" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#cc7722" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sourceGrad1" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#b85c1a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#b85c1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sourceGrad2" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#8b3e1a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#8b3e1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="counterGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#6a6a6a" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#6a6a6a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="#3d3328"/>
+  <g id="diffusionLayer"/>
+  <g id="sourceLayer"/>
+  <g id="antLayer"/>
+  <g id="counterLayer"/>
+  <g id="uiLayer">
+    <rect x="12" y="12" width="220" height="110" fill="#2a241e" fill-opacity="0.9" rx="6"/>
+    <text x="20" y="32" font-family="monospace" font-size="13" fill="#d4b896">VOTES: <tspan id="voteCount">0</tspan></text>
+    <text x="20" y="52" font-family="monospace" font-size="13" fill="#d4b896">IGNORES: <tspan id="ignoreCount">0</tspan></text>
+    <text x="20" y="72" font-family="monospace" font-size="13" fill="#d4b896">DISSENTS: <tspan id="dissentCount">0</tspan></text>
+    <text x="20" y="96" font-family="monospace" font-size="11" fill="#9a8a76">ANTS: <tspan id="antTotal">200</tspan></text>
+    <text x="20" y="114" font-family="monospace" font-size="11" fill="#9a8a76"><tspan id="timeDisplay">0.0s</tspan></text>
+  </g>
+  <g id="tooltip" style="display:none; pointer-events:none">
+    <rect id="ttBg" x="0" y="0" width="180" height="70" fill="#1a1612" fill-opacity="0.95" rx="4" stroke="#5a4a3a"/>
+    <text id="tt1" x="8" y="20" font-family="monospace" font-size="11" fill="#d4b896"></text>
+    <text id="tt2" x="8" y="38" font-family="monospace" font-size="11" fill="#d4b896"></text>
+    <text id="tt3" x="8" y="56" font-family="monospace" font-size="11" fill="#d4b896"></text>
+  </g>
+  <script><![CDATA[
+    const W=800, H=600;
+    const sources = [
+      {x:160, y:180, color:'#cc7722', grad:'sourceGrad0', label:'ECONOMIC FREEDOM'},
+      {x:640, y:180, color:'#b85c1a', grad:'sourceGrad1', label:'INDIVIDUAL RESPONSIBILITY'},
+      {x:400, y:480, color:'#8b3e1a', grad:'sourceGrad2', label:'LIMITED GOVERNMENT'}
+    ];
+    const ants = [];
+    let votes=0, ignores=0, dissents=0;
+    let simTime=0;
+    let hoveredAnt=null;
+    const diffusionLayer=document.getElementById('diffusionLayer');
+    const antLayer=document.getElementById('antLayer');
+    const counterLayer=document.getElementById('counterLayer');
+    const tooltip=document.getElementById('tooltip');
+    const ttBg=document.getElementById('ttBg');
+    const tt1=document.getElementById('tt1'), tt2=document.getElementById('tt2'), tt3=document.getElementById('tt3');
+    
+    function logNormal(mean, sigma) {
+      return Math.exp(mean + sigma * Math.sqrt(-2*Math.log(Math.random())) * Math.cos(2*Math.PI*Math.random()));
+    }
+    
+    function initAnts() {
+      for(let i=0;i<200;i++) {
+        const angle=Math.random()*Math.PI*2;
+        const r=50+Math.random()*280;
+        const cx=400+Math.cos(angle)*r;
+        const cy=300+Math.sin(angle)*r*0.7;
+        const hr=0.5+Math.random();
+        ants.push({
+          x:cx, y:cy,
+          baseR:3.5,
+          phase:Math.random()*Math.PI*2,
+          hr:hr,
+          threshold:logNormal(-1.2, 0.6),
+          exposure:0,
+          state:'naive',
+          voteDir:null,
+          counterR:0,
+          counterAlpha:0,
+          fadeAlpha:1,
+          bright:1,
+          id:i
+        });
+      }
+    }
+    
+    function calcConcentration(x,y) {
+      let c=0;
+      for(const s of sources) {
+        const dx=x-s.x, dy=y-s.y;
+        const d2=dx*dx+dy*dy+1;
+        c+=12000/d2;
+      }
+      for(const a of ants) {
+        if(a.state==='dissent' && a.counterAlpha>0) {
+          const dx=x-a.x, dy=y-a.y;
+          const d2=dx*dx+dy*dy+1;
+          c-=8000*a.counterAlpha/d2;
+        }
+      }
+      return Math.max(0,c);
+    }
+    
+    function buildDiffusionField() {
+      const cell=8;
+      const cols=Math.ceil(W/cell), rows=Math.ceil(H/cell);
+      const data=new Float32Array(cols*rows);
+      for(let iy=0;iy<rows;iy++) {
+        const y=iy*cell+cell/2;
+        for(let ix=0;ix<cols;ix++) {
+          const x=ix*cell+cell/2;
+          data[iy*cols+ix]=calcConcentration(x,y);
+        }
+      }
+      return {data, cell, cols, rows};
+    }
+    
+    function drawDiffusion(field) {
+      const {data, cell, cols, rows}=field;
+      const maxC=Math.max(...data);
+      if(maxC<0.1) { diffusionLayer.innerHTML=''; return; }
+      const levels=[maxC*0.15, maxC*0.3, maxC*0.5, maxC*0.7, maxC*0.9];
+      let paths='';
+      for(const level of levels) {
+        const contours=marchingSquares(data, cols, rows, level);
+        for(const contour of contours) {
+          if(contour.length<3) continue;
+          let d=`M ${contour[0].x*cell} ${contour[0].y*cell}`;
+          for(let i=1;i<contour.length;i++) d+=` L ${contour[i].x*cell} ${contour[i].y*cell}`;
+          d+=' Z';
+          const opacity=0.04+0.08*(level/maxC);
+          paths+=`<path d="${d}" fill="none" stroke="#9a7a5a" stroke-width="0.5" stroke-opacity="${opacity}"/>`;
+        }
+      }
+      diffusionLayer.innerHTML=paths;
+    }
+    
+    function marchingSquares(data, cols, rows, level) {
+      const contours=[];
+      const visited=new Uint8Array(cols*rows);
+      for(let y=0;y<rows-1;y++) {
+        for(let x=0;x<cols-1;x++) {
+          const idx=y*cols+x;
+          const v0=data[idx], v1=data[idx+1], v2=data[idx+cols+1], v3=data[idx+cols];
+          const code=(v0>=level?1:0)|(v1>=level?2:0)|(v2>=level?4:0)|(v3>=level?8:0);
+          if(code===0||code===15) continue;
+          const pts=[];
+          if(code===1||code===14) { pts.push({x:x+0.5,y:y+1},{x:x,y:y+0.5}); }
+          else if(code===2||code===13) { pts.push({x:x+1,y:y+0.5},{x:x+0.5,y:y+1}); }
+          else if(code===4||code===11) { pts.push({x:x+0.5,y:y},{x:x+1,y:y+0.5}); }
+          else if(code===8||code===7) { pts.push({x:x,y:y+0.5},{x:x+0.5,y:y}); }
+          else if(code===3) { pts.push({x:x,y:y+0.5},{x:x+1,y:y+0.5}); }
+          else if(code===6) { pts.push({x:x+0.5,y:y},{x:x+0.5,y:y+1}); }
+          else if(code===9) { pts.push({x:x+0.5,y:y},{x:x+0.5,y:y+1}); }
+          else if(code===12) { pts.push({x:x,y:y+0.5},{x:x+1,y:y+0.5}); }
+          else if(code===5) { pts.push({x:x,y:y+0.5},{x:x+0.5,y:y},{x:x+1,y:y+0.5},{x:x+0.5,y:y+1}); }
+          else if(code===10) { pts.push({x:x+0.5,y:y},{x:x+1,y:y+0.5},{x:x+0.5,y:y+1},{x:x,y:y+0.5}); }
+          if(pts.length) contours.push(pts);
+        }
+      }
+      return contours;
+    }
+    
+    function drawSources() {
+      let html='';
+      for(const s of sources) {
+        html+=`<circle cx="${s.x}" cy="${s.y}" r="45" fill="url(#${s.grad})"/>`;
+        html+=`<circle cx="${s.x}" cy="${s.y}" r="8" fill="${s.color}" opacity="0.9"/>`;
+        html+=`<text x="${s.x}" y="${s.y-55}" text-anchor="middle" font-family="monospace" font-size="9" fill="#9a8a76" letter-spacing="0.5px">${s.label}</text>`;
+      }
+      document.getElementById('sourceLayer').innerHTML=html;
+    }
+    
+    function drawAnts() {
+      let html='';
+      for(const a of ants) {
+        let r=a.baseR*a.bright;
+        let strokeCol, strokeW, filter;
+        if(a.state==='naive') {
+          const c=Math.min(1, a.exposure/100);
+          strokeCol=`rgba(204,150,80,${0.3+0.5*c})`;
+          strokeW=1+1.5*c;
+          filter='url(#glow)';
+        } else if(a.state==='voting') {
+          strokeCol='#ffcc66';
+          strokeW=2.5;
+          filter='url(#glowStrong)';
+        } else if(a.state==='ignored') {
+          strokeCol='#7a6a5a';
+          strokeW=1;
+          filter='none';
+        } else if(a.state==='dissent') {
+          strokeCol='#8a8a8a';
+          strokeW=2;
+          filter='url(#glow)';
+        }
+        html+=`<circle class="ant" data-id="${a.id}" cx="${a.x}" cy="${a.y}" r="${r}" fill="${a.state==='voting'?'#ffcc66':a.state==='ignored'?'#5a4a3a':a.state==='dissent'?'#6a6a6a':'#3d3328'}" stroke="${strokeCol}" stroke-width="${strokeW}" filter="${filter}" opacity="${a.fadeAlpha}"/>`;
+        if(a.state==='voting' && a.voteDir) {
+          const tx=a.x+Math.cos(a.voteDir)*30, ty=a.y+Math.sin(a.voteDir)*30;
+          html+=`<path d="M ${a.x} ${a.y} L ${tx} ${ty}" stroke="#ffcc66" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.7"/>`;
+        }
+        if(a.state==='dissent' && a.counterAlpha>0) {
+          html+=`<circle cx="${a.x}" cy="${a.y}" r="${a.counterR}" fill="url(#counterGrad)" opacity="${a.counterAlpha*0.4}"/>`;
+        }
+      }
+      antLayer.innerHTML=html;
+      document.querySelectorAll('.ant').forEach(el=>{
+        el.addEventListener('mouseenter',e=>showTooltip(e));
+        el.addEventListener('mousemove',e=>moveTooltip(e));
+        el.addEventListener('mouseleave',()=>hideTooltip());
+      });
+    }
+    
+    function showTooltip(e) {
+      const id=parseInt(e.target.dataset.id);
+      const a=ants[id];
+      hoveredAnt=a;
+      const c=calcConcentration(a.x,a.y);
+      const ttr=a.state==='naive'?Math.max(0,(a.threshold-a.exposure)/Math.max(0.001,c)):0;
+      tt1.textContent=`THRESHOLD: ${a.threshold.toFixed(2)}`;
+      tt2.textContent=`EXPOSURE: ${a.exposure.toFixed(2)}`;
+      tt3.textContent=a.state==='naive'?`TIME TO RECOVERY: ${ttr.toFixed(1)}s`:`STATE: ${a.state.toUpperCase()}`;
+      tooltip.style.display='block';
+      moveTooltip(e);
+    }
+    function moveTooltip(e) {
+      const rect=e.target.ownerSVGElement.getBoundingClientRect();
+      const svgRect=document.querySelector('svg').getBoundingClientRect();
+      let x=e.clientX-svgRect.left+15;
+      let y=e.clientY-svgRect.top-40;
+      if(x+190>W) x=e.clientX-svgRect.left-195;
+      if(y<0) y=e.clientY-svgRect.top+20;
+      tooltip.setAttribute('transform',`translate(${x},${y})`);
+    }
+    function hideTooltip() { tooltip.style.display='none'; hoveredAnt=null; }
+    
+    function updateAnts(dt) {
+      for(const a of ants) {
+        a.phase+=a.hr*2*Math.PI*dt;
+        if(a.state==='naive') {
+          const c=calcConcentration(a.x,a.y);
+          a.exposure+=c*dt;
+          a.bright=1+Math.min(2, a.exposure/50);
+          if(a.exposure>=a.threshold) {
+            const r=Math.random();
+            if(r<0.55) { a.state='voting'; votes++; a.bright=2.5; a.fadeAlpha=1;
+              let bestS=0, bestC=-1;
+              for(let i=0;i<sources.length;i++) {
+                const dx=a.x-sources[i].x, dy=a.y-sources[i].y;
+                const c=12000/(dx*dx+dy*dy+1);
+                if(c>bestC) { bestC=c; bestS=i; }
+              }
+              const dx=sources[bestS].x-a.x, dy=sources[bestS].y-a.y;
+              a.voteDir=Math.atan2(dy,dx);
+            } else if(r<0.85) { a.state='ignored'; ignores++; a.fadeAlpha=0.4; a.bright=0.5; }
+            else { a.state='dissent'; dissents++; a.bright=1.5; a.counterR=0; a.counterAlpha=1; }
+          }
+        } else if(a.state==='voting') {
+          a.bright=2+0.5*Math.sin(a.phase);
+          const speed=40;
+          a.x+=Math.cos(a.voteDir)*speed*dt;
+          a.y+=Math.sin(a.voteDir)*speed*dt;
+          for(const s of sources) {
+            const dx=a.x-s.x, dy=a.y-s.y;
+            if(dx*dx+dy*dy<2500) { a.fadeAlpha*=0.95; if(a.fadeAlpha<0.05) a.state='done'; }
+          }
+        } else if(a.state==='dissent') {
+          a.counterR+=30*dt;
+          a.counterAlpha*=0.98;
+          a.bright=1+0.3*Math.sin(a.phase);
+        } else if(a.state==='ignored') {
+          a.fadeAlpha*=0.99;
+        }
+      }
+    }
+    
+    function updateUI() {
+      document.getElementById('voteCount').textContent=votes;
+      document.getElementById('ignoreCount').textContent=ignores;
+      document.getElementById('dissentCount').textContent=dissents;
+      document.getElementById('timeDisplay').textContent=simTime.toFixed(1)+'s';
+    }
+    
+    let field=buildDiffusionField();
+    let lastTime=performance.now()/1000;
+    
+    function animate(now) {
+      now/=1000;
+      const dt=Math.min(0.05, now-lastTime);
+      lastTime=now;
+      simTime+=dt;
+      
+      updateAnts(dt);
+      
+      if(Math.floor(simTime*2)!==Math.floor((simTime-dt)*2)) {
+        field=buildDiffusionField();
+      }
+      drawDiffusion(field);
+      drawSources();
+      drawAnts();
+      updateUI();
+      
+      requestAnimationFrame(animate);
+    }
+    
+    initAnts();
+    drawSources();
+    requestAnimationFrame(animate);
+  ]]></script>
+</svg>
