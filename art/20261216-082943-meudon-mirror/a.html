@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Meudon Mirror</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body, html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #03060a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Courier New", monospace;
+    color: #cad3df;
+    touch-action: none;
+  }
+  #canvas-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #overlay-ui {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 20px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .title-group {
+    background: rgba(3, 7, 12, 0.75);
+    padding: 8px 14px;
+    border-left: 2px solid #5882a6;
+    backdrop-filter: blur(4px);
+  }
+  h1 {
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #e2eaf4;
+    font-weight: 500;
+  }
+  .subtitle {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: #6a829a;
+    margin-top: 3px;
+  }
+  #departure-board {
+    background: rgba(6, 10, 15, 0.88);
+    border: 1px solid #1a2a38;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(20, 45, 65, 0.3);
+    padding: 10px 14px;
+    min-width: 220px;
+    font-family: "Courier New", Courier, monospace;
+  }
+  .board-header {
+    font-size: 9px;
+    color: #ff9d42;
+    letter-spacing: 0.15em;
+    border-bottom: 1px dashed #24384b;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .station-row {
+    font-size: 10px;
+    line-height: 1.4;
+    letter-spacing: 0.1em;
+    color: #e6b375;
+    display: flex;
+    justify-content: space-between;
+    white-space: pre;
+  }
+  .station-row.lost {
+    color: #313d47;
+  }
+  #narrative-cue {
+    align-self: center;
+    background: rgba(3, 6, 10, 0.85);
+    padding: 9px 20px;
+    border: 1px solid #1d3347;
+    border-radius: 20px;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: #9ab4cb;
+    text-align: center;
+    transition: opacity 0.4s ease, border-color 0.3s ease;
+  }
+  .footer-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: #4b6277;
+    background: rgba(3, 7, 12, 0.6);
+    padding: 6px 12px;
+  }
+  #end-modal {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #060b11;
+    border: 1px solid #335474;
+    box-shadow: 0 0 50px rgba(0, 10, 20, 0.95);
+    padding: 26px 30px;
+    text-align: center;
+    max-width: 380px;
+    width: 88%;
+    display: none;
+    pointer-events: auto;
+  }
+  #end-modal h2 {
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #eaf1f8;
+    margin-bottom: 12px;
+  }
+  #end-modal p {
+    font-size: 11px;
+    line-height: 1.6;
+    color: #8fa6bd;
+    margin-bottom: 18px;
+  }
+  #end-modal button {
+    background: transparent;
+    border: 1px solid #6b93ba;
+    color: #bcd5ec;
+    padding: 8px 18px;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  #end-modal button:hover {
+    background: #6b93ba;
+    color: #03060a;
+  }
+</style>
+</head>
+<body>
+<div id="canvas-container">
+  <canvas id="stage"></canvas>
+</div>
+<div id="overlay-ui">
+  <header>
+    <div class="title-group">
+      <h1>Meudon &middot; 02:17 AM</h1>
+      <div class="subtitle">Medial Temporal Mirror Tagging &middot; Hypnagogic Threshold</div>
+    </div>
+    <div id="departure-board">
+      <div class="board-header">
+        <span>D&Eacute;PARTS BANLIEUE OUEST</span>
+        <span id="board-track">VOIE 1</span>
+      </div>
+      <div id="station-list"></div>
+    </div>
+  </header>
+
+  <div id="narrative-cue">Drag to trace your departing train trajectory (Self)</div>
+
+  <div class="footer-status">
+    <span id="coherence-status">PLATFORM LAMPS: 5/10 &middot; THETA 8Hz</span>
+    <span id="divergence-label">NOISE &sigma;: 0.00</span>
+  </div>
+</div>
+
+<div id="end-modal">
+  <h2 id="end-title">Hypnagogic Transition</h2>
+  <p id="end-desc"></p>
+  <button id="restart-btn">RETURN TO THE PLATFORM</button>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const cue = document.getElementById('narrative-cue');
+  const divergenceLabel = document.getElementById('divergence-label');
+  const coherenceStatus = document.getElementById('coherence-status');
+  const stationListEl = document.getElementById('station-list');
+  const endModal = document.getElementById('end-modal');
+  const endTitle = document.getElementById('end-title');
+  const endDesc = document.getElementById('end-desc');
+  const restartBtn = document.getElementById('restart-btn');
+
+  let width = 0, height = 0, dpr = 1;
+
+  // Audio system
+  let audioCtx = null;
+  let gammaOsc = null;
+  let thetaFilter = null;
+  let gammaGain = null;
+  let isAudioStarted = false;
+
+  function initAudio() {
+    if (isAudioStarted) return;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+      
+      // 40 Hz Gamma Hum
+      gammaOsc = audioCtx.createOscillator();
+      gammaOsc.type = 'sawtooth';
+      gammaOsc.frequency.setValueAtTime(40, audioCtx.currentTime);
+
+      thetaFilter = audioCtx.createBiquadFilter();
+      thetaFilter.type = 'lowpass';
+      thetaFilter.frequency.setValueAtTime(140, audioCtx.currentTime);
+
+      gammaGain = audioCtx.createGain();
+      gammaGain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+
+      // 8Hz LFO for theta pulsing of lights & hum
+      const lfo = audioCtx.createOscillator();
+      lfo.frequency.setValueAtTime(8, audioCtx.currentTime);
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.setValueAtTime(0.015, audioCtx.currentTime);
+      lfo.connect(lfoGain);
+      lfoGain.connect(gammaGain.gain);
+      lfo.start();
+
+      gammaOsc.connect(thetaFilter);
+      thetaFilter.connect(gammaGain);
+      gammaGain.connect(audioCtx.destination);
+      gammaOsc.start();
+
+      isAudioStarted = true;
+    } catch (e) {
+      console.log('Audio init prevented:', e);
+    }
+  }
+
+  function playClockTick() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(840, now);
+    osc.frequency.exponentialRampToValueAtTime(120, now + 0.04);
+    g.gain.setValueAtTime(0.25, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+
+    // Pitch gamma down towards 6Hz theta
+    if (gammaOsc) {
+      gammaOsc.frequency.cancelScheduledValues(now);
+      gammaOsc.frequency.setValueAtTime(40, now);
+      gammaOsc.frequency.linearRampToValueAtTime(12, now + 1.2);
+    }
+  }
+
+  function restoreGamma() {
+    if (!audioCtx || !gammaOsc) return;
+    const now = audioCtx.currentTime;
+    gammaOsc.frequency.cancelScheduledValues(now);
+    gammaOsc.frequency.setValueAtTime(gammaOsc.frequency.value, now);
+    gammaOsc.frequency.linearRampToValueAtTime(40, now + 0.8);
+  }
+
+  function playDopplerSweep(duration) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    // Doppler shift: high to low frequency as train crosses
+    osc.frequency.setValueAtTime(380, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + duration);
+    
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + duration * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playDivergenceFeedback(correct) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = correct ? 'triangle' : 'sawtooth';
+    if (correct) {
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    } else {
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.linearRampToValueAtTime(70, now + 0.35);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    }
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
+  // Departure Stations: Transilien Line N via Meudon
+  const STATIONS_RAW = [
+    "PARIS-MONTPARNASSE",
+    "MEUDON",
+    "BELLEVUE",
+    "SEVRES-RIVE-GAUCHE",
+    "CHAVILLE-R.G.",
+    "VIROFLAY-R.G.",
+    "VERSAILLES-CHANTIERS",
+    "RAMBOUILLET"
+  ];
+
+  let stations = [];
+  function initStations() {
+    stations = STATIONS_RAW.map(name => ({
+      original: name,
+      current: name.split(''),
+      decayIndex: 0,
+      lost: false
+    }));
+    renderBoard();
+  }
+
+  function degradeBoard(amount) {
+    let altered = 0;
+    for (let s of stations) {
+      if (s.lost) continue;
+      for (let i = 0; i < s.current.length; i++) {
+        if (s.current[i] !== ' ' && s.current[i] !== '·' && Math.random() < amount) {
+          s.current[i] = '·';
+          altered++;
+        }
+      }
+      const remaining = s.current.filter(c => c !== ' ' && c !== '·').length;
+      if (remaining <= 1) {
+        s.lost = true;
+      }
+    }
+    renderBoard();
+  }
+
+  function renderBoard() {
+    stationListEl.innerHTML = '';
+    stations.forEach((st, idx) => {
+      const row = document.createElement('div');
+      row.className = 'station-row' + (st.lost ? ' lost' : '');
+      const str = st.current.join('');
+      const timeStr = `02:${String(20 + idx * 4).padStart(2, '0')}`;
+      row.textContent = `${str.padEnd(20, ' ')} ${timeStr}`;
+      stationListEl.appendChild(row);
+    });
+  }
+
+  function getSurvivingCount() {
+    return stations.filter(s => !s.lost).length;
+  }
+
+  // Game & Simulation States
+  // 'READY' -> 'DRAWING' -> 'FROZEN' -> 'REPLAYING' -> 'RESOLVED'
+  let gameState = 'READY';
+  let userPath = []; // Array of {x, y, t}
+  let replayProgress = 0;
+  let replayDuration = 4.2; // seconds
+  let replayStartTime = 0;
+  let noiseSigma = 0; // accumulated noise
+  let activeLamps = 5; // 0 to 10
+  const TOTAL_LAMPS = 10;
+  let currentReplayHead = { x: 0, y: 0 };
+  let divergenceDistance = 0;
+  let divergenceFlagged = false;
+  let tagAttempted = false;
+  let roundCount = 0;
+
+  // Multi-octave smooth pseudorandom offset
+  function getNoiseOffset(t, scale) {
+    const n1 = Math.sin(t * 7.13 + 1.2) * 0.55;
+    const n2 = Math.sin(t * 19.34 - 2.8) * 0.32;
+    const n3 = Math.cos(t * 43.11 + 4.9) * 0.13;
+    return (n1 + n2 + n3) * scale;
+  }
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  initStations();
+
+  // Pointer handling
+  let isPointerDown = false;
+
+  function getCanvasCoords(e) {
+    return { x: e.clientX, y: e.clientY };
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    initAudio();
+    if (gameState === 'READY') {
+      isPointerDown = true;
+      userPath = [];
+      const pos = getCanvasCoords(e);
+      userPath.push({ x: pos.x, y: pos.y, t: performance.now() });
+      gameState = 'DRAWING';
+      cue.textContent = "Drawing departing train... Release to freeze trajectory.";
+      cue.style.borderColor = "#4ea5e8";
+    } else if (gameState === 'REPLAYING') {
+      handleUserTag(e);
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (gameState === 'DRAWING' && isPointerDown) {
+      const pos = getCanvasCoords(e);
+      const last = userPath[userPath.length - 1];
+      const dx = pos.x - last.x;
+      const dy = pos.y - last.y;
+      if (Math.hypot(dx, dy) > 4) {
+        userPath.push({ x: pos.x, y: pos.y, t: performance.now() });
+      }
+    }
+  });
+
+  function finishDrawing() {
+    if (gameState !== 'DRAWING') return;
+    isPointerDown = false;
+    if (userPath.length < 15) {
+      userPath = [];
+      gameState = 'READY';
+      cue.textContent = "Path too short. Drag across platform to trace train.";
+      return;
+    }
+    
+    // Transition to FROZEN and then REPLAY
+    gameState = 'FROZEN';
+    playClockTick();
+    cue.textContent = "Station clock ticks. Medial temporal tagging uncouples...";
+    cue.style.borderColor = "#d68b36";
+
+    setTimeout(() => {
+      startReplay();
+    }, 900);
+  }
+
+  window.addEventListener('pointerup', finishDrawing);
+  window.addEventListener('pointercancel', finishDrawing);
+
+  function startReplay() {
+    gameState = 'REPLAYING';
+    replayStartTime = performance.now();
+    noiseSigma = 0.05 + roundCount * 0.04;
+    divergenceFlagged = false;
+    tagAttempted = false;
+    cue.textContent = "Click the exact instant the arriving train diverges from your path.";
+    cue.style.borderColor = "#d64a4a";
+    playDopplerSweep(replayDuration);
+  }
+
+  function handleUserTag(e) {
+    if (tagAttempted) return;
+    tagAttempted = true;
+
+    // Divergence threshold: 22 pixels
+    const isDiverged = divergenceDistance > 26;
+
+    if (isDiverged) {
+      // Correct tag: Recognized 'Other'
+      playDivergenceFeedback(true);
+      activeLamps = Math.min(TOTAL_LAMPS, activeLamps + 1);
+      cue.textContent = "Self/Other Tagged Correctly. Platform illumination restored.";
+      cue.style.borderColor = "#51d082";
+      createParticleBurst(currentReplayHead.x, currentReplayHead.y, '#64e3a1');
+    } else {
+      // False alarm: Mistook self-ghost for other
+      playDivergenceFeedback(false);
+      activeLamps = Math.max(0, activeLamps - 2);
+      cue.textContent = "Premature Tag: Trajectory was still your own. 2 lamps dimmed.";
+      cue.style.borderColor = "#df5252";
+      degradeBoard(0.18);
+      createParticleBurst(currentReplayHead.x, currentReplayHead.y, '#df5252');
+    }
+    updateStatusLabels();
+    checkGameTermination();
+  }
+
+  function updateStatusLabels() {
+    coherenceStatus.textContent = `PLATFORM LAMPS: ${activeLamps}/${TOTAL_LAMPS} · THETA 8Hz`;
+    divergenceLabel.textContent = `NOISE σ: ${(noiseSigma).toFixed(2)}`;
+  }
+
+  function checkGameTermination() {
+    const surviving = getSurvivingCount();
+    if (activeLamps >= 8) {
+      endGame(true, `Cortical rich-club integrity re-established. You retained ${surviving} station memories along the Meudon line.`);
+    } else if (activeLamps <= 0 || surviving === 0) {
+      endGame(false, `Self/other distinction fully collapsed into hypnagogic inertia. All ${TOTAL_LAMPS} platform lamps extinguished.`);
+    }
+  }
+
+  function endGame(victory, message) {
+    gameState = 'RESOLVED';
+    endTitle.textContent = victory ? "Awakened Anchor Established" : "Hypnagogic Dissolution";
+    endDesc.textContent = message;
+    endModal.style.display = 'block';
+  }
+
+  restartBtn.addEventListener('click', () => {
+    endModal.style.display = 'none';
+    activeLamps = 5;
+    roundCount = 0;
+    userPath = [];
+    initStations();
+    restoreGamma();
+    gameState = 'READY';
+    cue.textContent = "Drag to trace your departing train trajectory (Self)";
+    cue.style.borderColor = "#1d3347";
+    updateStatusLabels();
+  });
+
+  // Visual Sparks / Memory dust
+  let particles = [];
+  function createParticleBurst(x, y, color) {
+    for (let i = 0; i < 28; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 0.8 + Math.random() * 4;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1.0,
+        decay: 0.015 + Math.random() * 0.03,
+        color
+      });
+    }
+  }
+
+  // Rendering helpers
+  function drawPlatformScenery(thetaFlicker) {
+    const groundY = height * 0.76;
+
+    // Distant viaduct arches (Meudon viaduct built 1840)
+    ctx.fillStyle = '#05090f';
+    const archWidth = 140;
+    for (let x = -20; x < width + archWidth; x += archWidth) {
+      ctx.fillRect(x, groundY - 180, 24, 180);
+      ctx.beginPath();
+      ctx.arc(x + archWidth * 0.5, groundY - 140, archWidth * 0.42, Math.PI, 0);
+      ctx.fill();
+    }
+
+    // Station platform zinc canopy trusses
+    ctx.strokeStyle = '#0c1622';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY - 210);
+    ctx.lineTo(width, groundY - 240);
+    ctx.stroke();
+
+    for (let lx = 60; lx < width; lx += 110) {
+      ctx.beginPath();
+      ctx.moveTo(lx, groundY - 220);
+      ctx.lineTo(lx, groundY);
+      ctx.stroke();
+      // Truss diagonal braces
+      ctx.beginPath();
+      ctx.moveTo(lx, groundY - 170);
+      ctx.lineTo(lx + 40, groundY - 225);
+      ctx.stroke();
+    }
+
+    // Wet platform concrete base
+    const grad = ctx.createLinearGradient(0, groundY, 0, height);
+    grad.addColorStop(0, '#0a1017');
+    grad.addColorStop(0.3, '#060a0f');
+    grad.addColorStop(1, '#020407');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, groundY, width, height - groundY);
+
+    // Polished steel rails with wet sheen reflections
+    const railY1 = groundY + 45;
+    const railY2 = groundY + 75;
+    ctx.strokeStyle = '#1d2a38';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, railY1); ctx.lineTo(width, railY1);
+    ctx.moveTo(0, railY2); ctx.lineTo(width, railY2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#344e69';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, railY1 - 1); ctx.lineTo(width, railY1 - 1);
+    ctx.moveTo(0, railY2 - 1); ctx.lineTo(width, railY2 - 1);
+    ctx.stroke();
+
+    // Ballast sleepers (ties)
+    ctx.strokeStyle = '#080d13';
+    ctx.lineWidth = 5;
+    for (let rx = 10; rx < width; rx += 28) {
+      ctx.beginPath();
+      ctx.moveTo(rx, railY1 - 8);
+      ctx.lineTo(rx + 6, railY2 + 10);
+      ctx.stroke();
+    }
+
+    // Platform edge tactile pavers (relief dots)
+    ctx.fillStyle = '#16222f';
+    for (let tx = 0; tx < width; tx += 14) {
+      ctx.fillRect(tx, groundY - 3, 7, 3);
+    }
+
+    // Render 10 Platform Lanterns with 8Hz theta modulation
+    const lampStep = width / (TOTAL_LAMPS + 1);
+    for (let i = 1; i <= TOTAL_LAMPS; i++) {
+      const lx = lampStep * i;
+      const ly = groundY - 195;
+      const isLit = i <= activeLamps;
+      
+      // Lantern fixture
+      ctx.fillStyle = '#0a131c';
+      ctx.fillRect(lx - 4, ly, 8, 14);
+
+      if (isLit) {
+        const baseAlpha = 0.55 + thetaFlicker * 0.35;
+        // Sodium amber / mercury vapor glow
+        const lampGrad = ctx.createRadialGradient(lx, ly + 8, 1, lx, ly + 8, 70);
+        lampGrad.addColorStop(0, `rgba(255, 215, 130, ${baseAlpha})`);
+        lampGrad.addColorStop(0.3, `rgba(230, 160, 60, ${baseAlpha * 0.4})`);
+        lampGrad.addColorStop(1, 'rgba(10, 20, 30, 0)');
+        
+        ctx.fillStyle = lampGrad;
+        ctx.beginPath();
+        ctx.arc(lx, ly + 8, 70, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Platform ground reflection pool
+        const reflGrad = ctx.createRadialGradient(lx, groundY + 12, 2, lx, groundY + 12, 50);
+        reflGrad.addColorStop(0, `rgba(255, 190, 100, ${baseAlpha * 0.22})`);
+        reflGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = reflGrad;
+        ctx.beginPath();
+        ctx.ellipse(lx, groundY + 12, 45, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Cold dead bulb
+        ctx.fillStyle = '#111820';
+        ctx.beginPath();
+        ctx.arc(lx, ly + 8, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Station Central Clock (suspended rich-club hub)
+    const clockX = width * 0.5;
+    const clockY = 70;
+    const clockR = 26;
+
+    // Clock casing
+    ctx.strokeStyle = '#22364a';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = '#060d14';
+    ctx.beginPath();
+    ctx.arc(clockX, clockY, clockR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Clock dial markers
+    ctx.strokeStyle = '#4e6d8c';
+    ctx.lineWidth = 1.5;
+    for (let a = 0; a < 12; a++) {
+      const angle = (a / 12) * Math.PI * 2;
+      const innerR = a % 3 === 0 ? clockR - 7 : clockR - 4;
+      ctx.beginPath();
+      ctx.moveTo(clockX + Math.cos(angle) * innerR, clockY + Math.sin(angle) * innerR);
+      ctx.lineTo(clockX + Math.cos(angle) * (clockR - 2), clockY + Math.sin(angle) * (clockR - 2));
+      ctx.stroke();
+    }
+
+    // Clock hands: 2:17
+    const nowSec = performance.now() / 1000;
+    // Hour hand (2 o'clock)
+    const hAngle = (2 / 12 + 17 / 720) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = '#c5d8eb';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(clockX, clockY);
+    ctx.lineTo(clockX + Math.cos(hAngle) * 14, clockY + Math.sin(hAngle) * 14);
+    ctx.stroke();
+
+    // Minute hand (17 min)
+    const mAngle = (17 / 60) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = '#d7e7f7';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(clockX, clockY);
+    ctx.lineTo(clockX + Math.cos(mAngle) * 20, clockY + Math.sin(mAngle) * 20);
+    ctx.stroke();
+
+    // Sweeping second hand
+    const sAngle = (nowSec % 60 / 60) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = '#e05353';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(clockX, clockY);
+    ctx.lineTo(clockX + Math.cos(sAngle) * 21, clockY + Math.sin(sAngle) * 21);
+    ctx.stroke();
+  }
+
+  // Interpolate along path
+  function getPointAlongPath(path, fraction) {
+    if (path.length < 2) return path[0] || { x: 0, y: 0 };
+    const totalSegs = path.length - 1;
+    const targetIndex = fraction * totalSegs;
+    const i = Math.min(Math.floor(targetIndex), totalSegs - 1);
+    const segFrac = targetIndex - i;
+    const p0 = path[i];
+    const p1 = path[i + 1];
+    return {
+      x: p0.x + (p1.x - p0.x) * segFrac,
+      y: p0.y + (p1.y - p0.y) * segFrac,
+      tangentX: p1.x - p0.x,
+      tangentY: p1.y - p0.y
+    };
+  }
+
+  // Animation loop
+  let lastFrameTime = performance.now();
+
+  function loop(currentTime) {
+    requestAnimationFrame(loop);
+    const dt = (currentTime - lastFrameTime) / 1000;
+    lastFrameTime = currentTime;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // Theta 8 Hz fluctuation: sin(2 * PI * 8 * t)
+    const theta = Math.sin(currentTime * 0.001 * 8 * Math.PI * 2) * 0.5 + 0.5;
+    drawPlatformScenery(theta);
+
+    // Draw user path (Departing self-train)
+    if (userPath.length > 1) {
+      ctx.save();
+      // Phosphor ghost trail
+      ctx.strokeStyle = 'rgba(160, 220, 255, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = 'rgba(120, 200, 255, 0.8)';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(userPath[0].x, userPath[0].y);
+      for (let i = 1; i < userPath.length; i++) {
+        ctx.lineTo(userPath[i].x, userPath[i].y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Head of the departing train (Cyan headlamp)
+      if (gameState === 'DRAWING') {
+        const head = userPath[userPath.length - 1];
+        const headGlow = ctx.createRadialGradient(head.x, head.y, 2, head.x, head.y, 24);
+        headGlow.addColorStop(0, '#ffffff');
+        headGlow.addColorStop(0.3, 'rgba(110, 210, 255, 0.9)');
+        headGlow.addColorStop(1, 'rgba(0, 160, 255, 0)');
+        ctx.fillStyle = headGlow;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Replay Phase: Arriving train (Other) retracing from opposite end
+    if (gameState === 'REPLAYING') {
+      const elapsed = (currentTime - replayStartTime) / 1000;
+      replayProgress = Math.min(1.0, elapsed / replayDuration);
+      noiseSigma += dt * 0.05;
+      divergenceLabel.textContent = `NOISE σ: ${(noiseSigma).toFixed(2)}`;
+
+      // Slowly rot the departure board as noise swells
+      if (Math.random() < 0.035 * noiseSigma) {
+        degradeBoard(0.015 * noiseSigma);
+      }
+
+      // Arriving train travels reversed along path (or along opposite vector)
+      const reversedFrac = 1.0 - replayProgress;
+      const nominalPt = getPointAlongPath(userPath, reversedFrac);
+
+      // Tangent & Normal vectors for noise displacement
+      const tLen = Math.hypot(nominalPt.tangentX, nominalPt.tangentY) || 1;
+      const normalX = -nominalPt.tangentY / tLen;
+      const normalY = nominalPt.tangentX / tLen;
+
+      const noiseOffset = getNoiseOffset(elapsed, noiseSigma * 140);
+      currentReplayHead.x = nominalPt.x + normalX * noiseOffset;
+      currentReplayHead.y = nominalPt.y + normalY * noiseOffset;
+
+      divergenceDistance = Math.hypot(currentReplayHead.x - nominalPt.x, currentReplayHead.y - nominalPt.y);
+
+      // Draw Diverged Arriving Path
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 80, 80, 0.65)';
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = 'rgba(255, 40, 40, 0.85)';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(currentReplayHead.x, currentReplayHead.y);
+      ctx.lineTo(nominalPt.x, nominalPt.y);
+      ctx.stroke();
+      ctx.restore();
+
+      // Red Headlamp of the arriving other
+      const redGlow = ctx.createRadialGradient(currentReplayHead.x, currentReplayHead.y, 3, currentReplayHead.x, currentReplayHead.y, 30);
+      redGlow.addColorStop(0, '#ffffff');
+      redGlow.addColorStop(0.35, 'rgba(255, 55, 55, 0.95)');
+      redGlow.addColorStop(1, 'rgba(255, 20, 20, 0)');
+      ctx.fillStyle = redGlow;
+      ctx.beginPath();
+      ctx.arc(currentReplayHead.x, currentReplayHead.y, 30, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Replay completed
+      if (replayProgress >= 1.0) {
+        if (!tagAttempted) {
+          // Missed detection: Trajectory went unmonitored
+          playDivergenceFeedback(false);
+          activeLamps = Math.max(0, activeLamps - 2);
+          degradeBoard(0.25);
+          cue.textContent = "Noise absorbed unmonitored. 2 platform lights extinguished.";
+          cue.style.borderColor = "#943434";
+          updateStatusLabels();
+          checkGameTermination();
+        }
+
+        roundCount++;
+        if (gameState !== 'RESOLVED') {
+          setTimeout(() => {
+            gameState = 'READY';
+            userPath = [];
+            restoreGamma();
+            cue.textContent = "Draw another departing train along the platform...";
+            cue.style.borderColor = "#1d3347";
+          }, 1100);
+        }
+      }
+    }
+
+    // Render Particles (cognitive recognition dust)
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.alpha -= p.decay;
+      if (p.alpha <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.alpha;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
