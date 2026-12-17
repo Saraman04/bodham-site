@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Diffusion Part 6: The Decision Boundary Migrates</title>
+<style>
+body{margin:0;background:#0a0a0f;display:flex;flex-direction:column;align-items:center;min-height:100vh;font-family:monospace;color:#888}
+canvas{display:block;background:#0a0a0f}
+#log{margin-top:8px;font-size:10px;color:#444;min-height:60px;max-width:300px;overflow:hidden}
+.blip{opacity:1;transition:opacity 2s}
+</style>
+</head>
+<body>
+<canvas id="c" width="300" height="200"></canvas>
+<div id="log"></div>
+<script>
+const cvs=document.getElementById('c'),ctx=cvs.getContext('2d'),log=document.getElementById('log');
+const W=300,H=200;
+let t=0,alphaPhase=0,boundaryX=150,boundaryV=0;
+const particles=[],decisions=[];
+function spawn(){if(Math.random()<0.12)particles.push({x:10,y:40+Math.random()*120,trail:[]})}
+function alphaEnvelope(){return 0.5+0.5*Math.sin(alphaPhase)}
+function step(dt){
+t+=dt;alphaPhase+=dt*2*Math.PI*10;
+const env=alphaEnvelope();
+boundaryV+=((env-0.5)*0.8-boundaryV)*0.02;
+boundaryX+=boundaryV;
+if(boundaryX<30||boundaryX>270)boundaryV*=-0.5;
+spawn();
+for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.trail.unshift({x:p.x,y:p.y});if(p.trail.length>18)p.trail.pop();p.x+=0.8+Math.random()*0.6;p.y+=(Math.random()-0.5)*1.2;if(p.x>boundaryX){decisions.push({t:Date.now(),x:p.x});particles.splice(i,1);}}
+for(const d of decisions)d.age=(Date.now()-d.t)/1000;
+while(decisions.length&&decisions[0].age>4)decisions.shift();}
+function draw(){
+ctx.fillStyle='rgba(10,10,15,0.25)';ctx.fillRect(0,0,W,H);
+ctx.strokeStyle='#222';ctx.lineWidth=1;ctx.beginPath();
+for(let i=0;i<W;i+=2){const y=12+Math.sin(i*0.08+alphaPhase*1.2)*6*alphaEnvelope();ctx.lineTo(i,y)}ctx.stroke();
+for(const p of particles){ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.lineWidth=1;ctx.beginPath();
+for(let i=0;i<p.trail.length-1;i++)ctx.lineTo(p.trail[i].x,p.trail[i].y);ctx.stroke();
+ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(p.x,p.y,1.2,0,Math.PI*2);ctx.fill()}
+ctx.strokeStyle='#e8c547';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(boundaryX,20);ctx.lineTo(boundaryX,H);ctx.stroke();
+ctx.fillStyle='#e8c547';ctx.beginPath();ctx.arc(boundaryX,12,3,0,Math.PI*2);ctx.fill();}
+function renderLog(){log.innerHTML=decisions.map(d=>`<span class=blip style="opacity:${1-d.age/4}">[${(d.t/1000).toFixed(3)}] decision at x=${d.x.toFixed(1)}</span>`).join('<br>');}
+function loop(ts){step((ts-last)/1000);draw();renderLog();last=ts;requestAnimationFrame(loop)}
+let last=performance.now();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

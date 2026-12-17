@@ -1,0 +1,658 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 800" width="1200" height="800" style="background:#0D1B1E">
+  <defs>
+    <linearGradient id="skyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0D1B1E"/><stop offset="40%" stop-color="#142D33"/><stop offset="100%" stop-color="#0A1A1F"/>
+    </linearGradient>
+    <radialGradient id="lampBeam" cx="50%" cy="0%" r="70%" fx="50%" fy="0%">
+      <stop offset="0%" stop-color="#FFF8E7" stop-opacity="0.95"/><stop offset="15%" stop-color="#FFE8A0" stop-opacity="0.6"/><stop offset="40%" stop-color="#F5D06A" stop-opacity="0.2"/><stop offset="100%" stop-color="#FFF8E7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4A7C7B" stop-opacity="0.9"/><stop offset="60%" stop-color="#4A7C7B" stop-opacity="0.3"/><stop offset="100%" stop-color="#4A7C7B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlowHot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#B55A30" stop-opacity="0.95"/><stop offset="60%" stop-color="#B55A30" stop-opacity="0.4"/><stop offset="100%" stop-color="#B55A30" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nodeGlowMid" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1B4D4E" stop-opacity="0.9"/><stop offset="60%" stop-color="#1B4D4E" stop-opacity="0.35"/><stop offset="100%" stop-color="#1B4D4E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="basinGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#C9B896" stop-opacity="0.6"/><stop offset="70%" stop-color="#B55A30" stop-opacity="0.25"/><stop offset="100%" stop-color="#C9B896" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="turbulence" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="4" stitchTiles="stitch" result="noise"/><feColorMatrix in="noise" type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 0.15 0.35 0.55 0.7 0.8 0.85 0.9 0.92 0.94 0.95 0.96 0.97 0.98 0.99 1"/></feComponentTransfer></filter>
+    <filter id="ripple" x="-50%" y="-50%" width="200%" height="200%"><feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="3" result="rip" seed="1"/><feDisplacementMap in="SourceGraphic" in2="rip" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <filter id="softGlow"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="rainBlur"><feGaussianBlur stdDeviation="1.5"/></filter>
+    <clipPath id="viewportClip"><rect x="0" y="0" width="1200" height="720"/></clipPath>
+    <pattern id="lateriteTexture" x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse"><image xlink:href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='60' height='60' fill='%23B55A30' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E" width="60" height="60"/></pattern>
+    <linearGradient id="rainGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#1B4D4E" stop-opacity="0"/><stop offset="50%" stop-color="#1B4D4E" stop-opacity="0.7"/><stop offset="100%" stop-color="#4A7C7B" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#skyGrad)"/>
+  <g id="terrain" clip-path="url(#viewportClip)"></g>
+  <g id="cloudLayer" clip-path="url(#viewportClip)" filter="url(#turbulence)"></g>
+  <g id="rainLayer" clip-path="url(#viewportClip)"></g>
+  <g id="basinLayer" clip-path="url(#viewportClip)"></g>
+  <g id="nodeLayer" clip-path="url(#viewportClip)"></g>
+  <g id="edgeLayer" clip-path="url(#viewportClip)"></g>
+  <g id="lampLayer"></g>
+  <g id="uiLayer">
+    <rect x="20" y="730" width="1160" height="50" rx="8" fill="#0D1B1E" fill-opacity="0.9" stroke="#4A7C7B" stroke-opacity="0.4" stroke-width="1.5"/>
+    <rect id="timeTrack" x="40" y="742" width="1120" height="6" rx="3" fill="#1B4D4E"/>
+    <rect id="timeFill" x="40" y="742" width="0" height="6" rx="3" fill="#4A7C7B"/>
+    <circle id="timeHandle" cx="40" cy="745" r="10" fill="#FFF8E7" stroke="#B55A30" stroke-width="2" filter="url(#softGlow)" cursor="ew-resize"/>
+    <text x="60" y="768" font-family="'IBM Plex Mono',monospace" font-size="11" fill="#C9B896" id="timeLabel">t=0</text>
+    <text x="1100" y="768" font-family="'IBM Plex Mono',monospace" font-size="11" fill="#C9B896" text-anchor="end" id="statsLabel"></text>
+    <g id="legend" transform="translate(20,20)">
+      <rect width="160" height="110" rx="6" fill="#0D1B1E" fill-opacity="0.9" stroke="#4A7C7B" stroke-opacity="0.3"/>
+      <g font-family="'IBM Plex Mono',monospace" font-size="10" fill="#C9B896">
+        <text x="10" y="20">KERALA MONSOON PALETTE</text>
+        <g class="leg" data-col="#4A7C7B"><rect x="10" y="28" width="14" height="14" rx="3" fill="#4A7C7B"/><text x="30" y="39">verdigris — low coupling</text></g>
+        <g class="leg" data-col="#1B4D4E"><rect x="10" y="48" width="14" height="14" rx="3" fill="#1B4D4E"/><text x="30" y="59">storm teal — rising complexity</text></g>
+        <g class="leg" data-col="#B55A30"><rect x="10" y="68" width="14" height="14" rx="3" fill="#B55A30"/><text x="30" y="79">laterite rust — critical debt</text></g>
+        <g class="leg" data-col="#C9B896"><rect x="10" y="88" width="14" height="14" rx="3" fill="#C9B896"/><text x="30" y="99">wet sand — abandoned</text></g>
+      </g>
+    </g>
+    <g id="tooltip" transform="translate(-200,-200)" pointer-events="none"><rect id="ttBg" rx="4" fill="#0D1B1E" fill-opacity="0.95" stroke="#4A7C7B" stroke-opacity="0.6"/><text id="ttText" x="8" y="18" font-family="'IBM Plex Mono',monospace" font-size="11" fill="#C9B896"></text></g>
+    <text x="600" y="770" font-family="'IBM Plex Mono',monospace" font-size="10" fill="#4A7C7B" text-anchor="middle" opacity="0.6">Signalman's Watch — hover a module to hear its petrichor • drag timeline to scrub git history</text>
+  </g>
+  <script><![CDATA[
+// ============ SEEDED RNG & PERLIN NOISE ============
+const SEED = 0x4B455050; // "KEPP" - Reinhardt Keppler
+function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+const rand = mulberry32(SEED);
+function seededRandom(){return rand();}
+function shuffleArray(arr){for(let i=arr.length-1;i>0;i--){const j=Math.floor(seededRandom()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+// Perlin noise (2D)
+const perm = new Array(512);
+const grad3 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
+for(let i=0;i<256;i++) perm[i]=i;
+shuffleArray(perm);
+for(let i=0;i<256;i++) perm[256+i]=perm[i];
+function fade(t){return t*t*t*(t*(t*6-15)+10);}
+function lerp(a,b,t){return a+t*(b-a);}
+function dot(g,x,y){return g[0]*x+g[1]*y;}
+function perlin2(x,y){const X=Math.floor(x)&255,Y=Math.floor(y)&255;x-=Math.floor(x);y-=Math.floor(y);const u=fade(x),v=fade(y);const A=perm[X]+Y,B=perm[X+1]+Y;const g0=grad3[perm[A]%12],g1=grad3[perm[B]%12],g2=grad3[perm[A+1]%12],g3=grad3[perm[B+1]%12];const n0=dot(g0,x,y),n1=dot(g1,x-1,y),n2=dot(g2,x,y-1),n3=dot(g3,x-1,y-1);return lerp(lerp(n0,n1,u),lerp(n2,n3,u),v);}
+function fbm(x,y,octaves=4,lacunarity=2.0,gain=0.5){let amp=1,freq=1,sum=0;for(let i=0;i<octaves;i++){sum+=amp*perlin2(x*freq,y*freq);amp*=gain;freq*=lacunarity;}return sum;}
+// ============ SYNTHETIC CODEBASE TOPOLOGY ============
+const N_NODES = 500;
+const N_EDGES = 1200;
+const N_DIRS = 42;
+// Generate directory hierarchy
+const dirs = [];
+for(let i=0;i<N_DIRS;i++){
+  const depth = Math.floor(seededRandom()*3);
+  const parent = depth>0 ? Math.floor(seededRandom()*(i)) : -1;
+  dirs.push({id:i,name:`mod_${i}`,depth,parent,x:0,y:0,r:0,children:[]});
+}
+for(let i=0;i<N_DIRS;i++) if(dirs[i].parent>=0) dirs[dirs[i].parent].children.push(i);
+// Assign nodes to directories
+const nodes = [];
+for(let i=0;i<N_NODES;i++){
+  const dir = Math.floor(seededRandom()*N_DIRS);
+  const coupling = seededRandom();
+  const complexity = seededRandom();
+  const churn = seededRandom()*0.8+0.2;
+  const coverage = seededRandom()*0.9;
+  const age = seededRandom()*100;
+  const abandoned = seededRandom()<0.08;
+  nodes.push({id:i,dir,coupling,complexity,churn,coverage,age,abandoned,x:0,y:0,r:0,vx:0,vy:0,fx:0,fy:0});
+}
+// Build edges (dependencies) - prefer same dir, some cross-dir
+const edges = [];
+const edgeSet = new Set();
+while(edges.length<N_EDGES){
+  const a = Math.floor(seededRandom()*N_NODES);
+  const b = Math.floor(seededRandom()*N_NODES);
+  if(a===b) continue;
+  const key = a<b?`${a},${b}`:`${b},${a}`;
+  if(edgeSet.has(key)) continue;
+  edgeSet.add(key);
+  const weight = seededRandom()*0.7+0.3;
+  edges.push({source:a,target:b,weight});
+}
+// Force-directed layout
+const W=1200,H=720;
+const CX=W/2,CY=H/2;
+// Initial positions: directories on a spiral, nodes around their dir
+for(let i=0;i<N_DIRS;i++){
+  const angle = (i/N_DIRS)*Math.PI*2*2.5;
+  const radius = 80 + i*12;
+  dirs[i].x = CX + Math.cos(angle)*radius;
+  dirs[i].y = CY + Math.sin(angle)*radius;
+  dirs[i].r = 18 + dirs[i].children.length*0.8;
+}
+for(const n of nodes){
+  const d = dirs[n.dir];
+  const angle = seededRandom()*Math.PI*2;
+  const rad = d.r + seededRandom()*60;
+  n.x = d.x + Math.cos(angle)*rad;
+  n.y = d.y + Math.sin(angle)*rad;
+  n.r = 3 + n.complexity*6;
+}
+// Simulate
+const ITER=120;
+for(let iter=0;iter<ITER;iter++){
+  const k = 1 - iter/ITER;
+  const repulse = 800*k+200;
+  const attract = 0.02*k+0.005;
+  // Node-node repulsion
+  for(let i=0;i<N_NODES;i++){
+    const a=nodes[i];
+    for(let j=i+1;j<N_NODES;j++){
+      const b=nodes[j];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const dist=Math.hypot(dx,dy)||0.1;
+      if(dist<120){
+        const f=repulse/dist/dist;
+        a.vx-=dx*f; a.vy-=dy*f;
+        b.vx+=dx*f; b.vy+=dy*f;
+      }
+    }
+  }
+  // Edge attraction
+  for(const e of edges){
+    const a=nodes[e.source], b=nodes[e.target];
+    const dx=b.x-a.x, dy=b.y-a.y;
+    const dist=Math.hypot(dx,dy)||0.1;
+    const f=attract*e.weight*dist;
+    a.vx+=dx*f; a.vy+=dy*f;
+    b.vx-=dx*f; b.vy-=dy*f;
+  }
+  // Directory attraction
+  for(const n of nodes){
+    const d=dirs[n.dir];
+    const dx=d.x-n.x, dy=d.y-n.y;
+    const dist=Math.hypot(dx,dy)||0.1;
+    const f=0.08*dist;
+    n.vx+=dx*f; n.vy+=dy*f;
+  }
+  // Directory repulsion
+  for(let i=0;i<N_DIRS;i++){
+    for(let j=i+1;j<N_DIRS;j++){
+      const a=dirs[i], b=dirs[j];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const dist=Math.hypot(dx,dy)||0.1;
+      if(dist<200){
+        const f=4000/dist/dist;
+        a.vx-=dx*f; a.vy-=dy*f;
+        b.vx+=dx*f; b.vy+=dy*f;
+      }
+    }
+  }
+  // Center pull
+  for(const d of dirs){ d.vx+=(CX-d.x)*0.001; d.vy+=(CY-d.y)*0.001; }
+  for(const n of nodes){ n.vx+=(CX-n.x)*0.0003; n.vy+=(CY-n.y)*0.0003; }
+  // Apply velocity with damping
+  for(const d of dirs){ d.vx*=0.6; d.vy*=0.6; d.x+=d.vx; d.y+=d.vy; }
+  for(const n of nodes){ n.vx*=0.5; n.vy*=0.5; n.x+=n.vx; n.y+=n.vy; }
+}
+// Clamp to viewport
+for(const n of nodes){ n.x=Math.max(30,Math.min(W-30,n.x)); n.y=Math.max(30,Math.min(H-30,n.y)); }
+for(const d of dirs){ d.x=Math.max(50,Math.min(W-50,d.x)); d.y=Math.max(50,Math.min(H-50,d.y)); }
+// Compute directory radii from contained nodes
+for(const d of dirs){ d.r=20; }
+for(const n of nodes){ const d=dirs[n.dir]; const dist=Math.hypot(n.x-d.x,n.y-d.y); if(dist+n.r>d.r) d.r=dist+n.r+10; }
+// ============ TERRAIN GENERATION ============
+const terrain = document.getElementById('terrain');
+// Island base shape
+const islandPath = [];
+for(let a=0;a<Math.PI*2;a+=0.05){
+  const r = 320 + fbm(Math.cos(a)*3, Math.sin(a)*3, 5)*60;
+  islandPath.push(`${CX+Math.cos(a)*r},${CY+Math.sin(a)*r}`);
+}
+const island = document.createElementNS('http://www.w3.org/2000/svg','path');
+island.setAttribute('d','M '+islandPath.join(' L ')+' Z');
+island.setAttribute('fill','url(#lateriteTexture)');
+island.setAttribute('fill-opacity','0.4');
+terrain.appendChild(island);
+// Directory ridges
+for(const d of dirs){
+  const ridge = document.createElementNS('http://www.w3.org/2000/svg','ellipse');
+  ridge.setAttribute('cx',d.x); ridge.setAttribute('cy',d.y);
+  ridge.setAttribute('rx',d.r*1.1); ridge.setAttribute('ry',d.r*0.8);
+  ridge.setAttribute('fill','#142D33'); ridge.setAttribute('fill-opacity','0.3');
+  ridge.setAttribute('stroke','#4A7C7B'); ridge.setAttribute('stroke-opacity','0.15');
+  ridge.setAttribute('stroke-width','1.5');
+  terrain.appendChild(ridge);
+}
+// Dependency ravines
+const edgeLayer = document.getElementById('edgeLayer');
+for(const e of edges){
+  const a=nodes[e.source], b=nodes[e.target];
+  const line = document.createElementNS('http://www.w3.org/2000/svg','path');
+  const mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const perpX=-dy*0.3, perpY=dx*0.3;
+  line.setAttribute('d',`M${a.x},${a.y} Q${mx+perpX},${my+perpY} ${b.x},${b.y}`);
+  line.setAttribute('stroke','#1B4D4E');
+  line.setAttribute('stroke-opacity',0.12*e.weight);
+  line.setAttribute('stroke-width',0.6*e.weight);
+  line.setAttribute('fill','none');
+  line.setAttribute('stroke-linecap','round');
+  edgeLayer.appendChild(line);
+}
+// ============ NODE RENDERING ============
+const nodeLayer = document.getElementById('nodeLayer');
+const nodeElements = new Array(N_NODES);
+for(const n of nodes){
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('class','node');
+  g.setAttribute('data-id',n.id);
+  // Glow
+  const glow = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  glow.setAttribute('cx',n.x); glow.setAttribute('cy',n.y);
+  glow.setAttribute('r',n.r*2.5);
+  glow.setAttribute('fill', n.abandoned ? 'url(#basinGlow)' : n.coupling>0.65 ? 'url(#nodeGlowHot)' : n.coupling>0.35 ? 'url(#nodeGlowMid)' : 'url(#nodeGlow)');
+  glow.setAttribute('filter','url(#softGlow)');
+  // Core
+  const core = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  core.setAttribute('cx',n.x); core.setAttribute('cy',n.y);
+  core.setAttribute('r',n.r);
+  let coreColor;
+  if(n.abandoned) coreColor='#C9B896';
+  else if(n.coupling>0.65) coreColor='#B55A30';
+  else if(n.coupling>0.35) coreColor='#1B4D4E';
+  else coreColor='#4A7C7B';
+  core.setAttribute('fill',coreColor);
+  core.setAttribute('stroke','#0D1B1E'); core.setAttribute('stroke-width','1');
+  g.appendChild(glow); g.appendChild(core);
+  nodeLayer.appendChild(g);
+  nodeElements[n.id] = {g, glow, core, n};
+}
+// ============ CLOUD LAYER (COUPLING HEATMAP) ============
+const cloudLayer = document.getElementById('cloudLayer');
+const CLOUD_W = 120, CLOUD_H = 72; // 10x downsample
+const cloudCanvas = document.createElementNS('http://www.w3.org/2000/svg','image');
+cloudCanvas.setAttribute('width',W); cloudCanvas.setAttribute('height',H);
+cloudCanvas.setAttribute('x',0); cloudCanvas.setAttribute('y',0);
+cloudLayer.appendChild(cloudCanvas);
+function renderClouds(time){ // time 0-1 for git history
+  // Create offscreen canvas for noise
+  const canvas = document.createElement('canvas');
+  canvas.width = CLOUD_W; canvas.height = CLOUD_H;
+  const ctx = canvas.getContext('2d');
+  const imgData = ctx.createImageData(CLOUD_W, CLOUD_H);
+  const data = imgData.data;
+  // Simulate git history: coupling evolves
+  const t = time * 20;
+  for(let y=0;y<CLOUD_H;y++){
+    for(let x=0;x<CLOUD_W;x++){
+      const wx = x*10, wy = y*10;
+      // Base coupling field from nodes
+      let field = 0;
+      for(const n of nodes){
+        const dx = (n.x-wx)/150, dy = (n.y-wy)/150;
+        const dist2 = dx*dx+dy*dy;
+        if(dist2<4) field += n.coupling * Math.exp(-dist2*0.8);
+      }
+      // Add Perlin noise for cloud swirl
+      const noise = fbm(wx*0.002 + t*0.05, wy*0.002 + t*0.03, 3);
+      field = Math.min(1, field*1.2 + noise*0.3);
+      // Kerala palette mapping
+      let r,g,b,a;
+      if(field<0.25){ // verdigris mist
+        r=74; g=124; b=123; a=field*0.6;
+      }else if(field<0.5){ // storm teal
+        const t2=(field-0.25)/0.25;
+        r=Math.round(74*(1-t2)+27*t2);
+        g=Math.round(124*(1-t2)+77*t2);
+        b=Math.round(123*(1-t2)+78*t2);
+        a=0.4+field*0.3;
+      }else if(field<0.75){ // laterite rust streams
+        const t2=(field-0.5)/0.25;
+        r=Math.round(27*(1-t2)+181*t2);
+        g=Math.round(77*(1-t2)+90*t2);
+        b=Math.round(78*(1-t2)+48*t2);
+        a=0.5+field*0.25;
+      }else{ // wet sand basins
+        const t2=(field-0.75)/0.25;
+        r=Math.round(181*(1-t2)+201*t2);
+        g=Math.round(90*(1-t2)+184*t2);
+        b=Math.round(48*(1-t2)+150*t2);
+        a=0.45+field*0.2;
+      }
+      const i=(y*CLOUD_W+x)*4;
+      data[i]=r; data[i+1]=g; data[i+2]=b; data[i+3]=Math.round(a*255);
+    }
+  }
+  ctx.putImageData(imgData,0,0);
+  cloudCanvas.setAttributeNS('http://www.w3.org/1999/xlink','href',canvas.toDataURL('image/png'));
+}
+// ============ RAIN PARTICLES ============
+const rainLayer = document.getElementById('rainLayer');
+const rainDrops = [];
+const COMPLEXITY_THRESHOLD = 0.55;
+for(const n of nodes){
+  if(n.complexity > COMPLEXITY_THRESHOLD && !n.abandoned){
+    const intensity = (n.complexity - COMPLEXITY_THRESHOLD) / (1 - COMPLEXITY_THRESHOLD);
+    const count = Math.max(1, Math.round(intensity * 4));
+    for(let i=0;i<count;i++){
+      rainDrops.push({
+        x: n.x + (seededRandom()-0.5)*n.r*2,
+        y: n.y - n.r - 20 - seededRandom()*60,
+        targetX: n.x + (seededRandom()-0.5)*n.r,
+        targetY: n.y + (seededRandom()-0.5)*n.r,
+        speed: 2 + seededRandom()*3,
+        length: 8 + seededRandom()*12,
+        nodeId: n.id,
+        delay: seededRandom()*2000,
+        life: 0
+      });
+    }
+  }
+}
+const rainElements = [];
+for(let i=0;i<rainDrops.length;i++){
+  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('stroke','url(#rainGrad)');
+  line.setAttribute('stroke-width',0.8);
+  line.setAttribute('stroke-linecap','round');
+  line.setAttribute('opacity',0);
+  line.setAttribute('filter','url(#rainBlur)');
+  rainLayer.appendChild(line);
+  rainElements.push(line);
+}
+// ============ DEBT BASINS ============
+const basinLayer = document.getElementById('basinLayer');
+const basins = [];
+for(const n of nodes){
+  if(n.abandoned || (n.coupling>0.6 && n.coverage<0.3)){
+    const depth = n.abandoned ? 0.8 : n.coupling*(1-n.coverage);
+    basins.push({x:n.x, y:n.y, r:Math.max(15,n.r*2.5), depth, nodeId:n.id, phase:seededRandom()*Math.PI*2});
+  }
+}
+const basinElements = [];
+for(const b of basins){
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('filter','url(#ripple)');
+  const ring = document.createElementNS('http://www.w3.org/2000/svg','ellipse');
+  ring.setAttribute('cx',b.x); ring.setAttribute('cy',b.y);
+  ring.setAttribute('rx',b.r); ring.setAttribute('ry',b.r*0.6);
+  ring.setAttribute('fill','none'); ring.setAttribute('stroke','#C9B896');
+  ring.setAttribute('stroke-opacity',0.3*b.depth); ring.setAttribute('stroke-width',1.5);
+  const fill = document.createElementNS('http://www.w3.org/2000/svg','ellipse');
+  fill.setAttribute('cx',b.x); fill.setAttribute('cy',b.y);
+  fill.setAttribute('rx',b.r*0.85); fill.setAttribute('ry',b.r*0.5);
+  fill.setAttribute('fill','#C9B896'); fill.setAttribute('fill-opacity',0.12*b.depth);
+  g.appendChild(fill); g.appendChild(ring);
+  basinLayer.appendChild(g);
+  basinElements.push({g, ring, fill, b});
+}
+// ============ SIGNAL LAMP CURSOR ============
+const lampLayer = document.getElementById('lampLayer');
+const lampBeam = document.createElementNS('http://www.w3.org/2000/svg','path');
+lampBeam.setAttribute('fill','url(#lampBeam)');
+lampBeam.setAttribute('opacity',0);
+lampLayer.appendChild(lampBeam);
+const lampCenter = document.createElementNS('http://www.w3.org/2000/svg','circle');
+lampCenter.setAttribute('r',4);
+lampCenter.setAttribute('fill','#FFF8E7');
+lampCenter.setAttribute('filter','url(#softGlow)');
+lampCenter.setAttribute('opacity',0);
+lampLayer.appendChild(lampCenter);
+// ============ AUDIO ENGINE (GRANULAR SYNTHESIS) ============
+let audioCtx = null;
+let noiseBuffer = null;
+let grainNodes = [];
+let currentHoverNode = null;
+let audioEnabled = false;
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  // Generate noise buffer
+  const len = audioCtx.sampleRate * 2;
+  noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for(let i=0;i<len;i++) data[i] = (Math.random()*2-1) * Math.exp(-i/len*3);
+  audioEnabled = true;
+}
+function playPetrichor(node){
+  if(!audioEnabled) return;
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  // Stop previous grains
+  for(const gn of grainNodes){ try{ gn.gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.05); }catch(e){} }
+  grainNodes = [];
+  // Parameters from node
+  const density = 2 + node.churn * 30; // grains/sec
+  const basePitch = 0.3 + node.coupling * 2.5;
+  const reverbAmt = (1 - node.coverage) * 0.7;
+  const duration = 3.0;
+  const startTime = audioCtx.currentTime;
+  const numGrains = Math.round(density * duration);
+  for(let i=0;i<numGrains;i++){
+    const grainTime = startTime + (i/density) + (Math.random()-0.5)*0.02;
+    if(grainTime < audioCtx.currentTime) continue;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.playbackRate.value = basePitch * (0.7 + Math.random()*0.6);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0, grainTime);
+    gain.gain.linearRampToValueAtTime(0.08 * (0.5+Math.random()*0.5), grainTime+0.005);
+    gain.gain.exponentialRampToValueAtTime(0.001, grainTime + 0.05 + Math.random()*0.15);
+    // Bandpass filter for crackle character
+    const filter = audioCtx.createBiquadFilter();
+    filter.type='bandpass';
+    filter.frequency.value = 800 + node.coupling * 3000 + Math.random()*1000;
+    filter.Q.value = 2 + Math.random()*3;
+    src.connect(filter).connect(gain).connect(audioCtx.destination);
+    src.start(grainTime);
+    src.stop(grainTime + 0.3);
+    grainNodes.push({src,gain,filter});
+  }
+  // Reverb tail using convolver (simple)
+  if(reverbAmt > 0.1){
+    const verb = audioCtx.createConvolver();
+    const irLen = audioCtx.sampleRate * 1.5;
+    const ir = audioCtx.createBuffer(2, irLen, audioCtx.sampleRate);
+    for(let ch=0;ch<2;ch++){
+      const d = ir.getChannelData(ch);
+      for(let i=0;i<irLen;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/irLen, 2) * reverbAmt;
+    }
+    verb.buffer = ir;
+    const verbGain = audioCtx.createGain();
+    verbGain.gain.value = reverbAmt * 0.3;
+    // Route last few grains through verb (simplified: just add a tail)
+    const tailSrc = audioCtx.createBufferSource();
+    tailSrc.buffer = noiseBuffer;
+    tailSrc.playbackRate.value = basePitch * 0.5;
+    const tailGain = audioCtx.createGain();
+    tailGain.gain.setValueAtTime(0, startTime+duration);
+    tailGain.gain.linearRampToValueAtTime(0.04, startTime+duration+0.1);
+    tailGain.gain.exponentialRampToValueAtTime(0.001, startTime+duration+2);
+    tailSrc.connect(verb).connect(verbGain).connect(audioCtx.destination);
+    tailSrc.start(startTime+duration);
+    tailSrc.stop(startTime+duration+3);
+  }
+}
+// ============ TIME SLIDER & GIT HISTORY ============
+let currentTime = 0; // 0-1
+let draggingTime = false;
+const timeHandle = document.getElementById('timeHandle');
+const timeFill = document.getElementById('timeFill');
+const timeLabel = document.getElementById('timeLabel');
+const statsLabel = document.getElementById('statsLabel');
+const tooltip = document.getElementById('tooltip');
+const ttBg = document.getElementById('ttBg');
+const ttText = document.getElementById('ttText');
+function updateTime(t){
+  currentTime = Math.max(0, Math.min(1, t));
+  const cx = 40 + currentTime * 1120;
+  timeHandle.setAttribute('cx', cx);
+  timeFill.setAttribute('width', currentTime * 1120);
+  // Simulate git history: coupling/complexity evolve
+  const commitCount = Math.round(50 + currentTime * 450);
+  const refactorCount = Math.round(currentTime * currentTime * 80);
+  timeLabel.textContent = `t=${currentTime.toFixed(2)}  commits~${commitCount}  refactors~${refactorCount}`;
+  // Update cloud layer
+  renderClouds(currentTime);
+  // Update node coupling slightly based on time (simulate feature pushes)
+  for(const n of nodes){
+    const drift = Math.sin(currentTime*Math.PI*2 + n.id*0.1) * 0.05;
+    n.coupling = Math.max(0, Math.min(1, n.coupling + drift));
+    n.complexity = Math.max(0, Math.min(1, n.complexity + drift*0.5));
+  }
+  // Re-render node colors
+  for(const el of nodeElements){
+    const n = el.n;
+    let coreColor;
+    if(n.abandoned) coreColor='#C9B896';
+    else if(n.coupling>0.65) coreColor='#B55A30';
+    else if(n.coupling>0.35) coreColor='#1B4D4E';
+    else coreColor='#4A7C7B';
+    el.core.setAttribute('fill', coreColor);
+    el.glow.setAttribute('fill', n.abandoned ? 'url(#basinGlow)' : n.coupling>0.65 ? 'url(#nodeGlowHot)' : n.coupling>0.35 ? 'url(#nodeGlowMid)' : 'url(#nodeGlow)');
+  }
+  // Update stats
+  const hot = nodes.filter(n=>n.coupling>0.65).length;
+  const mid = nodes.filter(n=>n.coupling>0.35 && n.coupling<=0.65).length;
+  const clean = nodes.filter(n=>n.coupling<=0.35 && !n.abandoned).length;
+  const aband = nodes.filter(n=>n.abandoned).length;
+  statsLabel.textContent = `verdigris:${clean}  storm:${mid}  rust:${hot}  sand:${aband}`;
+}
+function getMousePos(evt){
+  const rect = evt.target.ownerSVGElement.getBoundingClientRect();
+  return {x: evt.clientX - rect.left, y: evt.clientY - rect.top};
+}
+function updateLamp(mx, my){
+  // Conical beam from cursor downward
+  const beamWidth = 180;
+  const beamHeight = 400;
+  const d = `M${mx},${my} L${mx-beamWidth/2},${my+beamHeight} L${mx+beamWidth/2},${my+beamHeight} Z`;
+  lampBeam.setAttribute('d', d);
+  lampBeam.setAttribute('opacity', '0.35');
+  lampCenter.setAttribute('cx', mx);
+  lampCenter.setAttribute('cy', my);
+  lampCenter.setAttribute('opacity', '1');
+}
+hideLamp = ()=>{ lampBeam.setAttribute('opacity','0'); lampCenter.setAttribute('opacity','0'); };
+// Mouse move
+let lastHoverNode = null;
+document.addEventListener('mousemove', evt=>{
+  const pos = getMousePos(evt);
+  updateLamp(pos.x, pos.y);
+  // Find nearest node within radius
+  let nearest = null, bestDist = 40;
+  for(const el of nodeElements){
+    const n = el.n;
+    const dx = n.x - pos.x, dy = n.y - pos.y;
+    const dist = Math.hypot(dx, dy);
+    if(dist < bestDist){ bestDist = dist; nearest = el; }
+  }
+  if(nearest !== lastHoverNode){
+    if(lastHoverNode){ lastHoverNode.core.setAttribute('stroke-width','1'); }
+    if(nearest){
+      nearest.core.setAttribute('stroke','#FFF8E7'); nearest.core.setAttribute('stroke-width','2.5');
+      // Tooltip
+      const n = nearest.n;
+      ttText.textContent = `${n.abandoned?'[ABANDONED] ':''}${n.dir}.${n.id}  coupling:${n.coupling.toFixed(2)}  complexity:${n.complexity.toFixed(2)}  churn:${n.churn.toFixed(2)}  cov:${(n.coverage*100).toFixed(0)}%`;
+      const bbox = ttText.getBBox();
+      ttBg.setAttribute('x', -bbox.width/2 - 8);
+      ttBg.setAttribute('y', -24);
+      ttBg.setAttribute('width', bbox.width + 16);
+      ttBg.setAttribute('height', bbox.height + 8);
+      tooltip.setAttribute('transform', `translate(${n.x},${n.y - n.r - 18})`);
+      // Play petrichor
+      if(audioEnabled) playPetrichor(n);
+    }else{
+      tooltip.setAttribute('transform', 'translate(-200,-200)');
+    }
+    lastHoverNode = nearest;
+  }
+  // Update tooltip position if hovering
+  if(nearest) tooltip.setAttribute('transform', `translate(${nearest.n.x},${nearest.n.y - nearest.n.r - 18})`);
+});
+document.addEventListener('mouseleave', ()=>{
+  hideLamp();
+  if(lastHoverNode){ lastHoverNode.core.setAttribute('stroke-width','1'); lastHoverNode=null; }
+  tooltip.setAttribute('transform', 'translate(-200,-200)');
+});
+// Time slider interaction
+function startDrag(evt){ draggingTime=true; evt.preventDefault(); }
+function drag(evt){ if(draggingTime){ const rect=evt.target.ownerSVGElement.getBoundingClientRect(); const x=evt.clientX-rect.left; updateTime((x-40)/1120); } }
+function endDrag(){ draggingTime=false; }
+timeHandle.addEventListener('mousedown', startDrag);
+document.addEventListener('mousemove', drag);
+document.addEventListener('mouseup', endDrag);
+// Click on time track
+document.getElementById('timeTrack').addEventListener('click', evt=>{
+  const rect=evt.target.ownerSVGElement.getBoundingClientRect();
+  updateTime((evt.clientX-rect.left-40)/1120);
+});
+// Click on node -> show micro-diff (simulated)
+document.addEventListener('click', evt=>{
+  if(evt.target.closest('.node')){
+    const el = evt.target.closest('.node');
+    const id = parseInt(el.getAttribute('data-id'));
+    const n = nodes[id];
+    if(n.complexity > COMPLEXITY_THRESHOLD){
+      // Simulate a micro-diff tooltip
+      const diffs = [
+        `Extract method: reduce cyclomatic ${n.complexity.toFixed(2)}→${(n.complexity*0.6).toFixed(2)}`,
+        `Introduce interface: decouple ${(n.coupling*100).toFixed(0)}%→${(n.coupling*0.4*100).toFixed(0)}%`,
+        `Add seams for testing: coverage ${(n.coverage*100).toFixed(0)}%→${Math.min(95,(n.coverage+0.3)*100).toFixed(0)}%`,
+        `Replace conditional with polymorphism`
+      ];
+      const diff = diffs[Math.floor(seededRandom()*diffs.length)];
+      ttText.textContent = `💡 REFACTOR: ${diff}`;
+      const bbox = ttText.getBBox();
+      ttBg.setAttribute('x', -bbox.width/2 - 8);
+      ttBg.setAttribute('y', -24);
+      ttBg.setAttribute('width', bbox.width + 16);
+      ttBg.setAttribute('height', bbox.height + 8);
+      tooltip.setAttribute('transform', `translate(${n.x},${n.y - n.r - 50})`);
+      setTimeout(()=>{ if(lastHoverNode!==el) tooltip.setAttribute('transform','translate(-200,-200)'); }, 4000);
+    }
+  }
+});
+// Rain animation
+let rainFrame = 0;
+function animateRain(){
+  rainFrame++;
+  for(let i=0;i<rainDrops.length;i++){
+    const d = rainDrops[i];
+    const el = rainElements[i];
+    d.life++;
+    if(d.life < d.delay){
+      el.setAttribute('opacity', 0);
+      continue;
+    }
+    const progress = Math.min(1, (d.life - d.delay) / 60);
+    const x = d.x + (d.targetX - d.x) * progress;
+    const y = d.y + (d.targetY - d.y) * progress;
+    el.setAttribute('x1', x);
+    el.setAttribute('y1', y - d.length);
+    el.setAttribute('x2', x);
+    el.setAttribute('y2', y);
+    el.setAttribute('opacity', 0.6 * (1 - progress));
+    if(progress >= 1){
+      d.life = 0;
+      d.delay = seededRandom() * 3000;
+      d.x = nodes[d.nodeId].x + (seededRandom()-0.5)*nodes[d.nodeId].r*2;
+      d.y = nodes[d.nodeId].y - nodes[d.nodeId].r - 20 - seededRandom()*60;
+      d.targetX = nodes[d.nodeId].x + (seededRandom()-0.5)*nodes[d.nodeId].r;
+      d.targetY = nodes[d.nodeId].y + (seededRandom()-0.5)*nodes[d.nodeId].r;
+    }
+  }
+  // Basin ripple animation
+  for(const be of basinElements){
+    be.b.phase += 0.03;
+    const pulse = 1 + Math.sin(be.b.phase) * 0.08 * be.b.depth;
+    be.ring.setAttribute('rx', be.b.r * pulse);
+    be.ring.setAttribute('ry', be.b.r * 0.6 * pulse);
+    be.fill.setAttribute('rx', be.b.r * 0.85 * pulse);
+    be.fill.setAttribute('ry', be.b.r * 0.5 * pulse);
+    be.fill.setAttribute('fill-opacity', 0.12 * be.b.depth * (0.8 + 0.2*Math.sin(be.b.phase*1.3)));
+  }
+  requestAnimationFrame(animateRain);
+}
+// Enable audio on first interaction
+function enableAudio(){ if(!audioEnabled){ initAudio(); } document.removeEventListener('click', enableAudio); document.removeEventListener('keydown', enableAudio); }
+document.addEventListener('click', enableAudio);
+document.addEventListener('keydown', enableAudio);
+// Initial render
+renderClouds(0);
+updateTime(0);
+animateRain();
+// Cleanup on unload
+window.addEventListener('beforeunload',()=>{ if(audioCtx) audioCtx.close(); });
+]]></script>
+</svg>
