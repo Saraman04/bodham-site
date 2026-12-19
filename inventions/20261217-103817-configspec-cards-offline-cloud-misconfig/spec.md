@@ -38,7 +38,7 @@ A deck of 20 poker-size cards (63.5 × 88.9 mm, 300 gsm matte, rounded corners).
 | C-10 | Storage | Storage access logging/diagnostics disabled |
 | C-11 | Network | Ingress 0.0.0.0/0 TCP 22 |
 | C-12 | Network | Ingress 0.0.0.0/0 TCP 3389 |
-| C-13 | Network | Ingress 0.0.0/0 on database port (3306/5432/1433) |
+| C-13 | Network | Ingress 0.0.0.0/0 on database port (3306/5432/1433) |
 | C-14 | Network | VM/database endpoint public, no firewall |
 | C-15 | Logging | Control-plane audit trail disabled or single-region |
 | C-16 | Logging | Network flow logs disabled |
@@ -89,111 +89,109 @@ For each card, a script verifies the vulnerable and fixed snippets against the c
 
 ## Parts
 
-| Part | Spec | Source / Notes |
-|------|------|----------------|
-| Cards | 20 × poker-size (63.5 × 88.9 mm), 300 gsm matte, rounded corners, full-color front, blank back | PrintNinja / MPC / local short-run; ~$0.45/card at 100 decks |
-| Box | Two-piece rigid box, matte, fits 20 cards + 1 instruction card | ~$1.20/box at 100 |
-| Instruction card | Same stock, double-sided: workflow + severity legend + QR to repo | Included in print run |
-| QR codes | 10 mm × 10 mm, error correction M, commit-hash permalinks (github.com/configspec/rules/blob/<sha>/C-XX.rego) | Generated at build time |
-| Rego rules | One .rego per card, OPA 0.65+, unit-tested with 3 positive / 3 negative fixtures each | Public repo, MIT license |
-| Vendor-doc check script | Python 3.11+, uses `terraform-providers schema -json` for AWS/Azure/GCP; exits non-zero on deprecated/removed args | CI gate, runs on every push |
-| Severity worksheet | Google Sheet / CSV: columns Pattern, Prevalence (1-5), BlastRadius (1-5), Exploitability (1-5), Score, Source, Confidence | Published alongside deck |
-| Test harness | `test_plan.md` with 10 synthetic architectures (Terraform), expected Pass/Fail per card, Cohen's κ target ≥0.8 | See "How to test it" |
+| Part | Description | Spec / Source |
+|------|-------------|---------------|
+| Card stock | 20 unique cards, poker size | 63.5 × 88.9 mm, 300 gsm matte, rounded corners, full-color front, blank back |
+| Print run | Prototype deck (1 set) | Local print shop or online (e.g., MakePlayingCards, ~$15/set for 1) |
+| Card generator | Python script that reads `cards.yaml` and emits print-ready PDF | Jinja2 + WeasyPrint; outputs 300 DPI PDF with bleed |
+| Predicate checker | Python script that parses each card's vulnerable/fixed snippets and runs the Rego predicate against both | Uses `opa eval`; expects vulnerable → true, fixed → false |
+| Vendor-doc verifier | Python script that fetches Terraform provider schemas (AWS, Azure, GCP) and validates every resource/argument/attribute in snippets | Provider schema JSON from `terraform providers schema -json`; flags deprecations in last 2 minor versions |
+| Rego rule repo | Public GitHub repo with 20 `.rego` files, one per card, tagged commits for QR permalinks | `github.com/configspec/rules` (to be created) |
+| Severity worksheet | Spreadsheet documenting prevalence × blast radius × exploitability for each card | Google Sheets / CSV; each factor 1–5, geometric mean → 1–5, all marked [est] |
+| Inter-rater test kit | 3 anonymized architecture docs (Terraform), 3 raters, score sheet | PDF + CSV template for kappa calculation |
+| Audit photo template | Standard naming convention for photographed decks | `configspec-<project>-<date>-<reviewer>.jpg` |
 
 ## How to test it
 
-**1. Vendor-doc gate (automated, every push)**
-- Input: 20 card snippets (vuln + fixed) + provider versions pinned in `versions.tf`.
-- Step: `python scripts/vendor_doc_check.py --cards-dir cards/ --providers aws@5.40.0,azurerm@3.80.0,google@5.10.0`.
-- Output: PASS/FAIL per card; FAIL blocks release.
+**1. Card generator + predicate checker (buildable first part, < 50 lines each)**
+- Input: `cards.yaml` with 20 entries (id, predicate, vulnerable_snippet, fixed_snippet, severity, domain).
+- Generator output: `deck.pdf` (20 pages, front/back).
+- Checker output: PASS/FAIL per card (vulnerable snippet satisfies predicate, fixed snippet does not).
+- Acceptance: all 20 cards PASS.
 
-**2. Inter-rater agreement (primary validation)**
-- Recruit 6 engineers (3 cloud, 3 security), each reviews the same 10 synthetic architectures (Terraform, ~200 lines each) using the deck.
-- Each architecture exercises 8–12 cards; expected verdicts pre-recorded by author.
-- Compute Cohen's κ pairwise, then Fleiss' κ across all 6 raters.
-- Success criterion: Fleiss' κ ≥ 0.8 (substantial agreement). If κ < 0.6, rewrite the predicate/example on low-agreement cards and retest.
-- Time: 2 hours per rater; total ~12 engineer-hours.
+**2. Vendor-doc verifier**
+- Input: same `cards.yaml` snippets.
+- Output: list of deprecated/removed/changed provider elements per card.
+- Acceptance: zero flags for all 20 cards before any print run.
 
-**3. Paper-to-CI diff (secondary validation)**
-- After offline review, raters push the same Terraform to a test repo; GitHub Action runs OPA with the 20 Rego rules.
-- Compare paper verdicts vs machine verdicts per card per architecture.
-- Target: ≥95% concordance. Discrepancies feed back into card wording.
+**3. Inter-rater agreement (kappa) — answers "Unknown: inter-rater agreement"**
+- Recruit 3 engineers familiar with Terraform.
+- Give each the same 3 architecture docs (1 AWS, 1 Azure, 1 GCP, ~200 lines each) and the full deck.
+- Each rater independently: selects applicable cards, ticks Pass/Fail/N/A, fills scope rows.
+- Compute Fleiss' κ across raters per card and overall.
+- **Threshold:** κ ≥ 0.6 (substantial agreement) for the deck to be usable. If κ < 0.6, revise predicate wording or examples.
 
-**4. Coverage probe (exploratory)**
-- Map the 20 patterns to the CSA CCM v4.0 controls and MITRE ATT&CK Cloud matrix techniques.
-- Report: % of CCM controls covered, % of ATT&CK techniques with at least one matching card.
-- No pass/fail; informs next card-set edition.
+**4. Paper-to-CI diff**
+- After a design review, photograph the annotated deck.
+- Run the 20 Rego rules via OPA against the actual repo.
+- Compare paper verdicts vs. machine verdicts per card.
+- Metric: % concordance. Target ≥ 90%.
+
+**5. Coverage probe (answers "Unknown: top-20 covers >80% of real incidents")**
+- Collect 50 public postmortems / incident reports with root-cause misconfigurations (e.g., from Cloud Incident Reports dataset, AWS/Azure/GCP security bulletins).
+- Map each root cause to the closest card (or "none").
+- Report: % of incidents covered by at least one card. Target ≥ 80%.
 
 ## Risks and limits
 
 | Risk | Likelihood | Impact | Mitigation |
 |------|------------|--------|------------|
-| Top-20 patterns miss >20% of real incidents | Medium | High | Open question 1; coverage probe; edition 2 adds cards |
-| Low inter-rater agreement (κ < 0.6) | Medium | High | Pilot with 3 raters before full run; rewrite ambiguous cards |
-| Provider deprecation breaks snippets between print runs | High | Medium | Vendor-doc check in CI; version pinning; QR points to commit, not branch |
-| Teams treat deck as complete checklist | Medium | Medium | Instruction card states "covers pattern-matching class only; not a substitute for CSPM" |
-| QR codes rot if repo moves | Low | Low | Permalinks use commit hash; archive.org backup of repo at release |
-| Physical deck lost / not used | Medium | Low | Low cost per deck (~$10); digital PDF fallback for remote teams |
-
-**Hard limits:**
-- Only catches configuration-text patterns decidable without data flow (no cross-resource logic, no runtime state).
-- No claim about incident coverage until Open question 1 is answered.
-- Severity scores are estimates [est] until sourced.
-- Does not replace CSPM scanners; supplements design review.
+| Top-20 patterns miss major incident classes | Medium | High | Coverage probe (test 5); iterate card list quarterly |
+| Low inter-rater agreement (κ < 0.6) | Medium | High | Predicate wording sprint; add decision-tree notes on card back |
+| Provider deprecations invalidate snippets between print runs | High | Medium | Vendor-doc verifier runs in CI weekly; auto-PR to update snippets |
+| Teams skip scope rows → audit trail incomplete | Medium | Medium | Make scope rows mandatory in workflow; add "Incomplete" stamp |
+| QR codes rot / repo moves | Low | Low | Use commit-hash permalinks; archive repo to Software Heritage |
+| Severity weights are fictional without incident frequencies | High | Medium | All weights marked [est]; publish worksheet; invite community data |
+| Cards become a compliance theater prop | Medium | Medium | Require paper-to-CI diff; track concordance over time |
+| Only works for Terraform; excludes CloudFormation, Bicep, Pulumi | Medium | Medium | Add parallel example columns per card (v2); start with TF as highest share |
 
 ## Open questions
 
-1. **Incident coverage**: Do the top-20 patterns cover >80% of real cloud incidents across AWS/Azure/GCP? Need a countable incident dataset (e.g., Verizon DBIR cloud subset, CSA incident reports, cloud provider transparency reports) with root-cause tags mapped to our patterns. No such mapped dataset found yet.
-
-2. **Severity sourcing**: The severity worksheet (prevalence × blast radius × exploitability) currently has all cells [est]. Need at least one dimension anchored to data: e.g., prevalence from a labeled incident set, or blast radius from CSPM finding frequency across 1000+ accounts (Prowler/Checkov aggregate reports).
-
-3. **Kappa arithmetic**: For 6 raters × 10 architectures × 20 cards = 1200 ratings, what is the minimum detectable κ with 80% power at α=0.05? Need to compute before full study; pilot with 3 raters × 5 architectures will estimate variance.
-
-4. **Cross-cloud mapping**: C-06 uses AWS `aws_s3_bucket_acl`. Azure equivalent is `storage_container` with `public_access_type = "blob"` or `"container"`. GCP is `storage_bucket_iam_member` with `role="roles/storage.objectViewer"` and `member="allUsers"`. Do we print three examples per card (one per cloud) or one canonical + QR to cloud-specific Rego? Current lean: one canonical (AWS) + QR links to three .rego files.
-
-5. **Print run size**: Break-even at ~50 decks ($450 print + $200 script dev). First run: 100 decks for conference handout + 20 for pilot raters.
+1. **Coverage:** Do the top-20 patterns cover >80% of real cloud misconfiguration incidents across AWS/Azure/GCP? (Test 5)
+2. **Severity sourcing:** Is there a countable incident dataset (e.g., Verizon DBIR, cloud provider transparency reports, public postmortem corpus) that can replace [est] weights with frequencies?
+3. **Inter-rater agreement:** What is Fleiss' κ when 3 engineers apply the deck to the same 3 architectures? (Test 3)
+4. **Paper-to-CI concordance:** What % of paper verdicts match machine verdicts in real reviews? (Test 4)
+5. **Scope creep:** Should the deck expand beyond configuration-text-decidable patterns (e.g., IAM conditions, cross-account trust chains)? Current rule: no.
+6. **Multi-cloud mapping:** Are predicates 1:1 portable across AWS/Azure/GCP, or does each card need provider-specific variants?
+7. **Regulatory mapping:** Can each card cite a specific control (SOC 2 CC6.1, PCI 1.2.1, NIST AC-6) for audit readiness?
 
 ## What makes it new
 
-| Dimension | Existing | ConfigSpec Cards |
-|-----------|----------|------------------|
-| Artifact | Checklist (PDF/Confluence), card game (training), CSPM (machine-only) | Signed, scoped, photographed paper deck — audit trail by default |
-| Scope enforcement | Implicit / missing | Explicit scope rows per card (account, region, resource type, reviewer, date) |
-| Predicate form | Natural language / Rego only | One-line formal predicate + hand-checkable example + machine rule (QR) |
-| Vendor drift | Silent breakage | CI gate parses provider schema; flags deprecated args before print |
-| Validation | None published | Inter-rater κ protocol + paper-vs-CI diff built into spec |
-| Portability | Cloud-specific tools | Pattern class (regex/parsable) is cloud-agnostic; Rego per cloud |
+| Existing thing | What it lacks | ConfigSpec Cards adds |
+|----------------|---------------|----------------------|
+| CSPM scanners (Wiz, Datadog, etc.) | Live credentials; machine-only output; no design-review artifact | Offline, zero-credential, paper artifact with explicit scope and Pass/Fail per pattern |
+| OPA/Rego policy libraries | Code-only; no forced scope, no tangible review record, no severity, no vendor-doc gate | Each rule gets a card: scope rows, severity, QR to rule, vendor-verified examples |
+| Cloud security checklists (CIS, CSA) | Narrative prose; no formal predicate; no hand-checkable vulnerable/fixed pair; no photo audit trail | One predicate + one vulnerable/fixed pair per card; checkbox verdict; photographable |
+| Cybersecurity card games (Elevation of Privilege, Control-Alt-Hack) | Game mechanics; fictional scenarios; not tied to actual IaC patterns | Real Terraform snippets; real Rego rules; real architecture review workflow |
+| Threat modeling (STRIDE, attack trees) | Abstract; no configuration-level predicates; no paper artifact per finding | Configuration-level predicates; one card = one checkable finding; deck = review record |
 
-The novelty is the **triple binding**: predicate ↔ example ↔ machine rule, with **scope rows** that force the reviewer to name the boundary, and a **vendor-doc gate** that prevents the deck from rotting as providers change. The κ protocol makes the deck's reliability measurable, not asserted.
+**Novelty claim:** The first offline, paper-based audit deck that binds a formal predicate, a vendor-verified vulnerable/fixed example pair, a severity weight, a QR-linked machine rule, and explicit scope/verdict fields into a single poker-size card — with a mandatory vendor-doc gate before print and a measurable inter-rater agreement threshold.
 
 ## Viability
 
 **Who it helps:**
-- Security engineers running threat-model / design reviews (offline, 30–45 min).
-- Compliance teams needing photographed evidence of configuration review.
-- Platform teams onboarding new services: deck defines the "must-check" patterns before Terraform merges.
+- Security engineers running offline design reviews (threat modeling, pre-deploy gates).
+- Compliance teams needing photographable evidence for SOC 2 / PCI / FedRAMP audits.
+- Platform teams onboarding new services — deck becomes a shared "definition of done" for config review.
+- Consultants / auditors who need a portable, zero-install review tool.
 
-**What it takes to build:**
-1. Finalize 20 predicates + examples (2 days).
-2. Write 20 Rego rules + 6 fixtures each (3 days).
-3. Build vendor-doc check script (2 days).
-4. Design card layout (InDesign / Affinity Publisher), generate QR codes (1 day).
-5. Print pilot run: 20 decks (~$200) for κ study (1 week turnaround).
-6. Run κ study with 6 engineers (2 weeks scheduling + 12 engineer-hours).
-7. Revise low-κ cards, print 100 decks (~$450).
+**What it takes to build (prototype, 2 weeks):**
+1. `cards.yaml` with 20 entries (predicate, snippets, severity, domain) — 4 hrs.
+2. Card generator (`gen_cards.py`, Jinja2 + WeasyPrint) — 8 hrs.
+3. Predicate checker (`check_cards.py`, shells out to `opa eval`) — 6 hrs.
+4. Vendor-doc verifier (`verify_docs.py`, parses `terraform providers schema -json`) — 12 hrs.
+5. Rego rule repo (20 `.rego` files, CI to test them) — 8 hrs.
+6. Severity worksheet (CSV, geometric mean formula) — 2 hrs.
+7. Print 1 prototype deck locally — $15, 1 day.
+8. Recruit 3 raters, run inter-rater test — 1 week calendar.
 
-**Rough cost:**
-- Dev time: ~8 days engineering + 1 day design = ~$12k internal.
-- Print pilot (20 decks): $200.
-- Print v1 (100 decks): $450.
-- κ study incentives: 6 × $150 = $900.
-- Total to v1 release: ~$13.5k.
+**Rough cost (prototype):**
+- Engineering: ~40 hrs (internal).
+- Print: $15–$30 for 1 deck.
+- OPA/terraform: free.
+- No cloud spend.
 
-**Easiest first test (this week):**
-- Pick 3 cards (C-06, C-11, C-15).
-- Write Rego + 3 pos / 3 neg fixtures each.
-- Run vendor-doc check against current AWS provider.
-- Hand-draw the 3 cards on index cards, run a 15-min review with 2 colleagues on a known Terraform module.
-- Time: 4 hours. If predicates are unambiguous and examples compile, proceed to full set.
+**Easiest first test (can run today):**
+Write `cards.yaml` with 3 cards (C-01, C-06, C-11). Run `gen_cards.py` → `deck.pdf`. Run `check_cards.py` → all 3 PASS. Run `verify_docs.py` → zero flags. If all three scripts pass, the pipeline works. Then expand to 20 cards.
 
-This is defensive security that lives on paper: no live credentials, no runtime, no hardware — just configuration text, a predicate, and a pen.
+**Mean under 50:** The prototype pipeline (generator + checker + verifier) is ~3 Python files, each < 50 lines of core logic (excluding CLI boilerplate). The card generator emits one PDF page per card; the checker runs 20 OPA evals; the verifier cross-references 20 snippets against 3 provider schemas. All checkable, all offline, all shareable without hardware.
