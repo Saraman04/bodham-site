@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Boundary Surprise at the Urban Fringe</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #0a0a0a; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+  canvas { display: block; }
+  #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .legend { pointer-events: auto; position: absolute; bottom: 24px; right: 24px; background: rgba(10,10,10,0.92); border: 1px solid rgba(255,255,255,0.12); padding: 16px 20px; border-radius: 4px; color: #e8e8e8; font-size: 12px; line-height: 1.6; max-width: 220px; backdrop-filter: blur(8px); }
+  .legend h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: #aaa; margin-bottom: 10px; font-weight: 500; }
+  .legend-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .legend-swatch { width: 18px; height: 18px; border-radius: 2px; flex-shrink: 0; }
+  .qr-wrap { pointer-events: auto; position: absolute; bottom: 24px; left: 24px; text-align: center; }
+  .qr-code { width: 100px; height: 100px; background: #fff; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #333; font-family: monospace; line-height: 1.3; }
+  .qr-caption { margin-top: 8px; font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 0.08em; }
+  .state-indicator { pointer-events: auto; position: absolute; top: 24px; left: 50%; transform: translateX(-50%); background: rgba(10,10,10,0.92); border: 1px solid rgba(255,255,255,0.12); padding: 10px 18px; border-radius: 100px; color: #e8e8e8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; display: flex; align-items: center; gap: 10px; backdrop-filter: blur(8px); }
+  .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 0.05s; }
+  .pulse-dot.active { opacity: 1; animation: pulseFlash 0.1s ease-out; }
+  @keyframes pulseFlash { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,0.8); } 100% { transform: scale(1.5); box-shadow: 0 0 12px 4px rgba(255,255,255,0); } }
+  .zone-label { position: absolute; font-size: 10px; text-transform: uppercase; letter-spacing: 0.15em; color: rgba(255,255,255,0.25); pointer-events: none; }
+  .zone-label.inside { top: 60px; left: 60px; }
+  .zone-label.outside { bottom: 60px; right: 60px; }
+  @media (max-width: 768px) {
+    .legend { bottom: 12px; right: 12px; left: 12px; max-width: none; font-size: 11px; padding: 12px; }
+    .qr-wrap { bottom: 12px; left: 12px; }
+    .qr-code { width: 80px; height: 80px; font-size: 7px; }
+    .state-indicator { top: 12px; left: 12px; right: 12px; transform: none; justify-content: center; padding: 8px 12px; font-size: 10px; }
+    .zone-label { font-size: 8px; }
+    .zone-label.inside { top: 45px; left: 12px; }
+    .zone-label.outside { bottom: 45px; right: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pulse-dot.active { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <div class="state-indicator" aria-live="polite">
+    <span class="pulse-dot" id="pulseDot"></span>
+    <span id="stateText">Standing at the boundary</span>
+  </div>
+  <div class="zone-label inside">HMDA Sectors — Inside</div>
+  <div class="zone-label outside">Informal Fringe — Outside</div>
+  <div class="qr-wrap">
+    <div class="qr-code" id="qrCode" role="img" aria-label="QR code linking to HRV field study data">QR
+      <svg width="100%" height="100%" viewBox="0 0 29 29" style="position:absolute;top:0;left:0;">
+        <rect width="29" height="29" fill="white"/>
+        <rect x="0" y="0" width="7" height="7" fill="black"/><rect x="22" y="0" width="7" height="7" fill="black"/><rect x="0" y="22" width="7" height="7" fill="black"/>
+        <rect x="1" y="1" width="5" height="5" fill="white"/><rect x="23" y="1" width="5" height="5" fill="white"/><rect x="1" y="23" width="5" height="5" fill="white"/>
+        <rect x="2" y="2" width="3" height="3" fill="black"/><rect x="24" y="2" width="3" height="3" fill="black"/><rect x="2" y="24" width="3" height="3" fill="black"/>
+        <rect x="10" y="0" width="1" height="1" fill="black"/><rect x="12" y="0" width="1" height="1" fill="black"/><rect x="16" y="0" width="1" height="1" fill="black"/><rect x="18" y="0" width="1" height="1" fill="black"/>
+        <rect x="0" y="10" width="1" height="1" fill="black"/><rect x="0" y="12" width="1" height="1" fill="black"/><rect x="0" y="16" width="1" height="1" fill="black"/><rect x="0" y="18" width="1" height="1" fill="black"/>
+        <rect x="28" y="10" width="1" height="1" fill="black"/><rect x="28" y="12" width="1" height="1" fill="black"/><rect x="28" y="16" width="1" height="1" fill="black"/><rect x="28" y="18" width="1" height="1" fill="black"/>
+        <rect x="10" y="28" width="1" height="1" fill="black"/><rect x="12" y="28" width="1" height="1" fill="black"/><rect x="16" y="28" width="1" height="1" fill="black"/><rect x="18" y="28" width="1" height="1" fill="black"/>
+        <rect x="8" y="8" width="13" height="13" fill="none" stroke="black" stroke-width="1"/>
+        <rect x="9" y="9" width="1" height="1" fill="black"/><rect x="11" y="9" width="1" height="1" fill="black"/><rect x="13" y="9" width="1" height="1" fill="black"/><rect x="15" y="9" width="1" height="1" fill="black"/><rect x="17" y="9" width="1" height="1" fill="black"/><rect x="19" y="9" width="1" height="1" fill="black"/><rect x="21" y="9" width="1" height="1" fill="black"/>
+        <rect x="9" y="11" width="1" height="1" fill="black"/><rect x="15" y="11" width="1" height="1" fill="black"/><rect x="21" y="11" width="1" height="1" fill="black"/>
+        <rect x="9" y="13" width="1" height="1" fill="black"/><rect x="11" y="13" width="1" height="1" fill="black"/><rect x="13" y="13" width="1" height="1" fill="black"/><rect x="15" y="13" width="1" height="1" fill="black"/><rect x="17" y="13" width="1" height="1" fill="black"/><rect x="19" y="13" width="1" height="1" fill="black"/><rect x="21" y="13" width="1" height="1" fill="black"/>
+        <rect x="9" y="15" width="1" height="1" fill="black"/><rect x="11" y="15" width="1" height="1" fill="black"/><rect x="21" y="15" width="1" height="1" fill="black"/>
+        <rect x="9" y="17" width="1" height="1" fill="black"/><rect x="11" y="17" width="1" height="1" fill="black"/><rect x="13" y="17" width="1" height="1" fill="black"/><rect x="15" y="17" width="1" height="1" fill="black"/><rect x="17" y="17" width="1" height="1" fill="black"/><rect x="19" y="17" width="1" height="1" fill="black"/><rect x="21" y="17" width="1" height="1" fill="black"/>
+        <rect x="9" y="19" width="1" height="1" fill="black"/><rect x="15" y="19" width="1" height="1" fill="black"/><rect x="21" y="19" width="1" height="1" fill="black"/>
+        <rect x="9" y="21" width="1" height="1" fill="black"/><rect x="11" y="21" width="1" height="1" fill="black"/><rect x="13" y="21" width="1" height="1" fill="black"/><rect x="15" y="21" width="1" height="1" fill="black"/><rect x="17" y="21" width="1" height="1" fill="black"/><rect x="19" y="21" width="1" height="1" fill="black"/><rect x="21" y="21" width="1" height="1" fill="black"/>
+      </svg>
+    </div>
+    <div class="qr-caption">HRV Field Study Ghatkesar 2023 (n=42)</div>
+  </div>
+  <div class="legend">
+    <h3>Map Legend</h3>
+    <div class="legend-row"><div class="legend-swatch" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border: 1px solid #2a2a4a;"></div><span>Satellite imagery base</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; border: 2px solid #fff; box-shadow: 0 0 8px #fff;"></div><span>Municipal boundary</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; background-image: repeating-linear-gradient(0deg, #4a90d9, #4a90d9 1px, transparent 1px, transparent 20px), repeating-linear-gradient(90deg, #4a90d9, #4a90d9 1px, transparent 1px, transparent 20px);"></div><span>HMDA sector grid</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; background-image: repeating-linear-gradient(45deg, #2ecc71, #2ecc71 1.5px, transparent 1.5px, transparent 40px);"></div><span>Water infrastructure</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; background-image: repeating-linear-gradient(135deg, #e74c3c, #e74c3c 1.5px, transparent 1.5px, transparent 60px);"></div><span>Bus transit routes</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: #3a2f2a; border-radius: 3px; border: 1px solid #5a4a3a;"></div><span>Tin roof clusters</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; width: 18px; height: 18px; position: relative;"><div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#e74c3c;font:bold 14px monospace;line-height:1;">×</div></div><span>Dry borewells</span></div>
+    <div class="legend-row"><div class="legend-swatch" style="background: transparent; background-image: repeating-linear-gradient(30deg, #8b6914, #8b6914 1px, transparent 1px, transparent 8px);"></div><span>Cattle paths</span></div>
+  </div>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const pulseDot = document.getElementById('pulseDot');
+  const stateText = document.getElementById('stateText');
+
+  // Configuration
+  const TILE_SIZE = 30; // cm in real world, mapped to pixels
+  const BOUNDARY_X_RATIO = 0.52; // boundary at 52% from left
+  const WORLD_W = 400; // cm (4m)
+  const WORLD_H = 300; // cm (3m)
+
+  // Audio
+  let audioCtx = null;
+  let oscillator = null;
+  let gainNode = null;
+  let audioEnabled = false;
+
+  // Vibration
+  let vibrationTimer = null;
+  let vibrationPattern = [0, 100, 9900]; // 0.1Hz: 100ms on, 9.9s off
+  let vibrationActive = false;
+  let vibrationEndTime = 0;
+
+  // Visual pulse
+  let visualPulseActive = false;
+  let visualPulseEndTime = 0;
+  let lastVisualPulse = 0;
+
+  // Interaction state
+  let pointerX = -1;
+  let pointerY = -1;
+  let lastZone = null; // 'inside' or 'outside'
+  let hasCrossed = false;
+  let isPointerDown = false;
+
+  // Map data structures
+  const sectors = []; // HMDA grid
+  const waterPipes = [];
+  const busRoutes = [];
+  const roofClusters = [];
+  const borewells = [];
+  const cattlePaths = [];
+
+  // Colors
+  const COLORS = {
+    satBase: ['#0d1117', '#11161d', '#0e141b', '#131a22'],
+    satNoise: ['#1a1f26', '#1e252d', '#161c23', '#202730'],
+    boundary: '#ffffff',
+    grid: '#4a90d9',
+    water: '#2ecc71',
+    bus: '#e74c3c',
+    roof: '#3a2f2a',
+    roofEdge: '#5a4a3a',
+    borewell: '#e74c3c',
+    cattle: '#8b6914',
+    flash: '#ffffff'
+  };
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.scale(dpr, dpr);
+    generateMap(w, h);
+  }
+
+  function generateMap(w, h) {
+    // Clear
+    sectors.length = 0;
+    waterPipes.length = 0;
+    busRoutes.length = 0;
+    roofClusters.length = 0;
+    borewells.length = 0;
+    cattlePaths.length = 0;
+
+    const bx = w * BOUNDARY_X_RATIO;
+
+    // Satellite base noise pattern (procedural)
+    // We'll render this directly in draw, not store
+
+    // HMDA Sectors (inside - left of boundary)
+    const sectorSize = Math.max(60, w / 12);
+    for (let x = sectorSize; x < bx; x += sectorSize) {
+      for (let y = sectorSize; y < h; y += sectorSize) {
+        if (Math.random() > 0.15) {
+          sectors.push({ x, y, w: sectorSize, h: sectorSize, rot: Math.random() * 0.02 - 0.01 });
+        }
+      }
+    }
+
+    // Water pipes (inside) - organic but grid-aligned
+    for (let i = 0; i < 8; i++) {
+      const startX = Math.random() * bx * 0.8;
+      const startY = Math.random() * h;
+      const points = [{ x: startX, y: startY }];
+      let cx = startX, cy = startY;
+      for (let s = 0; s < 6; s++) {
+        cx += (Math.random() - 0.5) * 120 + (Math.random() > 0.5 ? 80 : -80);
+        cy += (Math.random() - 0.5) * 80;
+        cx = Math.max(20, Math.min(bx - 20, cx));
+        cy = Math.max(20, Math.min(h - 20, cy));
+        points.push({ x: cx, y: cy });
+      }
+      waterPipes.push(points);
+    }
+
+    // Bus routes (inside) - straighter lines
+    for (let i = 0; i < 4; i++) {
+      const horizontal = Math.random() > 0.5;
+      if (horizontal) {
+        const y = Math.random() * h * 0.8 + h * 0.1;
+        busRoutes.push([{ x: 20, y }, { x: bx - 20, y }]);
+      } else {
+        const x = Math.random() * bx * 0.8 + 20;
+        busRoutes.push([{ x, y: 20 }, { x, y: h - 20 }]);
+      }
+    }
+
+    // Tin roof clusters (outside - right of boundary)
+    const clusterCount = 35;
+    for (let i = 0; i < clusterCount; i++) {
+      const cx = bx + Math.random() * (w - bx - 40) + 20;
+      const cy = Math.random() * (h - 40) + 20;
+      const count = 3 + Math.floor(Math.random() * 6);
+      const roofs = [];
+      for (let j = 0; j < count; j++) {
+        const angle = (j / count) * Math.PI * 2 + Math.random() * 0.3;
+        const r = 15 + Math.random() * 25;
+        roofs.push({
+          x: cx + Math.cos(angle) * r,
+          y: cy + Math.sin(angle) * r,
+          w: 12 + Math.random() * 10,
+          h: 8 + Math.random() * 8,
+          rot: angle + (Math.random() - 0.5) * 0.5
+        });
+      }
+      roofClusters.push(roofs);
+    }
+
+    // Dry borewells (outside)
+    for (let i = 0; i < 22; i++) {
+      borewells.push({
+        x: bx + Math.random() * (w - bx - 30) + 15,
+        y: Math.random() * (h - 30) + 15
+      });
+    }
+
+    // Cattle paths (outside) - meandering dashed lines
+    for (let i = 0; i < 7; i++) {
+      const points = [];
+      let cx = bx + Math.random() * (w - bx);
+      let cy = Math.random() * h;
+      points.push({ x: cx, y: cy });
+      for (let s = 0; s < 12; s++) {
+        cx += (Math.random() - 0.5) * 100;
+        cy += (Math.random() - 0.5) * 100;
+        cx = Math.max(bx + 10, Math.min(w - 10, cx));
+        cy = Math.max(10, Math.min(h - 10, cy));
+        points.push({ x: cx, y: cy });
+      }
+      cattlePaths.push(points);
+    }
+  }
+
+  function drawSatelliteBase(w, h, bx) {
+    // Dark base
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#0a0e12');
+    grad.addColorStop(0.5, '#0d1117');
+    grad.addColorStop(1, '#0e141b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Procedural noise texture
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        // Simple noise
+        const n = ((Math.sin(x * 0.07) * 123.456 + Math.cos(y * 0.05) * 789.012) % 1) * 255;
+        const zone = x < bx ? 0 : 1;
+        const baseVal = zone === 0 ? 18 : 14;
+        const variation = (n / 255 - 0.5) * 8;
+        const val = Math.max(0, Math.min(255, baseVal + variation));
+        data[i] = data[i + 1] = data[i + 2] = val;
+        data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    // Subtle large-scale gradients for satellite feel
+    ctx.globalCompositeOperation = 'overlay';
+    const g1 = ctx.createRadialGradient(w * 0.3, h * 0.4, 0, w * 0.3, h * 0.4, Math.max(w, h) * 0.8);
+    g1.addColorStop(0, 'rgba(30,40,50,0.15)');
+    g1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, w, h);
+
+    const g2 = ctx.createRadialGradient(w * 0.7, h * 0.6, 0, w * 0.7, h * 0.6, Math.max(w, h) * 0.7);
+    g2.addColorStop(0, 'rgba(25,35,30,0.12)');
+    g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawSectors(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(0, 0, bx, h);
+    ctx.strokeStyle = COLORS.grid;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.35;
+    sectors.forEach(s => {
+      ctx.save();
+      ctx.translate(s.x + s.w / 2, s.y + s.h / 2);
+      ctx.rotate(s.rot);
+      ctx.strokeRect(-s.w / 2 + 2, -s.h / 2 + 2, s.w - 4, s.h - 4);
+      // Subdivisions
+      ctx.beginPath();
+      ctx.moveTo(-s.w / 2 + 2, 0);
+      ctx.lineTo(s.w / 2 - 2, 0);
+      ctx.moveTo(0, -s.h / 2 + 2);
+      ctx.lineTo(0, s.h / 2 - 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function drawWaterPipes(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(0, 0, bx, h);
+    ctx.strokeStyle = COLORS.water;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.28;
+    ctx.setLineDash([8, 12]);
+    waterPipes.forEach(pts => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        const xc = (pts[i - 1].x + pts[i].x) / 2;
+        const yc = (pts[i - 1].y + pts[i].y) / 2;
+        ctx.quadraticCurveTo(pts[i - 1].x, pts[i - 1].y, xc, yc);
+      }
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawBusRoutes(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(0, 0, bx, h);
+    ctx.strokeStyle = COLORS.bus;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.3;
+    ctx.setLineDash([15, 10]);
+    busRoutes.forEach(pts => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawRoofClusters(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(bx, 0, w - bx, h);
+    roofClusters.forEach(cluster => {
+      cluster.forEach(r => {
+        ctx.save();
+        ctx.translate(r.x, r.y);
+        ctx.rotate(r.rot);
+        // Roof base
+        const grad = ctx.createLinearGradient(-r.w / 2, -r.h / 2, r.w / 2, r.h / 2);
+        grad.addColorStop(0, '#3a2f2a');
+        grad.addColorStop(0.5, '#2d2420');
+        grad.addColorStop(1, '#1f1a17');
+        ctx.fillStyle = grad;
+        ctx.fillRect(-r.w / 2, -r.h / 2, r.w, r.h);
+        // Edge highlight
+        ctx.strokeStyle = COLORS.roofEdge;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.4;
+        ctx.strokeRect(-r.w / 2, -r.h / 2, r.w, r.h);
+        // Ridge line
+        ctx.beginPath();
+        ctx.moveTo(-r.w / 2 * 0.7, 0);
+        ctx.lineTo(r.w / 2 * 0.7, 0);
+        ctx.strokeStyle = '#4a3a2a';
+        ctx.lineWidth = 0.8;
+        ctx.globalAlpha = 0.3;
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
+    ctx.restore();
+  }
+
+  function drawBorewells(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(bx, 0, w - bx, h);
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    borewells.forEach(b => {
+      // Red X
+      ctx.fillStyle = COLORS.borewell;
+      ctx.globalAlpha = 0.85;
+      ctx.fillText('×', b.x, b.y);
+      // Subtle glow
+      ctx.globalAlpha = 0.15;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.borewell;
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawCattlePaths(w, h, bx) {
+    ctx.save();
+    ctx.clipRect(bx, 0, w - bx, h);
+    ctx.strokeStyle = COLORS.cattle;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.22;
+    cattlePaths.forEach(pts => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        const xc = (pts[i - 1].x + pts[i].x) / 2;
+        const yc = (pts[i - 1].y + pts[i].y) / 2;
+        ctx.quadraticCurveTo(pts[i - 1].x, pts[i - 1].y, xc, yc);
+      }
+      ctx.stroke();
+      // Dashed overlay
+      ctx.setLineDash([6, 10]);
+      ctx.globalAlpha = 0.15;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.22;
+    });
+    ctx.restore();
+  }
+
+  function drawBoundary(w, h, bx, flashAlpha) {
+    ctx.save();
+    // Main boundary line
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, 'rgba(255,255,255,0.6)');
+    gradient.addColorStop(0.5, 'rgba(255,255,255,1)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0.6)');
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(bx, 0);
+    ctx.lineTo(bx, h);
+    ctx.stroke();
+
+    // Pulsing glow
+    if (flashAlpha > 0) {
+      ctx.shadowBlur = 30;
+      ctx.strokeStyle = `rgba(255,255,255,${flashAlpha})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      ctx.lineTo(bx, h);
+      ctx.stroke();
+    }
+
+    // Subtle dashes along boundary
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 16]);
+    ctx.beginPath();
+    ctx.moveTo(bx, 0);
+    ctx.lineTo(bx, h);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawPointerIndicator(w, h, bx) {
+    if (pointerX < 0) return;
+    const zone = pointerX < bx ? 'inside' : 'outside';
+    const isBoundary = Math.abs(pointerX - bx) < 20;
+    
+    ctx.save();
+    // Footprint circle
+    ctx.globalAlpha = isBoundary ? 0.6 : 0.3;
+    ctx.fillStyle = zone === 'inside' ? '#4a90d9' : '#8b6914';
+    ctx.beginPath();
+    ctx.arc(pointerX, pointerY, 18, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Pulse ring at boundary
+    if (isBoundary) {
+      const t = Date.now() / 1000;
+      const r = 22 + Math.sin(t * 6) * 4;
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pointerX, pointerY, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw(w, h) {
+    const bx = w * BOUNDARY_X_RATIO;
+    const now = Date.now();
+
+    // Flash calculation
+    let flashAlpha = 0;
+    if (visualPulseActive && now < visualPulseEndTime) {
+      const cyclePos = (now % 10000) / 10000; // 10 second cycle
+      if (cyclePos < 0.01) { // 100ms flash
+        flashAlpha = 1 - cyclePos / 0.01;
+        if (!pulseDot.classList.contains('active')) pulseDot.classList.add('active');
+      } else {
+        pulseDot.classList.remove('active');
+      }
+    } else {
+      visualPulseActive = false;
+      pulseDot.classList.remove('active');
+    }
+
+    // Clear
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Layers
+    drawSatelliteBase(w, h, bx);
+    drawSectors(w, h, bx);
+    drawWaterPipes(w, h, bx);
+    drawBusRoutes(w, h, bx);
+    drawRoofClusters(w, h, bx);
+    drawBorewells(w, h, bx);
+    drawCattlePaths(w, h, bx);
+    drawBoundary(w, h, bx, flashAlpha);
+    drawPointerIndicator(w, h, bx);
+  }
+
+  function animate() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    draw(w, h);
+    requestAnimationFrame(animate);
+  }
+
+  // Audio
+  function initAudio() {
+    if (audioEnabled) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    oscillator = audioCtx.createOscillator();
+    gainNode = audioCtx.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 31.5;
+    gainNode.gain.value = 0;
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscillator.start();
+    audioEnabled = true;
+  }
+
+  function triggerAudioPulse() {
+    if (!audioEnabled) return;
+    const now = audioCtx.currentTime;
+    gainNode.gain.cancelScheduledValues(now);
+    gainNode.gain.setValueAtTime(0, now);
+    gainNode.gain.linearRampToValueAtTime(0.15, now + 0.02); // 85dB approx
+    gainNode.gain.linearRampToValueAtTime(0, now + 0.1);
+  }
+
+  function stopAudio() {
+    if (!audioEnabled) return;
+    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+  }
+
+  // Vibration
+  function triggerVibration() {
+    if (!('vibrate' in navigator)) return;
+    vibrationActive = true;
+    vibrationEndTime = Date.now() + 30000; // 30 seconds
+    runVibrationPattern();
+  }
+
+  function runVibrationPattern() {
+    if (!vibrationActive || Date.now() >= vibrationEndTime) {
+      vibrationActive = false;
+      return;
+    }
+    navigator.vibrate(100);
+    setTimeout(runVibrationPattern, 10000); // 0.1Hz = 10s interval
+  }
+
+  function stopVibration() {
+    vibrationActive = false;
+    if ('vibrate' in navigator) navigator.vibrate(0);
+  }
+
+  // Boundary crossing logic
+  function checkBoundaryCross(x) {
+    const bx = canvas.clientWidth * BOUNDARY_X_RATIO;
+    const zone = x < bx ? 'inside' : 'outside';
+    
+    if (lastZone !== null && zone !== lastZone) {
+      // Crossed!
+      hasCrossed = true;
+      visualPulseActive = true;
+      visualPulseEndTime = Date.now() + 30000;
+      triggerVibration();
+      triggerAudioPulse();
+      stateText.textContent = 'Boundary crossed — prediction error signal active';
+      
+      // Schedule stop after 30s
+      setTimeout(() => {
+        if (visualPulseActive && Date.now() >= visualPulseEndTime) {
+          visualPulseActive = false;
+          stopAudio();
+          stopVibration();
+          stateText.textContent = 'Standing at the boundary';
+        }
+      }, 30000);
+    }
+    lastZone = zone;
+  }
+
+  // Interaction
+  function handlePointer(e, down) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    pointerX = x;
+    pointerY = y;
+    isPointerDown = down;
+    if (down) {
+      initAudio();
+      checkBoundaryCross(x);
+    }
+  }
+
+  canvas.addEventListener('mousedown', e => handlePointer(e, true));
+  canvas.addEventListener('mousemove', e => handlePointer(e, isPointerDown));
+  canvas.addEventListener('mouseup', e => handlePointer(e, false));
+  canvas.addEventListener('mouseleave', () => { pointerX = -1; isPointerDown = false; });
+
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    handlePointer({ clientX: touch.clientX, clientY: touch.clientY }, true);
+  }, { passive: false });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    handlePointer({ clientX: touch.clientX, clientY: touch.clientY }, true);
+  }, { passive: false });
+  canvas.addEventListener('touchend', e => {
+    pointerX = -1;
+    isPointerDown = false;
+  });
+
+  // Reset crossing when stepping back
+  function checkStepBack() {
+    if (!hasCrossed) return;
+    const bx = canvas.clientWidth * BOUNDARY_X_RATIO;
+    const zone = pointerX < bx ? 'inside' : 'outside';
+    // If they've moved away from boundary (>50px) and are stationary
+    if (pointerX >= 0 && Math.abs(pointerX - bx) > 50) {
+      // Allow re-triggering if they cross again
+      hasCrossed = false;
+    }
+  }
+  setInterval(checkStepBack, 500);
+
+  // Init
+  window.addEventListener('resize', resize);
+  resize();
+  animate();
+
+  // Initial state
+  stateText.textContent = 'Touch or drag to walk the boundary';
+})();
+</script>
+</body>
+</html>
