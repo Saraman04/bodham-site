@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Troyes Clearing Matrix (The Noise Cleared, Part 7)</title>
+<style>
+  :root {
+    --amber: #ffb726;
+    --amber-dim: #7a4f0b;
+    --amber-glow: rgba(255, 183, 38, 0.45);
+    --amber-bg: #090602;
+    --oak: #1c140d;
+    --oak-deep: #0f0b07;
+    --brass: #b89758;
+    --brass-shadow: #543f1b;
+    --stone: #111417;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body, html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--stone);
+    font-family: "Courier New", Courier, monospace, serif;
+    color: var(--amber);
+  }
+
+  #vault {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: 
+      radial-gradient(circle at 50% 30%, rgba(30, 24, 18, 0.6) 0%, rgba(10, 8, 6, 0.95) 70%, #050505 100%),
+      linear-gradient(to bottom, #09090b 0%, #15110d 60%, #0c0805 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+  }
+
+  /* Ambient Stone & Leaded Glass overlay */
+  #rain-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.32;
+    z-index: 1;
+  }
+
+  header {
+    z-index: 2;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .sub-title {
+    font-size: 10px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #8c7353;
+  }
+
+  .main-title {
+    font-size: 15px;
+    letter-spacing: 0.2em;
+    font-weight: 600;
+    color: #e4c590;
+    text-shadow: 0 0 10px rgba(228, 197, 144, 0.25);
+  }
+
+  .temp-tag {
+    font-size: 9px;
+    color: #5d6368;
+    letter-spacing: 0.15em;
+  }
+
+  /* Central CRT Enclosure */
+  #crt-frame {
+    position: relative;
+    z-index: 2;
+    width: min(880px, 94vw);
+    height: min(440px, 52vh);
+    background: #080604;
+    border-radius: 20px;
+    border: 4px solid #231c15;
+    box-shadow: 
+      inset 0 0 40px rgba(0,0,0,0.95),
+      0 12px 30px rgba(0,0,0,0.85),
+      0 0 0 2px #3c2f21;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #crt-frame::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.4) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+    background-size: 100% 3px, 4px 100%;
+    pointer-events: none;
+    z-index: 10;
+    border-radius: 16px;
+  }
+
+  #crt-screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(ellipse at center, #170f03 0%, #080501 85%);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 14px;
+    overflow: hidden;
+  }
+
+  .crt-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--amber-dim);
+    padding-bottom: 4px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--amber);
+    text-shadow: 0 0 4px var(--amber-glow);
+  }
+
+  .ledger-columns {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 140px 1fr;
+    gap: 8px;
+    margin-top: 6px;
+    min-height: 0;
+  }
+
+  .ledger-pane {
+    display: flex;
+    flex-direction: column;
+    font-size: 11px;
+    line-height: 1.35;
+    overflow: hidden;
+  }
+
+  .pane-title {
+    font-weight: bold;
+    color: #eec170;
+    margin-bottom: 4px;
+    border-bottom: 1px dashed rgba(255, 183, 38, 0.25);
+    padding-bottom: 2px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+
+  .ledger-rows {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10px;
+    opacity: 0.88;
+  }
+
+  .ledger-row {
+    display: flex;
+    justify-content: space-between;
+    white-space: nowrap;
+  }
+
+  .center-matrix {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    border-left: 1px solid rgba(255, 183, 38, 0.15);
+    border-right: 1px solid rgba(255, 183, 38, 0.15);
+    padding: 0 6px;
+    text-align: center;
+  }
+
+  #scope-canvas {
+    width: 100%;
+    height: 120px;
+    border: 1px solid rgba(255, 183, 38, 0.2);
+    background: rgba(10, 6, 2, 0.6);
+    border-radius: 4px;
+  }
+
+  .metric-box {
+    width: 100%;
+    padding: 3px 0;
+    border-top: 1px dashed rgba(255, 183, 38, 0.2);
+    font-size: 9px;
+    letter-spacing: 0.05em;
+  }
+
+  .metric-value {
+    font-size: 12px;
+    font-weight: bold;
+    color: #fff1c7;
+    margin-top: 1px;
+    text-shadow: 0 0 6px var(--amber-glow);
+  }
+
+  .status-banner {
+    margin-top: 4px;
+    padding: 3px 6px;
+    font-size: 9.5px;
+    text-align: center;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    background: rgba(255, 183, 38, 0.08);
+    border: 1px solid var(--amber-dim);
+    border-radius: 3px;
+  }
+
+  .status-locked {
+    background: rgba(80, 200, 120, 0.15);
+    border-color: #50c878;
+    color: #bbf7d0;
+    text-shadow: 0 0 6px rgba(80, 200, 120, 0.6);
+  }
+
+  /* Oak Trestle Bench & Brass Controls */
+  #oak-table {
+    z-index: 2;
+    width: min(920px, 96vw);
+    background: linear-gradient(to bottom, #1d140b, #100b06);
+    border-radius: 12px;
+    border-top: 3px solid #3d2a17;
+    border-bottom: 4px solid #080503;
+    box-shadow: 0 -4px 18px rgba(0,0,0,0.8), inset 0 2px 6px rgba(255,200,120,0.06);
+    padding: 10px 16px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .forearm-pad {
+    flex: 1;
+    max-width: 200px;
+    background: radial-gradient(ellipse at 50% 40%, #201710 0%, #0d0905 100%);
+    border: 2px solid #3d2c1c;
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.8);
+    transition: border-color 0.2s;
+  }
+
+  .forearm-pad:hover, .forearm-pad.active {
+    border-color: var(--brass);
+  }
+
+  .pad-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: #a38d72;
+    text-transform: uppercase;
+  }
+
+  .pad-pulse-bar {
+    width: 100%;
+    height: 6px;
+    background: #090603;
+    border-radius: 3px;
+    margin: 6px 0 3px;
+    overflow: hidden;
+    border: 1px solid #332314;
+  }
+
+  .pad-pulse-fill {
+    width: 0%;
+    height: 100%;
+    background: var(--amber);
+    transition: width 0.05s linear;
+  }
+
+  .pad-status {
+    font-size: 8px;
+    color: #7d6b54;
+    letter-spacing: 0.05em;
+  }
+
+  /* Brass Rotary Dials */
+  .dial-assembly {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .dial-housing {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #7a633a 0%, #3a2b13 70%, #1e160a 100%);
+    border: 2px solid #aa8c4c;
+    box-shadow: 
+      0 6px 12px rgba(0,0,0,0.7),
+      inset 0 2px 4px rgba(255,230,160,0.4),
+      inset 0 -3px 6px rgba(0,0,0,0.8);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .dial-housing:active {
+    cursor: grabbing;
+  }
+
+  .dial-face {
+    position: absolute;
+    top: 6px; left: 6px; right: 6px; bottom: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 45% 45%, #423218 0%, #1c1409 100%);
+    border: 1px dashed rgba(212, 175, 55, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center;
+  }
+
+  .dial-notch {
+    position: absolute;
+    top: 3px;
+    width: 3px;
+    height: 12px;
+    background: #ffebaa;
+    border-radius: 2px;
+    box-shadow: 0 0 5px rgba(255, 235, 170, 0.9);
+  }
+
+  .dial-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: #c9ad7d;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .dial-readout {
+    font-size: 9px;
+    color: #e2c185;
+    font-family: monospace;
+  }
+
+  /* Bottom Controls / Help */
+  footer {
+    z-index: 2;
+    width: 100%;
+    max-width: 880px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    color: #64584b;
+    padding-top: 2px;
+  }
+
+  .audio-toggle {
+    background: rgba(30, 22, 14, 0.8);
+    border: 1px solid #4a3620;
+    color: #bfa379;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    transition: all 0.2s;
+  }
+
+  .audio-toggle:hover {
+    border-color: var(--brass);
+    color: #f7d59b;
+  }
+
+  @media (max-width: 680px) {
+    #crt-frame { height: 50vh; }
+    .ledger-columns { grid-template-columns: 1fr; gap: 4px; }
+    .ledger-pane.flemish, .ledger-pane.italian { display: none; }
+    .center-matrix { border: none; }
+    .forearm-pad { display: none; }
+    .main-title { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div id="vault">
+  <canvas id="rain-canvas"></canvas>
+
+  <header>
+    <span class="sub-title">Fair of Champagne &bull; Troyes &bull; Anno Domini 1284</span>
+    <h1 class="main-title">THE TROYES CLEARING MATRIX</h1>
+    <span class="temp-tag">VAULT TEMPERATURE: 16.0 &deg;C &bull; AMBIENT NOISE: 38 dBA &bull; 04:00 A.M.</span>
+  </header>
+
+  <main id="crt-frame">
+    <div id="crt-screen">
+      <div class="crt-header">
+        <span>BILATERAL NETTING ENGINE [P3-PHOSPHOR]</span>
+        <span id="net-phase">&Delta;&phi; = +0.482 &radic;s</span>
+        <span id="fair-state">CLEARING WINDOW CLOSING</span>
+      </div>
+
+      <div class="ledger-columns">
+        <!-- Left: Ypres Wool Merchant -->
+        <section class="ledger-pane flemish">
+          <div class="pane-title">YPRES: JEHAN DE STEENWOORDE (WOOL)</div>
+          <div class="ledger-rows" id="ypres-rows">
+            <!-- Dynamic debit entries -->
+          </div>
+        </section>
+
+        <!-- Center: Cross-Correlogram & Mutual Netting -->
+        <section class="center-matrix">
+          <canvas id="scope-canvas"></canvas>
+          <div class="metric-box">
+            <div>MUTUAL RESIDUAL VARIANCE</div>
+            <div class="metric-value" id="variance-val">142.85 s.t.</div>
+          </div>
+          <div class="metric-box">
+            <div>NET SPECIE CARRIED</div>
+            <div class="metric-value" id="specie-val">48 Liv. 12 s.</div>
+          </div>
+          <div class="status-banner" id="status-box">UNSETTLED LIABILITIES &bull; JITTER HIGH</div>
+        </section>
+
+        <!-- Right: Lucca Silk Factor -->
+        <section class="ledger-pane italian">
+          <div class="pane-title">LUCCA: BONEFACIO GUIDICCIONI (SILK)</div>
+          <div class="ledger-rows" id="lucca-rows">
+            <!-- Dynamic credit entries -->
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="oak-table">
+    <!-- Left Forearm / Haptic pad -->
+    <div class="forearm-pad" id="pad-left" title="Rest left wrist: bone-conduction impulse">
+      <span class="pad-label">Left Wrist: Ypres</span>
+      <div class="pad-pulse-bar"><div class="pad-pulse-fill" id="fill-left"></div></div>
+      <span class="pad-status" id="stat-left">TRAIN A: 14.2 Hz</span>
+    </div>
+
+    <!-- Left Dial -->
+    <div class="dial-assembly">
+      <span class="dial-label">DIAL I &bull; DELAY</span>
+      <div class="dial-housing" id="dial-1" data-dial="0">
+        <div class="dial-face" id="dial-face-1">
+          <div class="dial-notch"></div>
+        </div>
+      </div>
+      <span class="dial-readout" id="dial-read-1">&tau; = 184 ms</span>
+    </div>
+
+    <!-- Right Dial -->
+    <div class="dial-assembly">
+      <span class="dial-label">DIAL II &bull; PHASE</span>
+      <div class="dial-housing" id="dial-2" data-dial="1">
+        <div class="dial-face" id="dial-face-2">
+          <div class="dial-notch"></div>
+        </div>
+      </div>
+      <span class="dial-readout" id="dial-read-2">&theta; = 246&deg;</span>
+    </div>
+
+    <!-- Right Forearm / Haptic pad -->
+    <div class="forearm-pad" id="pad-right" title="Rest right wrist: bone-conduction impulse">
+      <span class="pad-label">Right Wrist: Lucca</span>
+      <div class="pad-pulse-bar"><div class="pad-pulse-fill" id="fill-right"></div></div>
+      <span class="pad-status" id="stat-right">TRAIN B: 14.2 Hz</span>
+    </div>
+  </div>
+
+  <footer>
+    <span>DRAG BRASS DIALS TO ALIGN NEURAL PHASES &bull; LOCK &Delta;&phi; &rarr; 0 TO CANCEL COIN TRANSPORT</span>
+    <button class="audio-toggle" id="audio-btn">START AUDIO (RAIN &amp; TAPS)</button>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // --- Ledger netted entries generation ---
+  const ypresItems = [
+    ["12 Bales Tournai Sayes", "-140 l. 10 s."],
+    ["Dyeing vats woad charge", "-28 l. 04 s."],
+    ["Transport via Somme barks", "-12 l. 15 s."],
+    ["Arras uncarded fleece 80 st.", "-94 l. 00 s."],
+    ["Fair hall stallage toll", "-03 l. 08 s."],
+    ["Wool sacks Ghent staple", "-112 l. 06 s."],
+    ["Brokers fee (Campsores)", "-05 l. 12 s."],
+    ["Lille combed yarn lot 4", "-44 l. 18 s."],
+    ["Warehousing Rue St. Jean", "-08 l. 02 s."]
+  ];
+
+  const luccaItems = [
+    ["6 Bolts Damask Gold Brocade", "+138 l. 00 s."],
+    ["Raw Persian Silk 20 lib.", "+32 l. 10 s."],
+    ["Venetian alum barrels", "+18 l. 05 s."],
+    ["Tyrian purple samite", "+88 l. 12 s."],
+    ["Letters of exchange credit", "+06 l. 14 s."],
+    ["Lucca silver thread skeins", "+109 l. 08 s."],
+    ["Net sea transport Genoa", "+09 l. 06 s."],
+    ["Gilded taffeta bales", "+41 l. 15 s."],
+    ["Consulate indemnity dues", "+03 l. 15 s."]
+  ];
+
+  const ypresEl = document.getElementById('ypres-rows');
+  const luccaEl = document.getElementById('lucca-rows');
+
+  ypresItems.forEach(([desc, amt]) => {
+    const r = document.createElement('div');
+    r.className = 'ledger-row';
+    r.innerHTML = `<span>${desc}</span><span>${amt}</span>`;
+    ypresEl.appendChild(r);
+  });
+
+  luccaItems.forEach(([desc, amt]) => {
+    const r = document.createElement('div');
+    r.className = 'ledger-row';
+    r.innerHTML = `<span>${desc}</span><span>${amt}</span>`;
+    luccaEl.appendChild(r);
+  });
+
+  // --- System State & Math ---
+  let dial1Angle = 65;  // 0 to 360
+  let dial2Angle = 210; // 0 to 360
+  let isLocked = false;
+  let lockTightness = 0; // 0 to 1
+  let phaseOffset = 0.5;
+  let audioCtx = null;
+  let rainNode = null;
+  let tapGainNode = null;
+  let isAudioActive = false;
+
+  // Canvas references
+  const rainCanvas = document.getElementById('rain-canvas');
+  const rCtx = rainCanvas.getContext('2d');
+  const scopeCanvas = document.getElementById('scope-canvas');
+  const sCtx = scopeCanvas.getContext('2d');
+
+  function resizeCanvases() {
+    rainCanvas.width = window.innerWidth;
+    rainCanvas.height = window.innerHeight;
+    scopeCanvas.width = scopeCanvas.clientWidth * (window.devicePixelRatio || 1);
+    scopeCanvas.height = scopeCanvas.clientHeight * (window.devicePixelRatio || 1);
+  }
+  window.addEventListener('resize', resizeCanvases);
+  resizeCanvases();
+
+  // --- Rain simulation on Leaded Glass ---
+  const raindrops = [];
+  for (let i = 0; i < 90; i++) {
+    raindrops.push({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      len: 12 + Math.random() * 22,
+      speed: 4 + Math.random() * 7,
+      slant: -1.8 + Math.random() * 0.6,
+      alpha: 0.15 + Math.random() * 0.35
+    });
+  }
+
+  function drawRain() {
+    rCtx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+    rCtx.strokeStyle = 'rgba(215, 230, 245, 0.4)';
+    rCtx.lineWidth = 1.1;
+    rCtx.beginPath();
+    for (let p of raindrops) {
+      rCtx.moveTo(p.x, p.y);
+      rCtx.lineTo(p.x + p.slant * p.len * 0.2, p.y + p.len);
+      p.x += p.slant * (p.speed * 0.3);
+      p.y += p.speed;
+      if (p.y > rainCanvas.height) {
+        p.y = -20;
+        p.x = Math.random() * (rainCanvas.width + 100);
+      }
+    }
+    rCtx.stroke();
+  }
+
+  // --- Scope & Spike Train Simulation ---
+  let simTime = 0;
+  const spikeBufferA = new Array(80).fill(0);
+  const spikeBufferB = new Array(80).fill(0);
+
+  function updatePhysics(dt) {
+    simTime += dt;
+    
+    // Phase calculation: dial1 modulates coarse delay, dial2 modulates fine phase
+    const target1 = 180; // target sweet spot for dial 1
+    const target2 = 180; // target sweet spot for dial 2
+    
+    const d1 = (dial1Angle - target1) / 180;
+    const d2 = (dial2Angle - target2) / 180;
+    
+    // Combined phase difference normalized to [-1, 1]
+    phaseOffset = Math.sin((dial1Angle - dial2Angle) * Math.PI / 180 * 0.8) * 0.6 + (d1 + d2) * 0.25;
+    const rawDist = Math.abs(phaseOffset);
+    
+    // Locking range
+    if (rawDist < 0.045) {
+      isLocked = true;
+      lockTightness = Math.min(1, lockTightness + dt * 3.5);
+    } else {
+      isLocked = false;
+      lockTightness = Math.max(0, lockTightness - dt * 4.0);
+    }
+
+    // Update readouts
+    const delayMs = Math.round((dial1Angle / 360) * 320);
+    const phaseDeg = Math.round(dial2Angle);
+    document.getElementById('dial-read-1').innerHTML = `&tau; = ${delayMs} ms`;
+    document.getElementById('dial-read-2').innerHTML = `&theta; = ${phaseDeg}&deg;`;
+
+    const netPhaseEl = document.getElementById('net-phase');
+    const effectiveDelta = (phaseOffset * (1 - lockTightness * 0.98)).toFixed(4);
+    netPhaseEl.innerHTML = `&Delta;&phi; = ${effectiveDelta > 0 ? '+' : ''}${effectiveDelta} &radic;s`;
+
+    const varEl = document.getElementById('variance-val');
+    const specEl = document.getElementById('specie-val');
+    const statusEl = document.getElementById('status-box');
+    const stateEl = document.getElementById('fair-state');
+
+    if (lockTightness > 0.8) {
+      const residual = (0.00).toFixed(2);
+      varEl.innerHTML = `${residual} s.t.`;
+      specEl.innerHTML = `<span style="color:#50c878;">0 Liv. 0 s. 0 d. [NIL]</span>`;
+      statusEl.innerHTML = `&bull; PHASE LOCKED &bull; ZERO SPECIE CLEARED`;
+      statusEl.className = 'status-banner status-locked';
+      stateEl.innerHTML = 'BILATERAL NETTING COMPLETE';
+      stateEl.style.color = '#50c878';
+    } else {
+      const variance = (Math.max(0.04, rawDist * 220)).toFixed(2);
+      const livreRem = Math.floor(rawDist * 110) + 1;
+      const sousRem = Math.floor((rawDist * 730) % 20);
+      varEl.innerHTML = `${variance} s.t.`;
+      specEl.innerHTML = `${livreRem} Liv. ${sousRem} s.`;
+      statusEl.innerHTML = `UNSETTLED LIABILITIES &bull; JITTER HIGH`;
+      statusEl.className = 'status-banner';
+      stateEl.innerHTML = 'CLEARING WINDOW CLOSING';
+      stateEl.style.color = 'var(--amber)';
+    }
+
+    // Visual wrist pulses
+    const pulseFreq = 14.0;
+    const jitter = (1 - lockTightness) * (Math.random() * 0.4 - 0.2);
+    const pA = Math.max(0, Math.sin(simTime * pulseFreq * 2 * Math.PI));
+    const pB = Math.max(0, Math.sin((simTime * pulseFreq + phaseOffset) * 2 * Math.PI + jitter));
+    
+    // If locked, tactile vibration cancels completely into stillness!
+    const hapticAmpA = pA * (1 - lockTightness * 0.96);
+    const hapticAmpB = pB * (1 - lockTightness * 0.96);
+
+    document.getElementById('fill-left').style.width = `${Math.pow(hapticAmpA, 3) * 100}%`;
+    document.getElementById('fill-right').style.width = `${Math.pow(hapticAmpB, 3) * 100}%`;
+
+    // Stochastic spike update for cross-correlogram
+    if (Math.random() < 0.35) {
+      spikeBufferA.shift();
+      spikeBufferA.push(Math.random() > 0.5 ? 1 : 0);
+    } else {
+      spikeBufferA.shift();
+      spikeBufferA.push(0);
+    }
+
+    if (Math.random() < 0.35) {
+      spikeBufferB.shift();
+      // When locked, train B matches train A exactly
+      if (lockTightness > 0.7) {
+        spikeBufferB.push(spikeBufferA[spikeBufferA.length - 1]);
+      } else {
+        spikeBufferB.push(Math.random() > 0.5 ? 1 : 0);
+      }
+    } else {
+      spikeBufferB.shift();
+      spikeBufferB.push(0);
+    }
+  }
+
+  function drawScope() {
+    const w = scopeCanvas.width;
+    const h = scopeCanvas.height;
+    sCtx.clearRect(0, 0, w, h);
+
+    // Grid lines
+    sCtx.strokeStyle = 'rgba(255, 183, 38, 0.12)';
+    sCtx.lineWidth = 1;
+    sCtx.beginPath();
+    sCtx.moveTo(0, h * 0.33); sCtx.lineTo(w, h * 0.33);
+    sCtx.moveTo(0, h * 0.66); sCtx.lineTo(w, h * 0.66);
+    sCtx.moveTo(w * 0.5, 0); sCtx.lineTo(w * 0.5, h);
+    sCtx.stroke();
+
+    // Spike train A (Top amber raster)
+    sCtx.fillStyle = '#ffb020';
+    const step = w / spikeBufferA.length;
+    for (let i = 0; i < spikeBufferA.length; i++) {
+      if (spikeBufferA[i] > 0) {
+        sCtx.fillRect(i * step, h * 0.12, Math.max(2, step * 0.6), h * 0.18);
+      }
+    }
+
+    // Spike train B (Middle raster)
+    sCtx.fillStyle = '#e5a020';
+    for (let i = 0; i < spikeBufferB.length; i++) {
+      if (spikeBufferB[i] > 0) {
+        sCtx.fillRect(i * step, h * 0.44, Math.max(2, step * 0.6), h * 0.18);
+      }
+    }
+
+    // Mutual Cross-Correlation Waveform (Bottom)
+    sCtx.strokeStyle = lockTightness > 0.8 ? '#50c878' : '#ffb726';
+    sCtx.shadowColor = lockTightness > 0.8 ? 'rgba(80, 200, 120, 0.7)' : 'rgba(255, 183, 38, 0.5)';
+    sCtx.shadowBlur = 4;
+    sCtx.lineWidth = 1.5;
+    sCtx.beginPath();
+    
+    const midY = h * 0.83;
+    for (let x = 0; x < w; x++) {
+      const normX = (x / w) * 2 - 1; // -1 to 1
+      // Synaptic cross-correlation bell curve that sharpens as phase locks
+      const sigma = 0.12 + Math.abs(phaseOffset) * 0.8;
+      const peak = Math.exp(-(normX * normX) / (2 * sigma * sigma));
+      
+      // Noise ripple
+      const noise = (1 - lockTightness) * (Math.sin(normX * 42 + simTime * 18) * 0.15);
+      const y = midY - (peak * 0.8 + noise) * (h * 0.14);
+      if (x === 0) sCtx.moveTo(x, y);
+      else sCtx.lineTo(x, y);
+    }
+    sCtx.stroke();
+    sCtx.shadowBlur = 0;
+  }
+
+  // --- Web Audio Engine (Freezing Rain + Bone Conduction Taps) ---
+  function initAudio() {
+    if (audioCtx) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContext();
+
+    // 1. 38 dBA Ambient Freezing Rain Noise
+    const bufferSize = audioCtx.sampleRate * 2;
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      output[i] = (Math.random() * 2 - 1) * 0.12;
+    }
+
+    const whiteNoise = audioCtx.createBufferSource();
+    whiteNoise.buffer = noiseBuffer;
+    whiteNoise.loop = true;
+
+    // Leaded glass low-pass + band-pass filter
+    const rainFilter = audioCtx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 850;
+    rainFilter.Q.value = 1.2;
+
+    const rainGain = audioCtx.createGain();
+    rainGain.gain.value = 0.28; // soft ~38 dBA
+
+    whiteNoise.connect(rainFilter);
+    rainFilter.connect(rainGain);
+    rainGain.connect(audioCtx.destination);
+    whiteNoise.start(0);
+
+    // 2. Bone-jarring jitter tap generator
+    tapGainNode = audioCtx.createGain();
+    tapGainNode.gain.value = 0.22;
+    tapGainNode.connect(audioCtx.destination);
+
+    // Periodic pulse scheduler
+    scheduleTaps();
+    isAudioActive = true;
+    document.getElementById('audio-btn').textContent = 'AUDIO ACTIVE (SILENCE ON LOCK)';
+    document.getElementById('audio-btn').style.borderColor = '#50c878';
+  }
+
+  function scheduleTaps() {
+    if (!audioCtx) return;
+    
+    // Trigger bone clicks based on current misalignment
+    const now = audioCtx.currentTime;
+    const jitterLevel = 1.0 - lockTightness;
+
+    if (jitterLevel > 0.05) {
+      // Play brief bone-conduction thud/clack
+      const osc = audioCtx.createOscillator();
+      const clickGain = audioCtx.createGain();
+      
+      // Distant abacus click + bone thud
+      osc.type = Math.random() > 0.4 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(65 + Math.random() * 85, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.045);
+      
+      const amp = jitterLevel * 0.35;
+      clickGain.gain.setValueAtTime(amp, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+
+      osc.connect(clickGain);
+      clickGain.connect(tapGainNode);
+
+      osc.start(now);
+      osc.stop(now + 0.05);
+
+      // Also trigger physical haptic feedback if mobile device supports it
+      if (window.navigator && window.navigator.vibrate && Math.random() < 0.25) {
+        window.navigator.vibrate(Math.floor(jitterLevel * 14));
+      }
+    }
+
+    // Schedule next tap with stochastic jitter
+    const nextDelay = isLocked ? 0.12 : 0.04 + Math.random() * 0.09;
+    setTimeout(scheduleTaps, nextDelay * 1000);
+  }
+
+  // Audio toggle button
+  const audioBtn = document.getElementById('audio-btn');
+  audioBtn.addEventListener('click', () => {
+    if (!audioCtx) {
+      initAudio();
+    } else if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+      audioBtn.textContent = 'AUDIO ACTIVE';
+    }
+  });
+
+  // Auto unlock audio on first screen touch/click
+  window.addEventListener('pointerdown', () => {
+    if (!audioCtx) initAudio();
+    else if (audioCtx.state === 'suspended') audioCtx.resume();
+  }, { once: true });
+
+  // --- Brass Dial Drag & Interaction ---
+  let activeDial = null;
+  let startY = 0;
+  let startAngle = 0;
+
+  function handleDialStart(e, dialIndex) {
+    activeDial = dialIndex;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    startY = clientY;
+    startAngle = dialIndex === 0 ? dial1Angle : dial2Angle;
+    e.preventDefault();
+  }
+
+  function handleDialMove(e) {
+    if (activeDial === null) return;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const deltaY = startY - clientY;
+    let newAngle = (startAngle + deltaY * 1.5) % 360;
+    if (newAngle < 0) newAngle += 360;
+
+    if (activeDial === 0) {
+      dial1Angle = newAngle;
+      document.getElementById('dial-face-1').style.transform = `rotate(${dial1Angle}deg)`;
+    } else {
+      dial2Angle = newAngle;
+      document.getElementById('dial-face-2').style.transform = `rotate(${dial2Angle}deg)`;
+    }
+  }
+
+  function handleDialEnd() {
+    activeDial = null;
+  }
+
+  const dial1El = document.getElementById('dial-1');
+  const dial2El = document.getElementById('dial-2');
+
+  dial1El.addEventListener('mousedown', (e) => handleDialStart(e, 0));
+  dial1El.addEventListener('touchstart', (e) => handleDialStart(e, 0), { passive: false });
+  dial2El.addEventListener('mousedown', (e) => handleDialStart(e, 1));
+  dial2El.addEventListener('touchstart', (e) => handleDialStart(e, 1), { passive: false });
+
+  window.addEventListener('mousemove', handleDialMove);
+  window.addEventListener('touchmove', handleDialMove, { passive: false });
+  window.addEventListener('mouseup', handleDialEnd);
+  window.addEventListener('touchend', handleDialEnd);
+
+  // Wheel support on dials
+  dial1El.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    dial1Angle = (dial1Angle + (e.deltaY > 0 ? 8 : -8) + 360) % 360;
+    document.getElementById('dial-face-1').style.transform = `rotate(${dial1Angle}deg)`;
+  }, { passive: false });
+
+  dial2El.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    dial2Angle = (dial2Angle + (e.deltaY > 0 ? 8 : -8) + 360) % 360;
+    document.getElementById('dial-face-2').style.transform = `rotate(${dial2Angle}deg)`;
+  }, { passive: false });
+
+  // Forearm pads interaction: click to auto-nudge closer to phase-lock
+  document.getElementById('pad-left').addEventListener('click', () => {
+    dial1Angle = (dial1Angle + 12) % 360;
+    document.getElementById('dial-face-1').style.transform = `rotate(${dial1Angle}deg)`;
+    if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(20);
+  });
+
+  document.getElementById('pad-right').addEventListener('click', () => {
+    dial2Angle = (dial2Angle + 12) % 360;
+    document.getElementById('dial-face-2').style.transform = `rotate(${dial2Angle}deg)`;
+    if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(20);
+  });
+
+  // Initial dial rotation rendering
+  document.getElementById('dial-face-1').style.transform = `rotate(${dial1Angle}deg)`;
+  document.getElementById('dial-face-2').style.transform = `rotate(${dial2Angle}deg)`;
+
+  // --- Main Animation Loop ---
+  let lastT = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - lastT) / 1000);
+    lastT = now;
+
+    updatePhysics(dt);
+    drawRain();
+    drawScope();
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
