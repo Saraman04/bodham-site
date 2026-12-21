@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>La Porte Mercure</title>
+<style>
+  body{margin:0;display:flex;flex-direction:column;align-items:center;background:#e0e0e0;font-family:sans-serif;}
+  #controls{margin:10px;}
+  button{margin:0 5px;padding:8px 12px;font-size:14px;}
+  canvas{background:#222;box-shadow:0 0 10px rgba(0,0,0,0.5);}
+</style>
+</head>
+<body>
+<h2>La Porte Mercure – The Quicksilver Door</h2>
+<div id="controls">
+  <button id="hold">Hold the room</button>
+  <button id="fragment">Fragment</button>
+</div>
+<canvas id="floor" width="800" height="200"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('floor');
+  const ctx = canvas.getContext('2d');
+  const cols = 20, rows = 10; // 200 tiles (adjusted for visual size)
+  const tileW = canvas.width / cols;
+  const tileH = canvas.height / rows;
+
+  // Agent simulation
+  const agents = [];
+  const N = 200;
+  const stagePoint = {x: Math.random()*canvas.width, y: Math.random()*canvas.height};
+  let coupling = 0.02; // base coupling strength
+  let fragmentation = 0.0; // extra noise
+
+  for(let i=0;i<N;i++){
+    agents.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height,
+      vx: Math.cos(Math.random()*2*Math.PI),
+      vy: Math.sin(Math.random()*2*Math.PI)
+    });
+  }
+
+  // Audio setup
+  const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.02; // low volume
+  gain.connect(audioCtx.destination);
+  const osc1 = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  osc1.frequency.value = 220;
+  osc2.frequency.value = 220.4; // start 0.4 Hz apart
+  osc1.connect(gain);
+  osc2.connect(gain);
+  osc1.start();
+  osc2.start();
+
+  // UI
+  document.getElementById('hold').addEventListener('click',()=>{ coupling = Math.min(coupling+0.01,0.1); });
+  document.getElementById('fragment').addEventListener('click',()=>{ fragmentation = Math.min(fragmentation+0.02,0.2); });
+  canvas.addEventListener('pointermove',e=>{
+    // local boost where pointer moves
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    agents.forEach(a=>{
+      const dx = a.x-px, dy=a.y-py;
+      const d2 = dx*dx+dy*dy;
+      if(d2<5000){ // within ~70px
+        a.vx += (Math.random()-0.5)*0.02;
+        a.vy += (Math.random()-0.5)*0.02;
+      }
+    });
+  });
+
+  function step(){
+    // move agents
+    agents.forEach(a=>{
+      // attraction to stage point
+      const dx = stagePoint.x - a.x, dy = stagePoint.y - a.y;
+      const d = Math.hypot(dx,dy)+0.001;
+      a.vx += (dx/d)*coupling;
+      a.vy += (dy/d)*coupling;
+      // weak neighbor coupling (average of nearby agents)
+      let nx=0, ny=0, cnt=0;
+      agents.forEach(b=>{
+        const ddx = b.x-a.x, ddy=b.y-a.y;
+        const dist2 = ddx*ddx+ddy*ddy;
+        if(dist2>0 && dist2<4000){ // within ~63px
+          nx+=b.vx; ny+=b.vy; cnt++;
+        }
+      });
+      if(cnt){ a.vx += (nx/cnt - a.vx)*0.005; a.vy += (ny/cnt - a.vy)*0.005; }
+      // random fragmentation noise
+      a.vx += (Math.random()-0.5)*fragmentation;
+      a.vy += (Math.random()-0.5)*fragmentation;
+      // normalize speed
+      const speed = Math.hypot(a.vx,a.vy)+0.001;
+      a.vx /= speed; a.vy /= speed;
+      // update position
+      a.x += a.vx*1.5; a.y += a.vy*1.5;
+      // wrap
+      if(a.x<0) a.x+=canvas.width; if(a.x>canvas.width) a.x-=canvas.width;
+      if(a.y<0) a.y+=canvas.height; if(a.y>canvas.height) a.y-=canvas.height;
+    });
+
+    // compute Φ‑proxy (surplus synchronization)
+    const sync = v=>{
+      let sum=0; for(let i=0;i<v.length;i++) for(let j=i+1;j<v.length;j++) sum+=v[i].vx*v[j].vx+v[i].vy*v[j].vy;
+      const pairs = v.length*(v.length-1)/2;
+      return sum/pairs; // average cosine similarity
+    };
+    const whole = sync(agents);
+    const half1 = sync(agents.slice(0,N/2));
+    const half2 = sync(agents.slice(N/2));
+    const phi = whole - (half1+half2)/2; // surplus index
+
+    // visual floor
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let i=0;i<cols;i++){
+      for(let j=0;j<rows;j++){
+        const idx = i + j*cols;
+        // map phi to color hue (120° cyan to 180° blue)
+        const hue = 180 - Math.min(Math.max(phi*2000,0),60);
+        ctx.fillStyle = `hsl(${hue},80%,30%)`;
+        ctx.fillRect(i*tileW, j*tileH, tileW-1, tileH-1);
+      }
+    }
+    // draw seam when phi high
+    if(phi>0.001){
+      ctx.strokeStyle='rgba(255,255,255,0.8)';
+      ctx.lineWidth=3;
+      ctx.beginPath();
+      ctx.moveTo(0,canvas.height/2 + Math.sin(Date.now()*0.001)*10);
+      ctx.lineTo(canvas.width,canvas.height/2 + Math.sin(Date.now()*0.001)*10);
+      ctx.stroke();
+    }
+
+    // audio frequency delta based on phi
+    const delta = 0.4 - Math.min(phi*200,0.3); // down to ~0.1Hz
+    osc2.frequency.setTargetAtTime(220+delta, audioCtx.currentTime, 0.05);
+    // optional amplitude modulation
+    gain.gain.setTargetAtTime(0.02 + phi*0.01, audioCtx.currentTime, 0.1);
+
+    requestAnimationFrame(step);
+  }
+
+  // start after user interaction (required for audio)
+  function start(){
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    step();
+    window.removeEventListener('click',start);
+    window.removeEventListener('touchstart',start);
+  }
+  window.addEventListener('click',start);
+  window.addEventListener('touchstart',start);
+})();
+</script>
+</body>
+</html>
