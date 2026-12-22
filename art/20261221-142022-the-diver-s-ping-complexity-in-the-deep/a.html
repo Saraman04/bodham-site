@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Diver's Ping</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0a0a0a;
+            font-family: 'Georgia', serif;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+        #ui {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .btn {
+            padding: 10px 20px;
+            background: rgba(184, 134, 11, 0.1);
+            border: 1px solid rgba(184, 134, 11, 0.4);
+            color: #b8860b;
+            cursor: pointer;
+            pointer-events: auto;
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+        .btn:hover {
+            background: rgba(184, 134, 11, 0.3);
+        }
+        .btn.active {
+            background: rgba(184, 134, 11, 0.5);
+            color: #fff;
+            border-color: #ffbf00;
+        }
+        #overlay {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            color: #4a3f28;
+            font-size: 14px;
+            pointer-events: none;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+    <div id="overlay">PROBE THE NETWORK</div>
+    <div id="ui">
+        <div id="low-btn" class="btn">Low PCI</div>
+        <div id="high-btn" class="btn active">High PCI</div>
+    </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const lowBtn = document.getElementById('low-btn');
+        const highBtn = document.getElementById('high-btn');
+
+        let width, height;
+        let nodes = [];
+        let edges = [];
+        let particles = [];
+        let mode = 'high'; // 'high' or 'low'
+        let audioCtx = null;
+        let oscillator = null;
+        let gainNode = null;
+        let heartbeatTimer = 0;
+
+        class Node {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.neighbors = [];
+                this.pulse = 0;
+            }
+
+            trigger(intensity, depth) {
+                if (depth <= 0) return;
+                this.pulse = intensity;
+                
+                const branchingProb = mode === 'high' ? 0.7 : 0.05;
+                const decay = mode === 'high' ? 0.8 : 0.3;
+
+                this.neighbors.forEach(neighbor => {
+                    if (Math.random() < branchingProb) {
+                        setTimeout(() => {
+                            neighbor.trigger(intensity * decay, depth - 1);
+                        }, 100 + Math.random() * 200);
+                    }
+                });
+
+                if (mode === 'high' && Math.random() > 0.4) {
+                    createParticle(this, neighbor, intensity);
+                }
+            }
+        }
+
+        class Particle {
+            constructor(startNode, endNode, intensity) {
+                this.start = startNode;
+                this.end = endNode;
+                this.progress = 0;
+                this.speed = 0.02 + Math.random() * 0.03;
+                this.intensity = intensity;
+            }
+
+            update() {
+                this.progress += this.speed;
+                return this.progress < 1;
+            }
+
+            draw() {
+                const x = this.start.x + (this.end.x - this.start.x) * this.progress;
+                const y = this.start.y + (this.end.y - this.start.y) * this.progress;
+                ctx.beginPath();
+                ctx.arc(x, y, this.intensity * 2, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 191, 0, ${this.intensity})`;
+                ctx.fill();
+            }
+        }
+
+        function init() {
+            resize();
+            nodes = [];
+            edges = [];
+            particles = [];
+
+            const nodeCount = Math.floor((width * height) / 12000);
+            for (let i = 0; i < nodeCount; i++) {
+                nodes.push(new Node(Math.random() * width, Math.random() * height));
+            }
+
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const dx = nodes[i].x - nodes[j].x;
+                    const dy = nodes[i].y - nodes[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 120) {
+                        nodes[i].neighbors.push(nodes[j]);
+                        nodes[j].neighbors.push(nodes[i]);
+                        edges.push([nodes[i], nodes[j], dist]);
+                    }
+                }
+            }
+        }
+
+        function createParticle(n1, n2, intensity) {
+            particles.push(new Particle(n1, n2, intensity));
+        }
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+
+        function setupAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            oscillator = audioCtx.createOscillator();
+            gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(55, audioCtx.currentTime); // Low A
+            
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+        }
+
+        function triggerHeartbeat() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const vol = mode === 'high' ? 0.15 : 0.02;
+            gainNode.gain.setTargetAtTime(vol, now, 0.01);
+            gainNode.gain.setTargetAtTime(0, now + 0.1, 0.1);
+        }
+
+        function handlePointer(e) {
+            setupAudio();
+            const x = e.clientX || e.touches[0].clientX;
+            const y = e.clientY || e.touches[0].clientY;
+
+            let closest = null;
+            let minDist = Infinity;
+
+            nodes.forEach(n => {
+                const d = Math.sqrt((n.x - x) ** 2 + (n.y - y) ** 2);
+                if (d < minDist) {
+                    minDist = d;
+                    closest = n;
+                }
+            });
+
+            if (closest) {
+                if (mode === 'high') {
+                    closest.trigger(1.0, 6);
+                    triggerHeartbeat();
+                } else {
+                    // Low PCI: Just a simple circle/impulse at the node
+                    closest.pulse = 1.0;
+                }
+            }
+        }
+
+        function update() {
+            particles = particles.filter(p => p.update());
+            nodes.forEach(n => {
+                if (n.pulse > 0) n.pulse *= 0.92;
+            });
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, width, height);
+
+            // Draw Lattice
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(184, 134, 11, 0.15)';
+            ctx.lineWidth = 1;
+            edges.forEach(e => {
+                ctx.moveTo(e[0].x, e[0].y);
+                ctx.lineTo(e[1].x, e[1].y);
+            });
+            ctx.stroke();
+
+            // Draw Nodes
+            nodes.forEach(n => {
+                if (n.pulse > 0.01) {
+                    ctx.beginPath();
+                    ctx.arc(n.x, n.y, n.pulse * 15, 0, Math.PI * 2);
+                    ctx.fillStyle = mode === 'high' ? `rgba(255, 191, 0, ${n.pulse})` : `rgba(100, 80, 60, ${n.pulse})`;
+                    ctx.fill();
+                }
+            });
+
+            // Draw Particles
+            particles.forEach(p => p.draw());
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        lowBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            mode = 'low';
+            lowBtn.classList.add('active');
+            highBtn.classList.remove('active');
+        });
+
+        highBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            mode = 'high';
+            highBtn.classList.add('active');
+            lowBtn.classList.remove('active');
+        });
+
+        window.addEventListener('pointerdown', handlePointer);
+        window.addEventListener('resize', init);
+
+        init();
+        draw();
+    </script>
+</body>
+</html>
