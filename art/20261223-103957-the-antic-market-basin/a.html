@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>The Antic Market Basin</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #f4efe6;
+    font-family: 'Courier New', Courier, monospace;
+    touch-action: none;
+  }
+  #canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  #ui-overlay {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    font-size: 13px;
+    color: #3b3226;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.6);
+  }
+  .ledger-box {
+    background: rgba(244, 239, 230, 0.85);
+    padding: 8px 12px;
+    border: 1px solid #c8b99b;
+    box-shadow: 2px 3px 10px rgba(59, 50, 38, 0.08);
+    pointer-events: auto;
+  }
+  h1 {
+    margin: 0 0 4px 0;
+    font-size: 14px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    border-bottom: 1px solid #c8b99b;
+    padding-bottom: 2px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div id="ui-overlay">
+  <div class="ledger-box">
+    <h1>Noire River Basin Ledger</h1>
+    <div id="stats">Conservation Law: Validated</div>
+  </div>
+  <div class="ledger-box" style="font-size: 11px;">
+    Drag nodes to test pricing vectors &bull; Touch to disturb ants
+  </div>
+</div>
+
+<script>
+// Audio Synthesizer using Web Audio API for wooden scraping sound
+let audioCtx = null;
+let noiseNode = null;
+let filterNode = null;
+let gainNode = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new AudioContext();
+
+  // Create pink/brownish noise for scraping wood
+  const bufferSize = audioCtx.sampleRate * 2;
+  const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const output = noiseBuffer.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < bufferSize; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    output[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362;
+    output[i] *= 0.11;
+    b6 = white * 0.115926;
+  }
+
+  noiseNode = audioCtx.createBufferSource();
+  noiseNode.buffer = noiseBuffer;
+  noiseNode.loop = true;
+
+  filterNode = audioCtx.createBiquadFilter();
+  filterNode.type = 'bandpass';
+  filterNode.frequency.setValueAtTime(320, audioCtx.currentTime);
+  filterNode.Q.setValueAtTime(4.0, audioCtx.currentTime);
+
+  gainNode = audioCtx.createGain();
+  gainNode.gain.setValueAtTime(0.0, audioCtx.currentTime);
+
+  noiseNode.connect(filterNode);
+  filterNode.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
+  noiseNode.start();
+}
+
+function triggerScrape(velocity) {
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+  const now = audioCtx.currentTime;
+  const targetGain = Math.min(Math.max(velocity * 0.15, 0.02), 0.3);
+  const freq = 180 + Math.random() * 250;
+  
+  filterNode.frequency.setValueAtTime(freq, now);
+  gainNode.gain.cancelScheduledValues(now);
+  gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+  gainNode.gain.linearRampToValueAtTime(targetGain, now + 0.05);
+  gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+}
+
+// Canvas & Simulation Setup	ext-align
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Network Data Structure representing Nodes (Water, Market, Pheromone)
+let nodes = [];
+let edges = [];
+let ants = [];
+let activeNode = null;
+
+const TOTAL_WATER_MASS = 1000;
+const TOTAL_CAPITAL = 5000;
+const TOTAL_PHEROMONE = 800;
+
+function initNetwork() {
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+
+  nodes = [
+    { id: 0, x: cx - 250, y: cy - 180, type: 'source', water: 400, capital: 1200, pheromone: 200, label: 'Noire-Head', scratched: false },
+    { id: 1, x: cx + 100, y: cy - 150, type: 'market', water: 250, capital: 1800, pheromone: 250, label: '£1,800.00', scratched: false },
+    { id: 2, x: cx - 120, y: cy + 80, type: 'junction', water: 200, capital: 900, pheromone: 180, label: 'Basin-South', scratched: false },
+    { id: 3, x: cx + 220, y: cy + 140, type: 'delta', water: 150, capital: 1100, pheromone: 170, label: 'Delta-Out', scratched: false }
+  ];
+
+  edges = [
+    { from: 0, to: 1, length: 300, inkSpread: 1.2 },
+    { from: 0, to: 2, length: 320, inkSpread: 1.5 },
+    { from: 1, to: 3, length: 280, inkSpread: 1.0 },
+    { from: 2, to: 3, length: 250, inkSpread: 1.8 },
+    { from: 1, to: 2, length: 220, inkSpread: 0.8 }
+  ];
+
+  ants = [];
+  for (let i = 0; i < 120; i++) {
+    ants.push({
+      edgeIdx: Math.floor(Math.random() * edges.length),
+      progress: Math.random(),
+      speed: 0.002 + Math.random() * 0.004,
+      offset: (Math.random() - 0.5) * 12
+    });
+  }
+}
+initNetwork();
+
+function enforceConservation() {
+  let wSum = nodes.reduce((acc, n) => acc + n.water, 0);
+  let cSum = nodes.reduce((acc, n) => acc + n.capital, 0);
+  let pSum = nodes.reduce((acc, n) => acc + n.pheromone, 0);
+
+  // Normalize strictly across all three domains simultaneously
+  nodes.forEach(n => {
+    n.water = (n.water / wSum) * TOTAL_WATER_MASS;
+    n.capital = (n.capital / cSum) * TOTAL_CAPITAL;
+    n.pheromone = (n.pheromone / pSum) * TOTAL_PHEROMONE;
+  });
+}
+
+// Interaction State
+let pointer = { x: -1000, y: -1000, isDown: false, lastX: 0, lastY: 0 };
+
+function getPointerPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+window.addEventListener('pointerdown', (e) => {
+  initAudio();
+  const pos = getPointerPos(e);
+  pointer.isDown = true;
+  pointer.x = pos.x;
+  pointer.y = pos.y;
+  pointer.lastX = pos.x;
+  pointer.lastY = pos.y;
+
+  // Check node grab
+  activeNode = null;
+  for (let n of nodes) {
+    const dist = Math.hypot(n.x - pos.x, n.y - pos.y);
+    if (dist < 40) {
+      activeNode = n;
+      n.scratched = true;
+      break;
+    }
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  const pos = getPointerPos(e);
+  const dx = pos.x - pointer.lastX;
+  const dy = pos.y - pointer.lastY;
+  pointer.lastX = pos.x;
+  pointer.lastY = pos.y;
+  pointer.x = pos.x;
+  pointer.y = pos.y;
+
+  if (pointer.isDown && activeNode) {
+    activeNode.x += dx;
+    activeNode.y += dy;
+    const vel = Math.hypot(dx, dy);
+    triggerScrape(vel);
+
+    // Shift metrics slightly based on spatial pull
+    activeNode.water += dx * 0.5;
+    activeNode.capital -= dy * 1.2;
+    enforceConservation();
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  pointer.isDown = false;
+  activeNode = null;
+});
+
+// Canvas Rendering in Manuscript Style
+function drawPaperTexture() {
+  ctx.fillStyle = '#f4efe6';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Faint grid lines like a ledger book
+  ctx.strokeStyle = 'rgba(180, 165, 140, 0.18)';
+  ctx.lineWidth = 1;
+  const gridSize = 40;
+  ctx.beginPath();
+  for (let x = 0; x < canvas.width; x += gridSize) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+  }
+  for (let y = 0; y < canvas.height; y += gridSize) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+  }
+  ctx.stroke();
+
+  // Water stain vignette
+  const grad = ctx.createRadialGradient(canvas.width*0.7, canvas.height*0.3, 50, canvas.width*0.7, canvas.height*0.3, canvas.width*0.8);
+  grad.addColorStop(0, 'rgba(215, 202, 178, 0.05)');
+  grad.addColorStop(1, 'rgba(160, 140, 110, 0.15)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawRiverChannels() {
+  edges.forEach(edge => {
+    const n1 = nodes[edge.from];
+    const n2 = nodes[edge.to];
+
+    // Iron-gall ink stroke with bleeding effect
+    ctx.save();
+    ctx.strokeStyle = '#231c15';
+    ctx.lineCap = 'round';
+
+    // Soft bleed layers
+    for (let i = 3; i > 0; i--) {
+      ctx.lineWidth = ((n1.water + n2.water) * 0.015) + (i * 3);
+      ctx.strokeStyle = `rgba(50, 40, 30, ${0.04 * i})`;
+      ctx.beginPath();
+      const mx = (n1.x + n2.x) / 2 + (i * 12 - 20);
+      const my = (n1.y + n2.y) / 2 - (i * 10 - 15);
+      ctx.moveTo(n1.x, n1.y);
+      ctx.quadraticCurveTo(mx, my, n2.x, n2.y);
+      ctx.stroke();
+    }
+
+    // Main dark uneven ink channel
+    ctx.lineWidth = Math.max(2, (n1.water + n2.water) * 0.01);
+    ctx.strokeStyle = '#1d1711';
+    ctx.beginPath();
+    const mx = (n1.x + n2.x) / 2 + 15;
+    const my = (n1.y + n2.y) / 2 - 10;
+    ctx.moveTo(n1.x, n1.y);
+    ctx.quadraticCurveTo(mx, my, n2.x, n2.y);
+    ctx.stroke();
+
+    ctx.restore();
+  });
+}
+
+function drawAntGradients() {
+  // Dry-brush ant pheromone trails
+  ctx.fillStyle = 'rgba(90, 75, 55, 0.35)';
+  ants.forEach(ant => {
+    const edge = edges[ant.edgeIdx];
+    const n1 = nodes[edge.from];
+    const n2 = nodes[edge.to];
+
+    ant.progress += ant.speed;
+    if (ant.progress > 1) ant.progress = 0;
+
+    const x = n1.x + (n2.x - n1.x) * ant.progress + ant.offset;
+    const y = n1.y + (n2.y - n1.y) * ant.progress + (ant.offset * 0.5);
+
+    ctx.fillRect(x, y, 2, 2);
+  });
+}
+
+function drawNodes() {
+  nodes.forEach(n => {
+    ctx.save();
+
+    // Node background aura
+    const radius = 28 + (n.capital * 0.006);
+    ctx.fillStyle = 'rgba(235, 226, 210, 0.9)';
+    ctx.strokeStyle = '#3b3226';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Scratch-out lines if dragged
+    if (n.scratched) {
+      ctx.strokeStyle = '#a63a2b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(n.x - radius + 5, n.y - 5);
+      ctx.lineTo(n.x + radius - 5, n.y + 8);
+      ctx.moveTo(n.x - radius + 8, n.y + 10);
+      ctx.lineTo(n.x + radius - 5, n.y - 8);
+      ctx.stroke();
+    }
+
+    // Copperplate handwriting for numbers and labels
+    ctx.fillStyle = '#2d241c';
+    ctx.font = 'italic 13px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(n.label, n.x, n.y - 4);
+
+    ctx.font = '10px "Courier New", monospace';
+    ctx.fillStyle = '#5c4e40';
+    ctx.fillText(`W:${Math.round(n.water)} Σ:£${Math.round(n.capital)}`, n.x, n.y + 14);
+
+    ctx.restore();
+  });
+}
+
+// Main Animation Loop
+function loop() {
+  drawPaperTexture();
+  drawAntGradients();
+  drawRiverChannels();
+  drawNodes();
+
+  // Update UI Stats text
+  const totalW = Math.round(nodes.reduce((acc, n) => acc + n.water, 0));
+  const totalC = Math.round(nodes.reduce((acc, n) => acc + n.capital, 0));
+  document.getElementById('stats').innerText = `Conservation Law Active — Volume: ${totalW}m³ | Capital: £${totalC}`;
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
